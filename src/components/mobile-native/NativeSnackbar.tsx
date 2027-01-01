@@ -57,7 +57,7 @@ export const NativeSnackbar: React.FC<NativeSnackbarProps> = ({
                 onAction();
                 onClose?.();
               }}
-              className="px-2.5 py-1.5 rounded-[6px] text-[13.5px] font-semibold text-[#FF8A80] hover:bg-white/10 transition-colors cursor-pointer whitespace-nowrap"
+              className="px-2.5 py-1.5 rounded-[6px] text-[13.5px] font-semibold text-[#FDECEB] hover:bg-white/10 transition-colors cursor-pointer whitespace-nowrap"
             >
               {actionLabel}
             </button>

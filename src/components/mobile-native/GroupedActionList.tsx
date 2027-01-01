@@ -63,21 +63,21 @@ export const GroupedActionList: React.FC<GroupedActionListProps> = ({
           const isAccent = item.tone === 'accent';
 
           const iconColorClass = isDanger
-            ? 'text-[#DC2626]'
+            ? 'text-[#C94237]'
             : isAccent
             ? isNativeAppShell
               ? 'text-[var(--md-accent-primary,#E05A4F)]'
-              : 'text-[#f75142]'
+              : 'text-[#E05A4F]'
             : isNativeAppShell
             ? 'text-[var(--md-ink-secondary,#5F6368)]'
             : 'text-[#6E6E73]';
 
           const titleColorClass = isDanger
-            ? 'text-[#DC2626]'
+            ? 'text-[#C94237]'
             : isAccent
             ? isNativeAppShell
               ? 'text-[var(--md-pill-ink,#C94237)]'
-              : 'text-[#f75142]'
+              : 'text-[#E05A4F]'
             : isNativeAppShell
             ? 'text-[var(--md-ink-primary,#1F1F1F)]'
             : 'text-[#232529]';
@@ -120,7 +120,7 @@ export const GroupedActionList: React.FC<GroupedActionListProps> = ({
                       className={`inline-flex items-center justify-center min-w-[24px] h-6 px-2 rounded-full text-[12px] font-semibold tabular-nums ${
                         isNativeAppShell
                           ? 'bg-[var(--md-pill-active,#FDECEB)] text-[var(--md-pill-ink,#C94237)]'
-                          : 'bg-[#f75142]/10 text-[#f75142]'
+                          : 'bg-[#E05A4F]/10 text-[#E05A4F]'
                       }`}
                     >
                       {item.badge}

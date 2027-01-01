@@ -354,18 +354,18 @@ export const DirectorStatisticsPage: React.FC<DirectorStatisticsPageProps> = ({
         {/* Painel de Exportação SIGE 2026/2027 */}
         <section
           id="director-sige-export-panel"
-          className="mb-8 bg-white rounded-[28px] p-5 sm:p-6 shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04]"
+          className="mb-8 bg-white rounded-[28px] p-5 sm:p-6 shadow-[var(--shadow-soft-card)] border border-[#E8E8ED]"
         >
           <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-5">
             <div className="space-y-1 max-w-2xl">
-              <div className="flex flex-wrap items-center gap-2 text-xs text-[#6E6E73]">
-                <span>{resolvedSchoolName}</span> <span>SIGE 2026/2027</span>
-              </div>
-              <h3 className="text-sm sm:text-lg font-semibold text-[#232529] tracking-tight break-words">
-                {officialSchoolFileName}
+              <p className="text-xs font-medium text-[#6E6E73]">
+                {resolvedSchoolName}
+              </p>
+              <h3 className="text-base sm:text-lg font-semibold text-[#1E2024] tracking-tight">
+                Relatório SIGE 2026/2027
               </h3>
               <p className="text-xs text-[#6E6E73] tabular-nums">
-                {totalStudentsCount} alunos {totalTeachersCount} docentes {totalTurmasCount} turmas
+                {totalStudentsCount} alunos · {totalTeachersCount} docentes · {totalTurmasCount} turmas
               </p>
             </div>
 
@@ -373,7 +373,7 @@ export const DirectorStatisticsPage: React.FC<DirectorStatisticsPageProps> = ({
               <button
                 type="button"
                 onClick={() => setIsSigeViewerOpen(true)}
-                className="sigre-icon-btn w-full sm:w-auto h-10 px-4 rounded-full bg-[#F3F5F8] hover:bg-[#E8E8ED] text-[#232529] font-semibold text-xs transition-colors flex items-center justify-center gap-2 cursor-pointer active:scale-[0.97]"
+                className="sigre-icon-btn w-full sm:w-auto h-10 px-4 rounded-full bg-[#F3F5F8] hover:bg-[#E8E8ED] text-[#1E2024] font-semibold text-xs transition-colors flex items-center justify-center gap-2 cursor-pointer active:scale-[0.97]"
                 title="Visualizar as abas oficiais SIGE 2026/2027 filtradas para esta escola"
               >
                 <Table className="w-4 h-4 text-[#6E6E73] shrink-0" />
@@ -385,7 +385,7 @@ export const DirectorStatisticsPage: React.FC<DirectorStatisticsPageProps> = ({
                 id="btn-director-export-sige-excel"
                 onClick={handleDirectSchoolSigeExport}
                 disabled={isExportingSige}
-                className="sigre-icon-btn w-full sm:w-auto h-10 px-5 rounded-full bg-[#E05A4F] hover:brightness-95 text-white font-semibold text-xs shadow-[var(--shadow-soft-cta)] transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60 active:scale-[0.97]"
+                className="sigre-icon-btn w-full sm:w-auto h-10 px-5 rounded-full bg-[#E05A4F] hover:bg-[#C94237] text-white font-semibold text-xs shadow-[var(--shadow-soft-cta)] transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60 active:scale-[0.97]"
                 title={`Descarregar ${officialSchoolFileName}`}
               >
                 <ArrowDownToLine className="w-4 h-4 shrink-0" />
@@ -405,7 +405,6 @@ export const DirectorStatisticsPage: React.FC<DirectorStatisticsPageProps> = ({
               value: String(totalStudentsCount),
               icon: 'users',
               isClickable: true,
-              actionText: 'Ver',
             }}
             onSelect={onNavigateToStudents}
           />
@@ -427,7 +426,6 @@ export const DirectorStatisticsPage: React.FC<DirectorStatisticsPageProps> = ({
               value: String(totalSalasCount),
               icon: 'home',
               isClickable: true,
-              actionText: 'Ver',
             }}
             onSelect={onNavigateToRooms}
           />
@@ -439,8 +437,6 @@ export const DirectorStatisticsPage: React.FC<DirectorStatisticsPageProps> = ({
               value: String(totalTeachersCount),
               icon: 'user',
               isClickable: true,
-              actionText: 'Abrir',
-              subtitle: 'Quadro Docente Activo',
             }}
             onSelect={onNavigateToTeachers}
           />
@@ -543,9 +539,7 @@ export const DirectorStatisticsPage: React.FC<DirectorStatisticsPageProps> = ({
             <div className="lg:col-span-7">
               <AttendanceAreaChart
                 data={monthlyAttendanceSeries}
-                title="Presença e Assiduidade"
-                badgeText="Presença"
-                subtitle={`Presença média: ${totalStudentsCount > 0 ? schoolAttendanceRate : 0}% (${resolvedSchoolName})`}
+                title="Assiduidade"
                 averageRate={totalStudentsCount > 0 ? schoolAttendanceRate : 0}
                 onOpenDrillDown={(period) => {
                   openFilter({

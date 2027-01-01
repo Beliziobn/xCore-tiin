@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useId } from 'react';
 import { ChartHeader } from './ChartHeader';
 import { SigreIcon } from '../ui/SigreIcon';
 
@@ -22,10 +22,10 @@ interface AttendanceAreaChartProps {
   onOpenDrillDown?: (period: string) => void;
 }
 
-const SVG_W = 460;
-const SVG_H = 186;
-const PAD_L = 38;
-const PAD_R = 18;
+const SVG_W = 440;
+const SVG_H = 192;
+const PAD_L = 36;
+const PAD_R = 16;
 const PAD_T = 20;
 const PAD_B = 28;
 const PLOT_W = SVG_W - PAD_L - PAD_R;
@@ -35,7 +35,7 @@ function buildSmoothLinePath(pts: Array<{ x: number; y: number }>): string {
   if (pts.length === 0) return '';
   if (pts.length === 1) {
     const p = pts[0];
-    return `M ${p.x - 42} ${p.y} L ${p.x + 42} ${p.y}`;
+    return `M ${Math.max(PAD_L, p.x - 48).toFixed(1)} ${p.y.toFixed(1)} L ${Math.min(SVG_W - PAD_R, p.x + 48).toFixed(1)} ${p.y.toFixed(1)}`;
   }
   let d = `M ${pts[0].x.toFixed(1)} ${pts[0].y.toFixed(1)}`;
   for (let i = 0; i < pts.length - 1; i++) {
@@ -52,10 +52,10 @@ export const AttendanceAreaChart: React.FC<AttendanceAreaChartProps> = ({
   weeklyData,
   monthlyData,
   title = 'Assiduidade',
-  subtitle,
   averageRate: initialAvg,
   onOpenDrillDown,
 }) => {
+  const gradId = useId();
   const availableRanges = useMemo(() => {
     const ranges: Array<'Semanal' | 'Mensal' | 'Anual'> = [];
     if (weeklyData && weeklyData.length > 0) ranges.push('Semanal');
@@ -67,7 +67,6 @@ export const AttendanceAreaChart: React.FC<AttendanceAreaChartProps> = ({
   const [activeRange, setActiveRange] = useState<'Semanal' | 'Mensal' | 'Anual'>('Anual');
   const [selectedIndex, setSelectedIndex] = useState<number>(0);
   const [hoveredIndex, setHoveredIndex] = useState<number | null>(null);
-  const [isPaused, setIsPaused] = useState<boolean>(false);
 
   const effectiveRange = availableRanges.includes(activeRange) ? activeRange : availableRanges[0];
 
@@ -77,8 +76,6 @@ export const AttendanceAreaChart: React.FC<AttendanceAreaChartProps> = ({
     if (externalData && externalData.length > 0) return externalData;
     return [];
   }, [effectiveRange, externalData, weeklyData, monthlyData]);
-
-  // Interactive selection via hover/click only (no background setInterval churn)
 
   const calculatedRate = useMemo(() => {
     if (!currentData.length) return initialAvg || 0;
@@ -104,15 +101,6 @@ export const AttendanceAreaChart: React.FC<AttendanceAreaChartProps> = ({
   const activeIdx = hoveredIndex !== null ? hoveredIndex : safeIndex;
   const selectedItem = currentData[activeIdx] || currentData[currentData.length - 1];
 
-  const statusLabel =
-    calculatedRate === 0
-      ? 'Sem registos'
-      : calculatedRate >= 95
-        ? 'Excelente'
-        : calculatedRate >= 85
-          ? 'Bom'
-          : 'Atenção';
-
   const points = useMemo(() => {
     if (!currentData.length) return [];
     const n = currentData.length;
@@ -130,32 +118,26 @@ export const AttendanceAreaChart: React.FC<AttendanceAreaChartProps> = ({
     const baseY = PAD_T + PLOT_H;
     if (points.length === 1) {
       const p = points[0];
-      return `M ${p.x - 42} ${baseY} L ${p.x - 42} ${p.y} L ${p.x + 42} ${p.y} L ${p.x + 42} ${baseY} Z`;
+      const xL = Math.max(PAD_L, p.x - 48);
+      const xR = Math.min(SVG_W - PAD_R, p.x + 48);
+      return `M ${xL.toFixed(1)} ${baseY} L ${xL.toFixed(1)} ${p.y.toFixed(1)} L ${xR.toFixed(1)} ${p.y.toFixed(1)} L ${xR.toFixed(1)} ${baseY} Z`;
     }
     const first = points[0];
     const last = points[points.length - 1];
     return `${linePath} L ${last.x.toFixed(1)} ${baseY} L ${first.x.toFixed(1)} ${baseY} Z`;
   }, [points, linePath]);
 
-  const hoveredPoint = hoveredIndex !== null ? points[hoveredIndex] : null;
+  const activePoint = points[activeIdx] || null;
+  const chartAnimKey = `${effectiveRange}-${currentData.length}`;
 
   return (
     <div
-      className="bg-white rounded-[28px] p-6 shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] flex flex-col justify-between h-full"
-      onMouseEnter={() => setIsPaused(true)}
-      onMouseLeave={() => {
-        setIsPaused(false);
-        setHoveredIndex(null);
-      }}
+      className="bg-white rounded-[24px] p-5 sm:p-6 border border-[#E8E8ED] flex flex-col justify-between h-full"
+      onMouseLeave={() => setHoveredIndex(null)}
     >
       <ChartHeader
         title={title}
-        subtitle={subtitle}
-        highlightMetric={{
-          value: `${calculatedRate}%`,
-          status: statusLabel,
-          trend: calculatedRate > 0 && calculatedRate < 85 ? 'down' : 'neutral',
-        }}
+        highlightMetric={{ value: `${calculatedRate}%` }}
         segmentedControl={
           availableRanges.length > 1
             ? {
@@ -164,49 +146,37 @@ export const AttendanceAreaChart: React.FC<AttendanceAreaChartProps> = ({
                 onChange: (val) => {
                   setActiveRange(val as 'Semanal' | 'Mensal' | 'Anual');
                   setSelectedIndex(0);
+                  setHoveredIndex(null);
                 },
               }
             : undefined
         }
       />
 
-      <div className="relative h-44 w-full flex items-center justify-center my-1">
+      <div className="relative w-full flex items-center justify-center my-1">
         {!hasRecords ? (
-          <div className="flex flex-col items-center justify-center rounded-[20px] bg-[#F8F9FA] px-4 text-center w-full h-full">
-            <SigreIcon name="event_available" size={24} className="text-[#6E6E73] mb-1.5" />
-            <span className="text-[13px] font-medium text-[#6E6E73]">
-              Sem registos de assiduidade neste período
-            </span>
+          <div className="flex flex-col items-center justify-center rounded-[18px] bg-[#F3F5F8] px-4 py-10 text-center w-full">
+            <SigreIcon name="event_available" size={22} className="text-[#6E6E73] mb-1.5" />
+            <span className="text-[12px] font-medium text-[#6E6E73]">Sem registos</span>
           </div>
         ) : (
-          <div className="relative w-full h-full">
-            {hoveredPoint && (
-              <div
-                className="absolute top-0 z-10 bg-[#232529] text-white px-3 py-1 rounded-full text-xs font-medium flex items-center gap-1.5 shadow-[var(--shadow-soft-card)] tabular-nums pointer-events-none whitespace-nowrap -translate-x-1/2"
-                style={{
-                  left: `${Math.min(82, Math.max(18, (hoveredPoint.x / SVG_W) * 100))}%`,
-                }}
-              >
-                <span>{hoveredPoint.year}</span>
-                <span className="font-semibold">{hoveredPoint.val}%</span>
-              </div>
-            )}
-
+          <div className="relative w-full">
             <svg
-              className="w-full h-full overflow-visible"
+              key={chartAnimKey}
+              className="w-full h-auto block overflow-visible"
               viewBox={`0 0 ${SVG_W} ${SVG_H}`}
-              preserveAspectRatio="none"
+              preserveAspectRatio="xMidYMid meet"
               role="img"
               aria-label={`${title}: ${calculatedRate}%`}
             >
               <defs>
-                <linearGradient id="sigreAttendanceAreaFill" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor="#232529" stopOpacity={0.14} />
-                  <stop offset="100%" stopColor="#232529" stopOpacity={0.0} />
+                <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stopColor="#E05A4F" stopOpacity={0.18} />
+                  <stop offset="100%" stopColor="#E05A4F" stopOpacity={0.0} />
                 </linearGradient>
               </defs>
 
-              {/* Horizontal Gridlines & Y Labels */}
+              {/* Grelha ultra-leve */}
               {[0, 50, 100].map((tick) => {
                 const y = PAD_T + ((100 - tick) / 100) * PLOT_H;
                 return (
@@ -222,10 +192,11 @@ export const AttendanceAreaChart: React.FC<AttendanceAreaChartProps> = ({
                     />
                     <text
                       x={PAD_L - 8}
-                      y={y + 4}
+                      y={y + 3.5}
                       textAnchor="end"
                       fill="#6E6E73"
-                      fontSize={11}
+                      fontSize={10.5}
+                      style={{ fontVariantNumeric: 'tabular-nums' }}
                     >
                       {tick}%
                     </text>
@@ -233,48 +204,53 @@ export const AttendanceAreaChart: React.FC<AttendanceAreaChartProps> = ({
                 );
               })}
 
-              {/* Area Fill */}
-              {areaPath && <path d={areaPath} fill="url(#sigreAttendanceAreaFill)" />}
+              {/* Área com fade suave após desenho da linha */}
+              {areaPath && (
+                <path
+                  d={areaPath}
+                  fill={`url(#${gradId})`}
+                  className="sigre-area-alive"
+                />
+              )}
 
-              {/* Curve Line */}
+              {/* Curva coral contínua desenhada da esquerda para a direita */}
               {linePath && (
                 <path
                   d={linePath}
+                  pathLength={1}
                   fill="none"
-                  stroke="#232529"
-                  strokeWidth={2.25}
+                  stroke="#E05A4F"
+                  strokeWidth={2.5}
                   strokeLinecap="round"
                   strokeLinejoin="round"
+                  className="sigre-line-alive"
                 />
               )}
 
-              {/* Active Vertical Guide */}
-              {points[activeIdx] && (
+              {/* Cursor vertical fino interactivo */}
+              {activePoint && (
                 <line
-                  x1={points[activeIdx].x}
+                  x1={activePoint.x}
                   y1={PAD_T}
-                  x2={points[activeIdx].x}
+                  x2={activePoint.x}
                   y2={PAD_T + PLOT_H}
-                  stroke="#E8E8ED"
+                  stroke="#1E2024"
+                  strokeOpacity={0.16}
                   strokeWidth={1}
+                  strokeDasharray="2 3"
+                  className="pointer-events-none"
                 />
               )}
 
-              {/* Data Points + Hit Zones + X-axis Labels */}
+              {/* Pontos com entrada sequencial e zonas de toque/hover */}
               {points.map((pt) => {
                 const isSelected = activeIdx === pt.idx;
                 return (
                   <g
                     key={`${pt.year}-${pt.idx}`}
                     className="cursor-pointer"
-                    onMouseEnter={() => {
-                      setHoveredIndex(pt.idx);
-                      setIsPaused(true);
-                    }}
-                    onClick={() => {
-                      setSelectedIndex(pt.idx);
-                      setIsPaused(true);
-                    }}
+                    onMouseEnter={() => setHoveredIndex(pt.idx)}
+                    onClick={() => setSelectedIndex(pt.idx)}
                   >
                     <rect
                       x={pt.x - Math.max(18, PLOT_W / Math.max(2, points.length * 2))}
@@ -287,26 +263,27 @@ export const AttendanceAreaChart: React.FC<AttendanceAreaChartProps> = ({
                       <circle
                         cx={pt.x}
                         cy={pt.y}
-                        r={8}
-                        fill="rgba(247, 81, 66, 0.22)"
-                        className="sigre-dot-halo"
+                        r={7.5}
+                        fill="rgba(224, 90, 79, 0.2)"
+                        className="sigre-dot-halo pointer-events-none"
                       />
                     )}
                     <circle
                       cx={pt.x}
                       cy={pt.y}
-                      r={isSelected ? 5 : 3.25}
+                      r={isSelected ? 4.5 : 3}
                       fill="#FFFFFF"
-                      stroke={isSelected ? '#E05A4F' : '#232529'}
-                      strokeWidth={isSelected ? 2.5 : 1.75}
-                      className="transition-all duration-200"
+                      stroke={isSelected ? '#E05A4F' : '#1E2024'}
+                      strokeWidth={isSelected ? 2.25 : 1.75}
+                      className="sigre-point-alive transition-all duration-200"
+                      style={{ animationDelay: `${420 + pt.idx * 65}ms` }}
                     />
                     <text
                       x={pt.x}
                       y={SVG_H - 6}
                       textAnchor="middle"
-                      fill={isSelected ? '#232529' : '#6E6E73'}
-                      fontSize={11}
+                      fill={isSelected ? '#1E2024' : '#6E6E73'}
+                      fontSize={10.5}
                       fontWeight={isSelected ? 600 : 400}
                     >
                       {pt.year}
@@ -319,22 +296,21 @@ export const AttendanceAreaChart: React.FC<AttendanceAreaChartProps> = ({
         )}
       </div>
 
-      <div className="pt-3 mt-1 border-t border-[#E8E8ED] flex items-center justify-between gap-3 text-xs">
+      {/* Rodapé minimalista de uma linha */}
+      <div className="pt-3 mt-2 border-t border-[#E8E8ED] flex items-center justify-between gap-3 text-[11px]">
         <span className="text-[#6E6E73] truncate tabular-nums">
           {hasRecords && selectedItem
-            ? `${selectedItem.year}, ${selectedItem.presencial}%, Meta 95%${
-                effectiveRange === 'Anual' && currentData.length === 1 ? ', Período actual' : ''
-              }`
-            : 'Meta 95%, Aguardar registos de frequência'}
+            ? `${selectedItem.year} · ${selectedItem.presencial}%`
+            : 'Meta 95%'}
         </span>
         {onOpenDrillDown && selectedItem && hasRecords && (
           <button
             type="button"
             onClick={() => onOpenDrillDown(selectedItem.year)}
-            className="inline-flex items-center gap-1 text-xs font-medium text-[#232529] hover:text-[#E05A4F] transition-colors cursor-pointer whitespace-nowrap shrink-0 bg-transparent border-0 p-0"
+            className="inline-flex items-center gap-1 text-[11px] font-medium text-[#1E2024] hover:text-[#E05A4F] transition-colors cursor-pointer whitespace-nowrap shrink-0 bg-transparent border-0 p-0"
           >
             <span>Detalhes</span>
-            <SigreIcon name="arrow_forward" size={15} />
+            <SigreIcon name="arrow_forward" size={14} />
           </button>
         )}
       </div>

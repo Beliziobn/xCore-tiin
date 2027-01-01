@@ -64,7 +64,7 @@ function getStateLabel(
   if (state === 'granted') {
     return {
       label: 'Activa',
-      className: 'bg-[#ECFDF3] text-[#067647]',
+      className: 'bg-[#1E2024] text-[#FFFFFF]',
       isDisabled: true,
     };
   }

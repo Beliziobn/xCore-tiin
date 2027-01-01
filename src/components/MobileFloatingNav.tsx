@@ -24,6 +24,8 @@ import {
   GroupedActionList,
   type GroupedActionItem,
 } from './mobile-native';
+import { useVisualViewportKeyboard } from '../hooks/useVisualViewportKeyboard';
+import { triggerHaptic } from '../utils/haptics';
 
 interface MobileFloatingNavProps {
   currentUser: UserAccount | null;
@@ -125,6 +127,7 @@ export const MobileFloatingNav: React.FC<MobileFloatingNavProps> = React.memo(({
   isNativeAppShell = false,
 }) => {
   const [fabOpen, setFabOpen] = useState(false);
+  const { isKeyboardOpen } = useVisualViewportKeyboard();
 
   useEffect(() => {
     setFabOpen(false);
@@ -429,6 +432,10 @@ export const MobileFloatingNav: React.FC<MobileFloatingNavProps> = React.memo(({
     }
   };
 
+  const keyboardHiddenClass = isKeyboardOpen
+    ? 'opacity-0 translate-y-4 pointer-events-none'
+    : 'opacity-100 translate-y-0';
+
   /* =====================================================================
    * 1. VERSÃO APP NATIVO (Material Design 3 Bottom Navigation Bar)
    * ===================================================================== */
@@ -444,8 +451,11 @@ export const MobileFloatingNav: React.FC<MobileFloatingNavProps> = React.memo(({
             type="button"
             aria-label={fabOpen ? 'Fechar acções rápidas' : 'Abrir acções rápidas'}
             aria-expanded={fabOpen}
-            onClick={handleFabClick}
-            className="fixed bottom-[calc(88px+env(safe-area-inset-bottom,0px))] right-4 z-40 w-14 h-14 rounded-2xl bg-[#f75142] text-white shadow-[0_10px_24px_rgba(247,81,66,0.34)] hover:brightness-95 active:scale-95 flex items-center justify-center transition-all cursor-pointer"
+            onClick={() => {
+              triggerHaptic('selection');
+              handleFabClick();
+            }}
+            className={`fixed bottom-[calc(88px+env(safe-area-inset-bottom,0px))] right-4 z-40 w-14 h-14 rounded-2xl bg-[var(--sigre-accent)] hover:bg-[var(--sigre-accent-hover)] text-white shadow-[0_10px_24px_rgba(224,90,79,0.34)] active:scale-95 flex items-center justify-center transition-all duration-200 cursor-pointer ${keyboardHiddenClass}`}
           >
             <Plus className="w-6 h-6" strokeWidth={2.25} />
           </button>
@@ -463,7 +473,7 @@ export const MobileFloatingNav: React.FC<MobileFloatingNavProps> = React.memo(({
         <nav
           id="mobile-floating-bottom-bar"
           aria-label="Navegação principal móvel"
-          className="fixed bottom-0 inset-x-0 bg-white/[0.98] border-t border-[#E5E5EA] pb-[env(safe-area-inset-bottom,0px)] z-40 select-none"
+          className={`fixed bottom-0 inset-x-0 bg-white/[0.98] border-t border-[#E5E5EA] pb-[env(safe-area-inset-bottom,0px)] z-40 select-none transition-all duration-200 ${keyboardHiddenClass}`}
         >
           <div className="h-[72px] px-1.5 sm:px-2 flex items-center justify-around gap-0.5 sm:gap-1 max-w-full overflow-hidden">
             {tabs.map((tab) => {
@@ -475,22 +485,25 @@ export const MobileFloatingNav: React.FC<MobileFloatingNavProps> = React.memo(({
                   id={tab.id}
                   type="button"
                   {...prefetchProps}
-                  onClick={tab.onClick}
+                  onClick={() => {
+                    triggerHaptic('selection');
+                    tab.onClick();
+                  }}
                   aria-current={tab.isActive ? 'page' : undefined}
-                  className="flex-1 min-w-0 h-full flex flex-col items-center justify-center gap-1 py-1.5 px-1 cursor-pointer focus:outline-none active:opacity-80"
+                  className="flex-1 min-w-0 h-full flex flex-col items-center justify-center gap-1 py-1.5 px-1 cursor-pointer focus:outline-none active:scale-[0.97] active:opacity-80 transition-transform duration-150"
                 >
                   <span
                     className={`inline-flex items-center justify-center rounded-full px-3 sm:px-5 py-1 transition-colors ${
                       tab.isActive
-                        ? 'bg-[#f75142]/12 text-[#f75142]'
-                        : 'bg-transparent text-[#6E6E73]'
+                        ? 'bg-[var(--sigre-accent-soft)] text-[var(--sigre-accent)]'
+                        : 'bg-transparent text-[var(--sigre-muted)]'
                     }`}
                   >
                     <TabIcon className="w-[20px] h-[20px] shrink-0" />
                   </span>
                   <span
                     className={`text-[11px] sm:text-[12px] font-medium leading-none truncate max-w-full tracking-tight ${
-                      tab.isActive ? 'text-[#f75142] font-semibold' : 'text-[#6E6E73]'
+                      tab.isActive ? 'text-[var(--sigre-accent)] font-semibold' : 'text-[var(--sigre-muted)]'
                     }`}
                   >
                     {tab.label}
@@ -505,7 +518,7 @@ export const MobileFloatingNav: React.FC<MobileFloatingNavProps> = React.memo(({
   }
 
   /* =====================================================================
-   * 2. VERSÃO SITE WEB CLÁSSICO (Cápsula flutuante branca + coral #f75142)
+   * 2. VERSÃO SITE WEB CLÁSSICO (Cápsula flutuante branca + vermelho institucional SIGRE)
    * ===================================================================== */
   return (
     <div data-ui-mode="classic-web" className="md:hidden no-print print:hidden">
@@ -515,8 +528,11 @@ export const MobileFloatingNav: React.FC<MobileFloatingNavProps> = React.memo(({
           type="button"
           aria-label={fabOpen ? 'Fechar acções rápidas' : 'Abrir acções rápidas'}
           aria-expanded={fabOpen}
-          onClick={handleFabClick}
-          className="fixed bottom-[calc(88px+env(safe-area-inset-bottom,0px))] right-4 z-40 w-[52px] h-[52px] rounded-full bg-[#f75142] text-white shadow-[0_10px_24px_rgba(247,81,66,0.34)] hover:brightness-95 active:scale-95 flex items-center justify-center transition-all cursor-pointer"
+          onClick={() => {
+            triggerHaptic('selection');
+            handleFabClick();
+          }}
+          className={`fixed bottom-[calc(88px+env(safe-area-inset-bottom,0px))] right-4 z-40 w-[52px] h-[52px] rounded-full bg-[var(--sigre-accent)] hover:bg-[var(--sigre-accent-hover)] text-white shadow-[0_10px_24px_rgba(224,90,79,0.34)] active:scale-95 flex items-center justify-center transition-all duration-200 cursor-pointer ${keyboardHiddenClass}`}
         >
           <Plus className="w-6 h-6" strokeWidth={2.25} />
         </button>
@@ -534,7 +550,7 @@ export const MobileFloatingNav: React.FC<MobileFloatingNavProps> = React.memo(({
       <nav
         id="mobile-floating-bottom-bar"
         aria-label="Navegação principal móvel"
-        className="fixed bottom-[calc(12px+env(safe-area-inset-bottom,0px))] inset-x-3 max-[359px]:inset-x-2 rounded-[28px] bg-white/[0.98] border border-[#E5E5EA] shadow-[0_10px_24px_rgba(35,37,41,0.12)] z-40 select-none"
+        className={`fixed bottom-[calc(12px+env(safe-area-inset-bottom,0px))] inset-x-3 max-[359px]:inset-x-2 rounded-[28px] bg-white/[0.98] border border-[#E5E5EA] shadow-[0_10px_24px_rgba(35,37,41,0.12)] z-40 select-none transition-all duration-200 ${keyboardHiddenClass}`}
       >
         <div className="h-[64px] px-1.5 sm:px-2 flex items-center justify-around gap-0.5 sm:gap-1">
           {tabs.map((tab) => {
@@ -546,20 +562,25 @@ export const MobileFloatingNav: React.FC<MobileFloatingNavProps> = React.memo(({
                 id={tab.id}
                 type="button"
                 {...prefetchProps}
-                onClick={tab.onClick}
+                onClick={() => {
+                  triggerHaptic('selection');
+                  tab.onClick();
+                }}
                 aria-current={tab.isActive ? 'page' : undefined}
-                className="flex-1 min-w-0 h-full flex flex-col items-center justify-center gap-1 py-1.5 px-1 cursor-pointer focus:outline-none active:opacity-80"
+                className="flex-1 min-w-0 h-full flex flex-col items-center justify-center gap-1 py-1.5 px-1 cursor-pointer focus:outline-none active:scale-[0.97] active:opacity-80 transition-transform duration-150"
               >
                 <span
                   className={`inline-flex items-center justify-center rounded-full px-2.5 sm:px-3.5 py-1 transition-colors ${
-                    tab.isActive ? 'bg-[#f75142]/12 text-[#f75142]' : 'bg-transparent text-[#6E6E73]'
+                    tab.isActive
+                      ? 'bg-[var(--sigre-accent-soft)] text-[var(--sigre-accent)]'
+                      : 'bg-transparent text-[var(--sigre-muted)]'
                   }`}
                 >
                   <TabIcon className="w-[20px] h-[20px] shrink-0" />
                 </span>
                 <span
                   className={`text-[11px] leading-none truncate max-w-full tracking-tight ${
-                    tab.isActive ? 'text-[#f75142] font-semibold' : 'text-[#6E6E73] font-medium'
+                    tab.isActive ? 'text-[var(--sigre-accent)] font-semibold' : 'text-[var(--sigre-muted)] font-medium'
                   }`}
                 >
                   {tab.label}

@@ -9,10 +9,12 @@ import {
   getStoredStudentAttendance,
   saveStudentAttendanceRecord,
   saveBatchStudentAttendance,
+  revertStudentAttendanceRecords,
 } from '../../utils/attendanceStorage';
 import { SigreDatePicker } from '../ui/SigreDatePicker';
 import { ModalShell } from '../ui/SigrePrimitives';
 import { SigreIcon } from '../ui/SigreIcon';
+import { useSaveFeedback } from '../ui/SaveFeedbackProvider';
 
 interface TeacherAttendancePageProps {
   onBackToClass: () => void;
@@ -41,7 +43,7 @@ export const TeacherAttendancePage: React.FC<TeacherAttendancePageProps> = ({
   const [confirmModalOpen, setConfirmModalOpen] = useState(false);
   const [justificationModalStudent, setJustificationModalStudent] = useState<StudentProfile | null>(null);
   const [tempObservation, setTempObservation] = useState('');
-  const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const { showFeedback, showToast } = useSaveFeedback();
 
   // Sync records from localStorage & live cloud hydration events
   useEffect(() => {
@@ -64,11 +66,6 @@ export const TeacherAttendancePage: React.FC<TeacherAttendancePageProps> = ({
   useEffect(() => {
     setPendingMarks({});
   }, [selectedDate]);
-
-  const showToast = (msg: string) => {
-    setToastMessage(msg);
-    setTimeout(() => setToastMessage(null), 4000);
-  };
 
   // Map of locked records for selected date
   const lockedRecordsMap = useMemo(() => {
@@ -154,9 +151,12 @@ export const TeacherAttendancePage: React.FC<TeacherAttendancePageProps> = ({
   const handleSelectStatus = (studentId: string, status: 'presente' | 'falta') => {
     const locked = lockedRecordsMap.get(studentId);
     if (locked?.isLocked) {
-      showToast('Este registro já foi homologado e não pode ser alterado.');
+      showToast('Este registo já foi homologado e não pode ser alterado.');
       return;
     }
+
+    const previousMark = pendingMarks[studentId];
+    const student = students.find((s) => s.id === studentId);
 
     setPendingMarks((prev) => ({
       ...prev,
@@ -165,21 +165,76 @@ export const TeacherAttendancePage: React.FC<TeacherAttendancePageProps> = ({
         observacao: prev[studentId]?.observacao,
       },
     }));
+
+    if (status === 'falta' || (previousMark && previousMark.status !== status)) {
+      const studentLabel = student?.name || 'Aluno';
+      showFeedback({
+        variant: status === 'falta' ? 'warning' : 'info',
+        title:
+          status === 'falta'
+            ? `Falta marcada para ${studentLabel}`
+            : `Presença actualizada para ${studentLabel}`,
+        description: 'Alteração em rascunho na chamada diária — pode reverter com 1 clique.',
+        actionLabel: 'Desfazer',
+        onAction: () => {
+          setPendingMarks((prev) => {
+            const copy = { ...prev };
+            if (previousMark) {
+              copy[studentId] = previousMark;
+            } else {
+              delete copy[studentId];
+            }
+            return copy;
+          });
+          showFeedback({
+            variant: 'info',
+            title: 'Alteração desfeita — marcação anterior restaurada.',
+          });
+        },
+      });
+    }
   };
 
   // Mark all unrecorded students as Presente
   const handleMarkAllPresent = () => {
+    const affectedIds: string[] = [];
+    const previousByAffectedId: Record<string, { status: 'presente' | 'falta'; observacao?: string } | undefined> = {};
     const newPending = { ...pendingMarks };
     students.forEach((s) => {
       if (!lockedRecordsMap.has(s.id)) {
+        affectedIds.push(s.id);
+        previousByAffectedId[s.id] = pendingMarks[s.id];
         newPending[s.id] = { status: 'presente' };
       }
     });
     setPendingMarks(newPending);
-    showToast('Alunos pendentes marcados como Presente.');
+    showFeedback({
+      variant: 'info',
+      title: 'Alunos pendentes marcados como Presente',
+      description: 'Revise a lista antes de selar a chamada diária.',
+      actionLabel: 'Desfazer',
+      onAction: () => {
+        setPendingMarks((prev) => {
+          const next = { ...prev };
+          affectedIds.forEach((id) => {
+            const prevVal = previousByAffectedId[id];
+            if (prevVal) {
+              next[id] = prevVal;
+            } else {
+              delete next[id];
+            }
+          });
+          return next;
+        });
+        showFeedback({
+          variant: 'info',
+          title: 'Alteração desfeita — marcações anteriores restauradas.',
+        });
+      },
+    });
   };
 
-  // Confirm and permanently lock a single student record
+  // Confirm and permanently lock a single student record (with 8s Undo safety window)
   const handleLockSingleRecord = (student: StudentProfile) => {
     const mark = pendingMarks[student.id];
     if (!mark) {
@@ -210,12 +265,36 @@ export const TeacherAttendancePage: React.FC<TeacherAttendancePageProps> = ({
       return copy;
     });
 
-    showToast(`Presença de "${student.name}" gravada e trancada permanentemente!`);
+    const isOffline = typeof navigator !== 'undefined' && navigator.onLine === false;
+    showFeedback({
+      variant: isOffline ? 'offline' : 'success',
+      title:
+        mark.status === 'falta'
+          ? `Falta registada para ${student.name}`
+          : `Presença registada para ${student.name}`,
+      description: isOffline
+        ? 'Guardado na Caderneta Offline — será sincronizado assim que a rede voltar.'
+        : 'Registo protegido na chamada diária da turma.',
+      actionLabel: 'Desfazer',
+      onAction: () => {
+        const reverted = revertStudentAttendanceRecords([student.id], selectedDate);
+        setRecords(reverted);
+        setPendingMarks((prev) => ({
+          ...prev,
+          [student.id]: mark,
+        }));
+        showFeedback({
+          variant: 'info',
+          title: `Alteração desfeita — chamada de ${student.name} restaurada.`,
+        });
+      },
+    });
   };
 
-  // Confirm and permanently lock all pending filled records
+  // Confirm and permanently lock all pending filled records (with 8s Undo safety window)
   const handleBatchLockAll = () => {
     const newRecordsToSave: StudentAttendanceRecord[] = [];
+    const previousPendingSnapshot = { ...pendingMarks };
 
     Object.entries(pendingMarks).forEach(([studentId, markVal]) => {
       const mark = markVal as { status: 'presente' | 'falta'; observacao?: string };
@@ -247,10 +326,36 @@ export const TeacherAttendancePage: React.FC<TeacherAttendancePageProps> = ({
     }
 
     const updated = saveBatchStudentAttendance(newRecordsToSave);
+    const savedIds = newRecordsToSave.map((r) => r.studentId);
     setRecords(updated);
     setPendingMarks({});
     setConfirmModalOpen(false);
-    showToast(`${newRecordsToSave.length} registos foram selados e trancados permanentemente!`);
+    const isOffline = typeof navigator !== 'undefined' && navigator.onLine === false;
+    showFeedback({
+      variant: isOffline ? 'offline' : 'success',
+      title: `${newRecordsToSave.length} registos de chamada selados`,
+      description: isOffline
+        ? 'Guardado na Caderneta Offline — subirá automaticamente assim que a rede voltar.'
+        : 'Chamada diária protegida e registada no SIGRE.',
+      actionLabel: 'Desfazer',
+      onAction: () => {
+        const reverted = revertStudentAttendanceRecords(savedIds, selectedDate);
+        setRecords(reverted);
+        setPendingMarks((prev) => {
+          const next = { ...prev };
+          savedIds.forEach((id) => {
+            if (previousPendingSnapshot[id]) {
+              next[id] = previousPendingSnapshot[id];
+            }
+          });
+          return next;
+        });
+        showFeedback({
+          variant: 'info',
+          title: 'Alteração desfeita — lote de chamada restaurado.',
+        });
+      },
+    });
   };
 
   const formattedDateFriendly = useMemo(() => {
@@ -269,15 +374,7 @@ export const TeacherAttendancePage: React.FC<TeacherAttendancePageProps> = ({
   }, [selectedDate]);
 
   return (
-    <div id="teacher-attendance-page" className="attendance-page w-full min-h-screen bg-[#FFFFFF] pb-24 md:pb-20 font-sans">
-      {/* Toast message */}
-      {toastMessage && (
-        <div className="fixed bottom-[88px] left-3 right-3 sm:left-auto sm:bottom-6 sm:right-6 z-50 bg-white/95 backdrop-blur-md text-[#232529] text-xs font-semibold px-4 py-3 rounded-[16px] shadow-[0_12px_32px_rgba(35,37,41,0.14)] ring-1 ring-[#E8E8ED] flex items-center gap-2.5 animate-in fade-in slide-in-from-bottom-2">
-          <ShieldCheck className="w-4 h-4 text-[#E05A4F] shrink-0" />
-          <span className="min-w-0 break-words">{toastMessage}</span>
-        </div>
-      )}
-
+    <div id="teacher-attendance-page" className="attendance-page w-full min-h-screen bg-[var(--sigre-bg)] pb-24 md:pb-20 font-sans">
       <div className="attendance-content w-full max-w-[1180px] mx-auto px-3.5 sm:px-6 pt-5 sm:pt-8 pb-16 relative">
         {/* Page Context Bar: Voltar à Turma, Título, Docente e Data alinhada */}
         <div className="page-context flex flex-col sm:flex-row sm:items-center justify-between gap-3.5 sm:gap-4 mb-5 pb-1">
@@ -423,7 +520,7 @@ export const TeacherAttendancePage: React.FC<TeacherAttendancePageProps> = ({
                       disabled={Object.keys(pendingMarks).length === 0}
                       className={`inline-flex items-center justify-center gap-1.5 text-xs font-semibold px-5 py-2.5 min-h-[40px] rounded-full transition-all ${
                         Object.keys(pendingMarks).length > 0
-                          ? 'bg-[#E05A4F] hover:brightness-95 text-white cursor-pointer shadow-[0_4px_14px_rgba(247,81,66,0.22)]'
+                          ? 'bg-[#E05A4F] hover:brightness-95 text-white cursor-pointer shadow-[0_4px_14px_rgba(224, 90, 79,0.22)]'
                           : 'bg-[#F3F5F8] text-[#6E6E73] cursor-not-allowed'
                       }`}
                     >

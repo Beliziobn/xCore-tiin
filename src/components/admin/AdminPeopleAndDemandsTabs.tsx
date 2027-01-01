@@ -165,7 +165,7 @@ export const AdminDemandsTab: React.FC<AdminDemandsTabProps> = ({
           className={`px-4 py-2.5 rounded-2xl text-xs font-semibold flex items-center justify-between gap-3 border ${
             feedback.type === 'ok'
               ? 'bg-[#232529] text-white border-[#232529]'
-              : 'bg-[#fff3f1] text-[#c83a2d] border-[#f75142]/30'
+              : 'bg-[#FDECEB] text-[#C94237] border-[#E05A4F]/30'
           }`}
         >
           <span>{feedback.text}</span>
@@ -218,7 +218,7 @@ export const AdminDemandsTab: React.FC<AdminDemandsTabProps> = ({
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Pesquisar código, título ou escola"
-                className="w-full h-10 pl-10 pr-8 rounded-full bg-[#F5F5F7] text-xs sm:text-sm text-[#232529] placeholder:text-[#8E8E93] focus:outline-none focus:bg-white focus:ring-1 focus:ring-[#f75142]/45"
+                className="w-full h-10 pl-10 pr-8 rounded-full bg-[#F5F5F7] text-xs sm:text-sm text-[#232529] placeholder:text-[#8E8E93] focus:outline-none focus:bg-white focus:ring-1 focus:ring-[#E05A4F]/45"
               />
               {searchQuery && (
                 <button
@@ -234,7 +234,7 @@ export const AdminDemandsTab: React.FC<AdminDemandsTabProps> = ({
 
           {isLoading ? (
             <div className="py-14 flex items-center justify-center gap-2 text-sm text-[#6E6E73]">
-              <Loader2 className="w-4 h-4 animate-spin text-[#f75142]" />
+              <Loader2 className="w-4 h-4 animate-spin text-[#E05A4F]" />
               <span>A carregar publicações...</span>
             </div>
           ) : filteredDemands.length === 0 ? (
@@ -264,7 +264,7 @@ export const AdminDemandsTab: React.FC<AdminDemandsTabProps> = ({
                         setConfirmDeleteId(null);
                       }}
                       className={`w-full text-left p-4 transition-colors cursor-pointer ${
-                        active ? 'bg-[#fff5f4]' : 'hover:bg-[#FAFAFC]'
+                        active ? 'bg-[#FDECEB]' : 'hover:bg-[#FAFAFC]'
                       }`}
                     >
                       <div className="flex items-center justify-between gap-2 mb-1">
@@ -273,7 +273,7 @@ export const AdminDemandsTab: React.FC<AdminDemandsTabProps> = ({
                         </span>
                         <span
                           className={`text-[11px] font-semibold ${
-                            item.priority === 'urgente' ? 'text-[#f75142]' : 'text-[#6E6E73]'
+                            item.priority === 'urgente' ? 'text-[#E05A4F]' : 'text-[#6E6E73]'
                           }`}
                         >
                           {PRIORITY_LABELS[item.priority]}
@@ -300,7 +300,7 @@ export const AdminDemandsTab: React.FC<AdminDemandsTabProps> = ({
                 <div className="lg:col-span-7 space-y-4 min-w-0">
                   <div className="rounded-[22px] bg-white border border-black/[0.08] p-4 flex flex-wrap items-center justify-between gap-3">
                     <div className="flex items-center gap-2 min-w-0">
-                      <FileText className="w-4 h-4 text-[#f75142] shrink-0" />
+                      <FileText className="w-4 h-4 text-[#E05A4F] shrink-0" />
                       <div className="min-w-0">
                         <p className="text-xs font-bold text-[#232529] truncate">{selectedItem.referenceCode}</p>
                         <p className="text-[11px] text-[#6E6E73] truncate">
@@ -315,7 +315,7 @@ export const AdminDemandsTab: React.FC<AdminDemandsTabProps> = ({
                           value={selectedItem.status}
                           disabled={busyId === selectedItem.id}
                           onChange={(e) => handleStatusChange(selectedItem.id, e.target.value as DemandStatus)}
-                          className="h-9 px-3 rounded-full bg-[#F5F5F7] text-xs font-semibold text-[#232529] focus:outline-none focus:ring-1 focus:ring-[#f75142] cursor-pointer"
+                          className="h-9 px-3 rounded-full bg-[#F5F5F7] text-xs font-semibold text-[#232529] focus:outline-none focus:ring-1 focus:ring-[#E05A4F] cursor-pointer"
                           aria-label="Estado da publicação"
                         >
                           {(['aberto', 'em_curso', 'concluido', 'arquivado'] as DemandStatus[]).map((st) => (
@@ -329,7 +329,7 @@ export const AdminDemandsTab: React.FC<AdminDemandsTabProps> = ({
                       <button
                         type="button"
                         onClick={() => void exportDemandEditalPdf(selectedItem)}
-                        className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-full bg-[#f75142] hover:bg-[#e14334] text-white text-xs font-semibold transition-colors cursor-pointer"
+                        className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-full bg-[#E05A4F] hover:bg-[#C94237] text-white text-xs font-semibold transition-colors cursor-pointer"
                       >
                         <FileDown className="w-3.5 h-3.5" />
                         <span>Exportar PDF</span>
@@ -342,8 +342,8 @@ export const AdminDemandsTab: React.FC<AdminDemandsTabProps> = ({
                           onClick={() => void handleDeleteClick(selectedItem.id)}
                           className={`inline-flex items-center gap-1.5 h-9 px-3.5 rounded-full text-xs font-semibold transition-colors cursor-pointer ${
                             confirmDeleteId === selectedItem.id
-                              ? 'bg-[#c83a2d] text-white'
-                              : 'bg-[#F5F5F7] text-[#6E6E73] hover:text-[#c83a2d] hover:bg-[#fff3f1]'
+                              ? 'bg-[#C94237] text-white'
+                              : 'bg-[#F5F5F7] text-[#6E6E73] hover:text-[#C94237] hover:bg-[#FDECEB]'
                           }`}
                         >
                           <Trash2 className="w-3.5 h-3.5" />
@@ -380,7 +380,7 @@ export const AdminDemandsTab: React.FC<AdminDemandsTabProps> = ({
                                 <span className="text-[11px] text-[#6E6E73] tabular-nums">
                                   <span
                                     className={`font-semibold ${
-                                      receipt.status === 'concluido' ? 'text-[#232529]' : 'text-[#f75142]'
+                                      receipt.status === 'concluido' ? 'text-[#232529]' : 'text-[#E05A4F]'
                                     }`}
                                   >
                                     {STATUS_LABELS[receipt.status]}

@@ -480,8 +480,6 @@ export function canUserAccessView(user: UserAccount | null, view: string): ViewA
     view === 'mapa' ||
     view === '404' ||
     view === 'not-found' ||
-    view === 'reunioes' ||
-    view === 'reunioes-salas' ||
     view === 'servicos-rapidos' ||
     view === 'servicos-sem-login' ||
     view === 'servicos-cidadao' ||

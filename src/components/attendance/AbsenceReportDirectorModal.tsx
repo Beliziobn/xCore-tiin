@@ -53,7 +53,7 @@ function getStatusMeta(status: AbsenceReportRecord['status']): {
     return { label: 'Homologado pela DME', colorClass: 'text-[#232529]', Icon: CheckCircle2 };
   }
   if (status === 'devolvido') {
-    return { label: 'Devolvido pela DME', colorClass: 'text-[#f75142]', Icon: RotateCcw };
+    return { label: 'Devolvido pela DME', colorClass: 'text-[#E05A4F]', Icon: RotateCcw };
   }
   return { label: 'Submetido à DME', colorClass: 'text-[#6E6E73]', Icon: Clock };
 }
@@ -414,7 +414,7 @@ export const AbsenceReportDirectorModal: React.FC<AbsenceReportDirectorModalProp
                         <td className="py-2.5 px-3 text-[#4B5563]">{row.shift}</td>
                         <td className="py-2.5 px-3 text-[#4B5563]">{formatDatePtShort(row.date)}</td>
                         <td className="py-2.5 px-3 font-semibold">
-                          <span className={row.justified ? 'text-[#232529]' : 'text-[#f75142]'}>
+                          <span className={row.justified ? 'text-[#232529]' : 'text-[#E05A4F]'}>
                             {row.justified ? 'Justificada' : 'Injustificada'}
                           </span>
                         </td>

@@ -1,9 +1,12 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { SigreIcon } from '../ui/SigreIcon';
-import { acquireModalBodyScrollLock } from '../ui/SigrePrimitives';
+import { ActionProgressButton, acquireModalBodyScrollLock } from '../ui/SigrePrimitives';
 import { useModalStackEntry } from '../../utils/modalStack';
 import { NativeBottomSheet, useIsMobileViewport } from '../mobile-native';
+import { useSaveFeedback } from '../ui/SaveFeedbackProvider';
+import { triggerHaptic } from '../../utils/haptics';
+import { getUserFriendlyExportError } from '../../utils/safeDynamicImport';
 import {
   ACADEMIC_YEAR_CURRENT,
   ACADEMIC_CALENDAR_SUMMARY_SHORT,
@@ -167,6 +170,7 @@ export const SigeOfficialViewerModal: React.FC<SigeOfficialViewerModalProps> = (
   activeRole,
 }) => {
   const isMobile = useIsMobileViewport();
+  const { notifySuccess, notifyError } = useSaveFeedback();
   const [activeTab, setActiveTab] = useState<TabType>('capa');
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedEscola, setSelectedEscola] = useState('');
@@ -273,15 +277,22 @@ export const SigeOfficialViewerModal: React.FC<SigeOfficialViewerModalProps> = (
   }, [dataset, refreshTick]);
 
   const handleExportExcel = async () => {
+    if (isExportingExcel) return;
     setIsExportingExcel(true);
     try {
       await exportOfficialSigeExcel(dataset, officialExcelFileName);
+      triggerHaptic('success');
+      notifySuccess('Livro Excel SIGE exportado com sucesso.');
+    } catch (err) {
+      triggerHaptic('warning');
+      notifyError(getUserFriendlyExportError(err, 'Não foi possível exportar o livro Excel SIGE.'));
     } finally {
       setIsExportingExcel(false);
     }
   };
 
   const handleExportHtml = async () => {
+    if (isExportingHtml) return;
     setIsExportingHtml(true);
     try {
       const htmlName = getOfficialSigeFileName(dataset, {
@@ -290,6 +301,11 @@ export const SigeOfficialViewerModal: React.FC<SigeOfficialViewerModalProps> = (
         extension: 'html',
       });
       await exportStandaloneSigeHtml(dataset, htmlName);
+      triggerHaptic('success');
+      notifySuccess('Relatório Web SIGE exportado.');
+    } catch (err) {
+      triggerHaptic('warning');
+      notifyError(getUserFriendlyExportError(err, 'Não foi possível exportar o relatório HTML.'));
     } finally {
       setIsExportingHtml(false);
     }
@@ -1090,7 +1106,7 @@ export const SigeOfficialViewerModal: React.FC<SigeOfficialViewerModalProps> = (
               {renderLetterRow(11)}
               <tr>
                 <th className={TD_ROW_NUM}>1</th>
-                <th className={TH_HDR}>Escola</th>
+                <th className={`${TH_HDR} sticky left-[40px] z-20 min-w-[180px]`}>Escola</th>
                 <th className={TH_HDR}>Nível</th>
                 <th className={TH_HDR}>Natureza</th>
                 <th className={TH_HDR}>Qualificação</th>
@@ -1121,7 +1137,7 @@ export const SigeOfficialViewerModal: React.FC<SigeOfficialViewerModalProps> = (
                   return (
                     <tr key={idx} className="bg-white hover:bg-[#F3F5F8]/55">
                       <td className={TD_ROW_NUM}>{rowNum}</td>
-                      <td className={`${TD_TEXT} font-medium`} onClick={() => selectCell(0, rowNum, row.escola || 'Rede Municipal')}>{row.escola || 'Rede Municipal'}</td>
+                      <td className={`${TD_TEXT} font-medium sticky left-[40px] bg-white z-10 min-w-[180px]`} onClick={() => selectCell(0, rowNum, row.escola || 'Rede Municipal')}>{row.escola || 'Rede Municipal'}</td>
                       <td className={TD_TEXT} onClick={() => selectCell(1, rowNum, row.nivelEnsino)}>{row.nivelEnsino}</td>
                       <td className={TD_TEXT} onClick={() => selectCell(2, rowNum, row.natureza)}>{row.natureza}</td>
                       <td className={TD_TEXT} onClick={() => selectCell(3, rowNum, row.grauAcademico)}>{row.grauAcademico}</td>
@@ -1163,7 +1179,7 @@ export const SigeOfficialViewerModal: React.FC<SigeOfficialViewerModalProps> = (
               {renderLetterRow(10)}
               <tr>
                 <th className={TD_ROW_NUM}>1</th>
-                <th className={TH_HDR}>Escola</th>
+                <th className={`${TH_HDR} sticky left-[40px] z-20 min-w-[180px]`}>Escola</th>
                 <th className={TH_HDR}>Natureza</th>
                 <th className={`${TH_HDR} text-right`}>Unidades</th>
                 <th className={`${TH_HDR} text-right`}>Salas Def.</th>
@@ -1182,7 +1198,7 @@ export const SigeOfficialViewerModal: React.FC<SigeOfficialViewerModalProps> = (
                 return (
                   <tr key={idx} className="bg-white hover:bg-[#F3F5F8]/55">
                     <td className={TD_ROW_NUM}>{rowNum}</td>
-                    <td className={`${TD_TEXT} font-medium`} onClick={() => selectCell(0, rowNum, row.escola || 'Rede Municipal')}>{row.escola || 'Rede Municipal'}</td>
+                    <td className={`${TD_TEXT} font-medium sticky left-[40px] bg-white z-10 min-w-[180px]`} onClick={() => selectCell(0, rowNum, row.escola || 'Rede Municipal')}>{row.escola || 'Rede Municipal'}</td>
                     <td className={TD_TEXT} onClick={() => selectCell(1, rowNum, row.natureza)}>{row.natureza}</td>
                     <td className={TD_NUM} onClick={() => selectCell(2, rowNum, row.escolasCount)}>{row.escolasCount}</td>
                     <td className={TD_NUM} onClick={() => selectCell(3, rowNum, row.salasDefinitivas)}>{row.salasDefinitivas}</td>
@@ -1222,7 +1238,7 @@ export const SigeOfficialViewerModal: React.FC<SigeOfficialViewerModalProps> = (
               {renderLetterRow(13)}
               <tr>
                 <th className={TD_ROW_NUM}>1</th>
-                <th className={TH_HDR}>Escola</th>
+                <th className={`${TH_HDR} sticky left-[40px] z-20 min-w-[180px]`}>Escola</th>
                 <th className={TH_HDR}>Subsistema</th>
                 <th className={TH_HDR}>Classe</th>
                 <th className={TH_HDR}>Natureza</th>
@@ -1244,7 +1260,7 @@ export const SigeOfficialViewerModal: React.FC<SigeOfficialViewerModalProps> = (
                 return (
                   <tr key={idx} className="bg-white hover:bg-[#F3F5F8]/55">
                     <td className={TD_ROW_NUM}>{rowNum}</td>
-                    <td className={`${TD_TEXT} font-medium`} onClick={() => selectCell(0, rowNum, row.escola || 'Rede Municipal')}>{row.escola || 'Rede Municipal'}</td>
+                    <td className={`${TD_TEXT} font-medium sticky left-[40px] bg-white z-10 min-w-[180px]`} onClick={() => selectCell(0, rowNum, row.escola || 'Rede Municipal')}>{row.escola || 'Rede Municipal'}</td>
                     <td className={TD_TEXT} onClick={() => selectCell(1, rowNum, row.ciclo)}>{row.ciclo}</td>
                     <td className={TD_TEXT} onClick={() => selectCell(2, rowNum, row.classe)}>{row.classe}</td>
                     <td className={TD_TEXT} onClick={() => selectCell(3, rowNum, row.natureza)}>{row.natureza}</td>
@@ -1376,7 +1392,7 @@ export const SigeOfficialViewerModal: React.FC<SigeOfficialViewerModalProps> = (
               {renderLetterRow(8)}
               <tr>
                 <th className={TD_ROW_NUM}>1</th>
-                <th className={TH_HDR}>Escola</th>
+                <th className={`${TH_HDR} sticky left-[40px] z-20 min-w-[180px]`}>Escola</th>
                 <th className={TH_HDR}>Categoria</th>
                 <th className={TH_HDR}>Tipo / Subtipo</th>
                 <th className={TH_HDR}>Nível</th>
@@ -1400,7 +1416,7 @@ export const SigeOfficialViewerModal: React.FC<SigeOfficialViewerModalProps> = (
                 return (
                   <tr key={idx} className="bg-white hover:bg-[#F3F5F8]/55">
                     <td className={TD_ROW_NUM}>{rowNum}</td>
-                    <td className={`${TD_TEXT} font-medium`} onClick={() => selectCell(0, rowNum, row.escola || 'Rede Municipal')}>{row.escola || 'Rede Municipal'}</td>
+                    <td className={`${TD_TEXT} font-medium sticky left-[40px] bg-white z-10 min-w-[180px]`} onClick={() => selectCell(0, rowNum, row.escola || 'Rede Municipal')}>{row.escola || 'Rede Municipal'}</td>
                     <td className={TD_TEXT} onClick={() => selectCell(1, rowNum, catTutela)}>{catTutela}</td>
                     <td className={TD_TEXT} onClick={() => selectCell(2, rowNum, row.tipoDeficiencia)}>{row.tipoDeficiencia}</td>
                     <td className={TD_TEXT} onClick={() => selectCell(3, rowNum, row.nivel)}>{row.nivel}</td>
@@ -1435,7 +1451,7 @@ export const SigeOfficialViewerModal: React.FC<SigeOfficialViewerModalProps> = (
               {renderLetterRow(5)}
               <tr>
                 <th className={TD_ROW_NUM}>1</th>
-                <th className={TH_HDR}>Escola</th>
+                <th className={`${TH_HDR} sticky left-[40px] z-20 min-w-[180px]`}>Escola</th>
                 <th className={TH_HDR}>Categoria Funcional</th>
                 <th className={TH_HDR}>Natureza</th>
                 <th className={`${TH_HDR} text-right`}>MF</th>
@@ -1448,7 +1464,7 @@ export const SigeOfficialViewerModal: React.FC<SigeOfficialViewerModalProps> = (
                 return (
                   <tr key={idx} className="bg-white hover:bg-[#F3F5F8]/55">
                     <td className={TD_ROW_NUM}>{rowNum}</td>
-                    <td className={`${TD_TEXT} font-medium`} onClick={() => selectCell(0, rowNum, row.escola || 'Rede Municipal')}>{row.escola || 'Rede Municipal'}</td>
+                    <td className={`${TD_TEXT} font-medium sticky left-[40px] bg-white z-10 min-w-[180px]`} onClick={() => selectCell(0, rowNum, row.escola || 'Rede Municipal')}>{row.escola || 'Rede Municipal'}</td>
                     <td className={TD_TEXT} onClick={() => selectCell(1, rowNum, row.categoria)}>{row.categoria}</td>
                     <td className={TD_TEXT} onClick={() => selectCell(2, rowNum, row.natureza)}>{row.natureza}</td>
                     <td className={`${TD_NUM} font-semibold`} onClick={() => selectCell(3, rowNum, row.total.mf)}>{row.total.mf}</td>
@@ -1477,8 +1493,13 @@ export const SigeOfficialViewerModal: React.FC<SigeOfficialViewerModalProps> = (
               {renderLetterRow(Math.max(1, Object.keys(vagasAprovadasRows[0] || {}).length))}
               <tr>
                 <th className={TD_ROW_NUM}>1</th>
-                {Object.keys(vagasAprovadasRows[0] || {}).map(col => (
-                  <th key={col} className={TH_HDR}>{col}</th>
+                {Object.keys(vagasAprovadasRows[0] || {}).map((col, idx) => (
+                  <th
+                    key={col}
+                    className={`${TH_HDR} ${idx === 0 ? 'sticky left-[40px] z-20 min-w-[180px]' : ''}`}
+                  >
+                    {col}
+                  </th>
                 ))}
               </tr>
             </thead>
@@ -1499,7 +1520,7 @@ export const SigeOfficialViewerModal: React.FC<SigeOfficialViewerModalProps> = (
                       {Object.entries(row).map(([k, val], cIdx) => (
                         <td
                           key={k}
-                          className={`${TD_TEXT} ${k === 'ESCOLA / UNIDADE' ? 'font-medium' : ''}`}
+                          className={`${TD_TEXT} ${cIdx === 0 ? 'sticky left-[40px] bg-white z-10 min-w-[180px] font-medium' : k === 'ESCOLA / UNIDADE' ? 'font-medium' : ''}`}
                           onClick={() => selectCell(cIdx, rowNum, String(val ?? ''))}
                         >
                           {String(val ?? '')}
@@ -1522,7 +1543,7 @@ export const SigeOfficialViewerModal: React.FC<SigeOfficialViewerModalProps> = (
                   {renderLetterRow(14)}
                   <tr>
                     <th className={TD_ROW_NUM}>1</th>
-                    <th className={TH_HDR}>Escola</th>
+                    <th className={`${TH_HDR} sticky left-[40px] z-20 min-w-[180px]`}>Escola</th>
                     <th className={TH_HDR}>Categoria</th>
                     <th className={TH_HDR}>Natureza</th>
                     <th className={`${TH_HDR} text-right`}>Al. Decl.</th>
@@ -1550,7 +1571,7 @@ export const SigeOfficialViewerModal: React.FC<SigeOfficialViewerModalProps> = (
                     return (
                       <tr key={idx} className="bg-white hover:bg-[#F3F5F8]/55">
                         <td className={TD_ROW_NUM}>{rowNum}</td>
-                        <td className={`${TD_TEXT} font-medium`} onClick={() => selectCell(0, rowNum, ec.escola)}>{ec.escola}</td>
+                        <td className={`${TD_TEXT} font-medium sticky left-[40px] bg-white z-10 min-w-[180px]`} onClick={() => selectCell(0, rowNum, ec.escola)}>{ec.escola}</td>
                         <td className={TD_TEXT} onClick={() => selectCell(1, rowNum, ec.categoria)}>{ec.categoria}</td>
                         <td className={TD_TEXT} onClick={() => selectCell(2, rowNum, ec.natureza)}>{ec.natureza}</td>
                         <td className={TD_NUM} onClick={() => selectCell(3, rowNum, alDecl)}>{alDecl}</td>
@@ -1615,7 +1636,7 @@ export const SigeOfficialViewerModal: React.FC<SigeOfficialViewerModalProps> = (
       </main>
 
       {/* ── BOTTOM EXCEL SHEET TAB BAR ── */}
-      <footer className="no-print print:hidden bg-[#F8F9FA] border-t border-[#E8E8ED] px-2 h-10 flex items-center justify-between gap-2 shrink-0">
+      <footer className="no-print print:hidden bg-[#F8F9FA] border-t border-[#E8E8ED] px-2 h-10 max-md:h-auto max-md:min-h-[44px] flex items-center justify-between gap-2 shrink-0">
         <div className="flex items-stretch h-full overflow-x-auto scrollbar-thin min-w-0">
           {SHEET_TABS.map(tab => {
             const isActive = activeTab === tab.id;
@@ -1624,10 +1645,11 @@ export const SigeOfficialViewerModal: React.FC<SigeOfficialViewerModalProps> = (
                 key={tab.id}
                 type="button"
                 onClick={() => {
+                  triggerHaptic('selection');
                   setActiveTab(tab.id);
                   setSelectedCell(null);
                 }}
-                className={`px-3 text-[11px] whitespace-nowrap cursor-pointer border-0 border-r border-[#E8E8ED] transition-colors flex items-center ${
+                className={`px-3 max-md:min-h-[44px] text-[11px] max-md:text-[12px] whitespace-nowrap cursor-pointer border-0 border-r border-[#E8E8ED] transition-colors flex items-center ${
                   isActive
                     ? 'bg-white text-[#232529] font-semibold border-b-2 border-b-[#E05A4F]'
                     : 'bg-transparent text-[#6E6E73] hover:bg-[#F3F5F8] hover:text-[#232529] font-medium'
@@ -1659,16 +1681,18 @@ export const SigeOfficialViewerModal: React.FC<SigeOfficialViewerModalProps> = (
         title={`OALE / SIGE ${ACADEMIC_YEAR_CURRENT}`}
         subtitle={officialExcelFileName}
         headerRight={
-          <button
+          <ActionProgressButton
             type="button"
+            variant="primary"
+            size="sm"
+            actionKey="sige-viewer-export-mobile"
             onClick={handleExportExcel}
-            disabled={isExportingExcel}
-            className="h-9 px-3.5 bg-[#E05A4F] text-white font-semibold text-xs rounded-full inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
-            title={`Transferir ${officialExcelFileName}`}
-          >
-            <SigreIcon name="download" size={15} />
-            <span>{isExportingExcel ? '...' : '.xlsx'}</span>
-          </button>
+            busy={isExportingExcel}
+            label=".xlsx"
+            busyLabel="..."
+            icon={<SigreIcon name="download" size={15} />}
+            className="min-h-[44px]"
+          />
         }
         bodyClassName="flex-1 flex flex-col min-h-0 overflow-hidden p-0"
       >
@@ -1705,22 +1729,36 @@ export const SigeOfficialViewerModal: React.FC<SigeOfficialViewerModalProps> = (
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
-          <button
+          <ActionProgressButton
             type="button"
+            variant="secondary"
+            size="sm"
+            actionKey="sige-viewer-export-html"
+            onClick={handleExportHtml}
+            busy={isExportingHtml}
+            label=".html"
+            busyLabel="..."
+            icon={<SigreIcon name="language" size={15} />}
+            className="max-md:min-h-[44px]"
+          />
+
+          <ActionProgressButton
+            type="button"
+            variant="primary"
+            size="sm"
+            actionKey="sige-viewer-export-desktop"
             onClick={handleExportExcel}
-            disabled={isExportingExcel}
-            className="h-8 px-3.5 bg-[#f75142] text-white hover:brightness-95 font-semibold text-xs rounded-full transition-all flex items-center gap-1.5 cursor-pointer disabled:opacity-50 border-0 whitespace-nowrap"
-            title={`Transferir ${officialExcelFileName}`}
-          >
-            <SigreIcon name="download" size={15} />
-            <span className="hidden sm:inline">{isExportingExcel ? 'A exportar...' : 'Exportar .xlsx'}</span>
-            <span className="sm:hidden">.xlsx</span>
-          </button>
+            busy={isExportingExcel}
+            label="Exportar .xlsx"
+            busyLabel="A exportar..."
+            icon={<SigreIcon name="download" size={15} />}
+            className="max-md:min-h-[44px]"
+          />
 
           <button
             type="button"
             onClick={onClose}
-            className="w-8 h-8 bg-[#F2F2F7] text-[#383B42] hover:bg-[#E8E8ED] rounded-full flex items-center justify-center transition-colors cursor-pointer border-0"
+            className="w-8 h-8 max-md:w-11 max-md:h-11 bg-[#F3F5F8] text-[#383B42] hover:bg-[#E8E8ED] rounded-full flex items-center justify-center transition-colors cursor-pointer border-0"
             title="Fechar"
             aria-label="Fechar"
           >

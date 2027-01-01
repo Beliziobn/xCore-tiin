@@ -1,13 +1,14 @@
 import { saveApplicationToFirestore, saveUserToFirestore } from './firestoreSync';
 import { isExpressApiAvailable } from './apiAvailability';
 
-const PASSWORDS_STORAGE_KEY = 'ucore_user_passwords';
 const SECURITY_LOGS_KEY = 'ucore_security_logs';
 
-// Official Master Admin credential verifier (no plaintext passwords in client bundle)
-const DEFAULT_PASSWORD_VERIFIERS: Record<string, string> = {
-  'dmedoquessua@gmail.com': 'v2_deb382943b35d247_44',
-};
+// Cache efémero exclusivamente em memória (limpo no logout; zero persistência de hashes no localStorage)
+const inMemoryPasswordVerifiers = new Map<string, string>();
+
+export function clearInMemoryPasswordCache(): void {
+  inMemoryPasswordVerifiers.clear();
+}
 
 export interface SecurityAuditLog {
   id: string;
@@ -19,15 +20,11 @@ export interface SecurityAuditLog {
 }
 
 function getStoredPasswords(): Record<string, string> {
-  try {
-    const raw = localStorage.getItem(PASSWORDS_STORAGE_KEY);
-    if (raw) {
-      return JSON.parse(raw);
-    }
-  } catch {
-    // ignore
+  const result: Record<string, string> = {};
+  for (const [email, verifier] of inMemoryPasswordVerifiers.entries()) {
+    result[email] = verifier;
   }
-  return {};
+  return result;
 }
 
 /**
@@ -88,7 +85,8 @@ function matchesVerifierHash(email: string, candidatePassword: string, expectedV
   if (expectedVerifier.startsWith('v2_')) {
     return encodeLegacyV2Verifier(email, candidatePassword) === expectedVerifier;
   }
-  return candidatePassword === expectedVerifier;
+  // Nunca aceitar comparação em texto simples
+  return false;
 }
 
 function findApplicationPasswordVerifier(normalizedEmail: string): string | undefined {
@@ -141,11 +139,8 @@ function findApplicationPasswordVerifier(normalizedEmail: string): string | unde
 export function hasRegisteredPassword(email: string): boolean {
   if (!email) return false;
   const normalizedEmail = email.trim().toLowerCase();
-  const stored = getStoredPasswords();
-  if (typeof stored[normalizedEmail] === 'string' && stored[normalizedEmail].length > 0) {
-    return true;
-  }
-  if (DEFAULT_PASSWORD_VERIFIERS[normalizedEmail]) {
+  const cached = inMemoryPasswordVerifiers.get(normalizedEmail);
+  if (typeof cached === 'string' && cached.length > 0) {
     return true;
   }
   if (findApplicationPasswordVerifier(normalizedEmail)) {
@@ -157,12 +152,9 @@ export function hasRegisteredPassword(email: string): boolean {
 export function getUserPassword(email: string): string {
   if (!email) return '';
   const normalizedEmail = email.trim().toLowerCase();
-  const stored = getStoredPasswords();
-  if (typeof stored[normalizedEmail] === 'string' && stored[normalizedEmail].length > 0) {
-    return stored[normalizedEmail];
-  }
-  if (DEFAULT_PASSWORD_VERIFIERS[normalizedEmail]) {
-    return DEFAULT_PASSWORD_VERIFIERS[normalizedEmail];
+  const cached = inMemoryPasswordVerifiers.get(normalizedEmail);
+  if (typeof cached === 'string' && cached.length > 0) {
+    return cached;
   }
   return '';
 }
@@ -171,15 +163,8 @@ export function cachePasswordVerifierLocally(email: string, verifier?: string): 
   if (!email || !verifier) return;
   const normalizedEmail = email.trim().toLowerCase();
   if (!normalizedEmail) return;
-  try {
-    const stored = getStoredPasswords();
-    if (stored[normalizedEmail] !== verifier) {
-      stored[normalizedEmail] = verifier;
-      localStorage.setItem(PASSWORDS_STORAGE_KEY, JSON.stringify(stored));
-    }
-  } catch {
-    // ignore
-  }
+  if (!verifier.startsWith('v3_') && !verifier.startsWith('v2_')) return;
+  inMemoryPasswordVerifiers.set(normalizedEmail, verifier);
 }
 
 /**
@@ -218,26 +203,16 @@ export function verifyPassword(
     }
   }
 
-  // 2. Check locally stored exact password or verifier hash
+  // 2. Check in-memory cached verifier hash
   if (localStoredVerifier && matchesVerifierHash(normalizedEmail, candidatePassword, localStoredVerifier)) {
     return true;
   }
 
-  // 3. Official Master Admin (dmedoquessua@gmail.com)
-  if (normalizedEmail === 'dmedoquessua@gmail.com') {
-    return matchesVerifierHash(normalizedEmail, candidatePassword, DEFAULT_PASSWORD_VERIFIERS[normalizedEmail]);
-  }
-
-  // 4. Check local application / active / registered user verifier fallback
+  // 3. Check local application / active / registered user verifier fallback (never plaintext)
   const localAppVerifier = findApplicationPasswordVerifier(normalizedEmail);
   if (localAppVerifier && matchesVerifierHash(normalizedEmail, candidatePassword, localAppVerifier)) {
     cachePasswordVerifierLocally(normalizedEmail, localAppVerifier);
     return true;
-  }
-
-  // 5. Check explicit default password verifier map if any
-  if (DEFAULT_PASSWORD_VERIFIERS[normalizedEmail]) {
-    return matchesVerifierHash(normalizedEmail, candidatePassword, DEFAULT_PASSWORD_VERIFIERS[normalizedEmail]);
   }
 
   return false;
@@ -254,11 +229,7 @@ export function deleteUserCredentials(email?: string): void {
     return;
   }
   try {
-    const stored = getStoredPasswords();
-    if (normalizedEmail in stored) {
-      delete stored[normalizedEmail];
-      localStorage.setItem(PASSWORDS_STORAGE_KEY, JSON.stringify(stored));
-    }
+    inMemoryPasswordVerifiers.delete(normalizedEmail);
     localStorage.removeItem(`ucore_profile_extra_${normalizedEmail}`);
   } catch {
     // ignore
@@ -279,18 +250,15 @@ export function updatePassword(
 
   const normalizedEmail = email.trim().toLowerCase();
   const normalizedOldEmail = oldEmail ? oldEmail.trim().toLowerCase() : normalizedEmail;
-  const stored = getStoredPasswords();
   if (normalizedOldEmail && normalizedOldEmail !== normalizedEmail) {
-    delete stored[normalizedOldEmail];
+    inMemoryPasswordVerifiers.delete(normalizedOldEmail);
   }
   const verifier = encodePasswordVerifier(normalizedEmail, newPassword);
-  stored[normalizedEmail] = verifier;
+  inMemoryPasswordVerifiers.set(normalizedEmail, verifier);
   const nowTs = Date.now();
   const nowIso = new Date(nowTs).toISOString();
 
   try {
-    localStorage.setItem(PASSWORDS_STORAGE_KEY, JSON.stringify(stored));
-
     // 1. Update passwordVerifier in local pending applications AND sync to Firestore + Server
     try {
       const rawApps = localStorage.getItem('ucore_pending_applications');

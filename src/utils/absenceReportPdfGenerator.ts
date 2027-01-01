@@ -26,8 +26,10 @@ import {
   resolveSchoolDirectorSignature,
 } from './signatureRegistry';
 
+import { loadJsPdfSafe } from './safeDynamicImport';
+
 async function getJsPDFConstructor(): Promise<any> {
-  const mod: any = await import('jspdf');
+  const mod: any = await loadJsPdfSafe();
   const jsPDF = mod?.jsPDF || mod?.default || mod;
   if (typeof jsPDF?.jsPDF === 'function') return jsPDF.jsPDF;
   if (typeof jsPDF === 'function') return jsPDF;

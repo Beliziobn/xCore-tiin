@@ -915,7 +915,7 @@ export const DirectorTeachersPage: React.FC<DirectorTeachersPageProps> = React.m
             onClick={() => setActiveTab('quadro')}
             className={`min-h-[40px] px-4 py-2 text-xs font-semibold rounded-full transition-all cursor-pointer flex items-center gap-2 ${
               activeTab === 'quadro'
-                ? 'bg-[#E05A4F] text-white shadow-[0_6px_16px_-4px_rgba(247,81,66,0.32)]'
+                ? 'bg-[#E05A4F] text-white shadow-[0_6px_16px_-4px_rgba(224, 90, 79,0.32)]'
                 : 'bg-[#F3F5F8] text-[#383B42] hover:bg-[#E8E8ED]'
             }`}
           >
@@ -928,7 +928,7 @@ export const DirectorTeachersPage: React.FC<DirectorTeachersPageProps> = React.m
             onClick={() => setActiveTab('distribuicao')}
             className={`min-h-[40px] px-4 py-2 text-xs font-semibold rounded-full transition-all cursor-pointer flex items-center gap-2 ${
               activeTab === 'distribuicao'
-                ? 'bg-[#E05A4F] text-white shadow-[0_6px_16px_-4px_rgba(247,81,66,0.32)]'
+                ? 'bg-[#E05A4F] text-white shadow-[0_6px_16px_-4px_rgba(224, 90, 79,0.32)]'
                 : 'bg-[#F3F5F8] text-[#383B42] hover:bg-[#E8E8ED]'
             }`}
           >
@@ -942,7 +942,7 @@ export const DirectorTeachersPage: React.FC<DirectorTeachersPageProps> = React.m
               onClick={() => setActiveTab('candidaturas')}
               className={`min-h-[40px] px-4 py-2 text-xs font-semibold rounded-full transition-all cursor-pointer flex items-center gap-2 ${
                 activeTab === 'candidaturas'
-                  ? 'bg-[#E05A4F] text-white shadow-[0_6px_16px_-4px_rgba(247,81,66,0.32)]'
+                  ? 'bg-[#E05A4F] text-white shadow-[0_6px_16px_-4px_rgba(224, 90, 79,0.32)]'
                   : 'bg-[#F3F5F8] text-[#383B42] hover:bg-[#E8E8ED]'
               }`}
             >
@@ -1941,7 +1941,7 @@ export const DirectorTeachersPage: React.FC<DirectorTeachersPageProps> = React.m
               onClick={() => setSelectedTeacherId(t.id)}
               className={`text-xs px-3.5 py-1.5 rounded-full font-semibold transition-colors whitespace-nowrap cursor-pointer inline-flex items-center gap-1.5 ${
                 currentTeacher?.id === t.id
-                  ? 'bg-[#E05A4F] text-white shadow-[0_4px_12px_rgba(247,81,66,0.22)]'
+                  ? 'bg-[#E05A4F] text-white shadow-[0_4px_12px_rgba(224, 90, 79,0.22)]'
                   : 'bg-white text-[#383B42] ring-1 ring-[#E8E8ED] hover:bg-[#F3F5F8]'
               }`}
             >

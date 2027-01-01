@@ -106,6 +106,8 @@ export function isSupabaseFirebaseJwtEnabled(): boolean {
 
 let firebaseAuthSettled = false;
 let cachedFirebaseJwt: { uid: string; token: string; expMs: number } | null = null;
+let inFlightAuthReadyPromise: Promise<void> | null = null;
+let inFlightFirebaseTokenPromise: { uid: string; promise: Promise<string | null> } | null = null;
 let supabaseInstance: SupabaseClient | null = null;
 let activeClientKey = '';
 let authListenerAttached = false;
@@ -129,24 +131,40 @@ function parseJwtExpiryMs(token: string): number {
  * Aguarda o Firebase Auth restaurar a sessão persistida apenas no arranque inicial (<= 500ms)
  * para evitar bloqueios em pedidos subsequentes quando não há sessão Firebase ativa.
  */
-export async function waitForFirebaseAuthReady(timeoutMs: number = 500): Promise<void> {
+export async function waitForFirebaseAuthReady(timeoutMs: number = 2500): Promise<void> {
   if (firebaseAuthSettled || !auth || typeof (auth as any).authStateReady !== 'function') return;
+  if (inFlightAuthReadyPromise) return inFlightAuthReadyPromise;
   let timer: ReturnType<typeof setTimeout> | null = null;
-  try {
-    // Attach .catch() directly to authStateReady() so a late rejection after timeoutMs never becomes unhandled
-    const safeReadyPromise = Promise.resolve((auth as any).authStateReady()).catch(() => undefined);
-    await Promise.race([
-      safeReadyPromise,
-      new Promise<void>((resolve) => {
-        timer = setTimeout(resolve, timeoutMs);
-      }),
-    ]);
-  } catch {
-    // Segue sem bloquear se o Firebase Auth falhar temporariamente
-  } finally {
-    firebaseAuthSettled = true;
-    if (timer) clearTimeout(timer);
-  }
+  inFlightAuthReadyPromise = (async () => {
+    let resolvedNormally = false;
+    try {
+      // Attach .catch() directly to authStateReady() so a late rejection after timeoutMs never becomes unhandled
+      const safeReadyPromise = Promise.resolve((auth as any).authStateReady())
+        .then(() => {
+          resolvedNormally = true;
+          firebaseAuthSettled = true;
+        })
+        .catch(() => {
+          resolvedNormally = true;
+          firebaseAuthSettled = true;
+        });
+      await Promise.race([
+        safeReadyPromise,
+        new Promise<void>((resolve) => {
+          timer = setTimeout(resolve, timeoutMs);
+        }),
+      ]);
+      if (resolvedNormally || Boolean(auth?.currentUser)) {
+        firebaseAuthSettled = true;
+      }
+    } catch {
+      // Segue sem bloquear se o Firebase Auth falhar temporariamente
+    } finally {
+      if (timer) clearTimeout(timer);
+      inFlightAuthReadyPromise = null;
+    }
+  })();
+  return inFlightAuthReadyPromise;
 }
 
 /**
@@ -261,7 +279,7 @@ export function getSupabaseClient(): SupabaseClient | null {
             accessToken: async () => {
               try {
                 if (!auth?.currentUser && !firebaseAuthSettled) {
-                  await waitForFirebaseAuthReady(500);
+                  await waitForFirebaseAuthReady(2500);
                 }
                 const user = auth?.currentUser;
                 if (!user) return null;
@@ -276,13 +294,33 @@ export function getSupabaseClient(): SupabaseClient | null {
                   return cachedFirebaseJwt && cachedFirebaseJwt.uid === user.uid ? cachedFirebaseJwt.token : null;
                 }
                 if (typeof user.getIdToken === 'function') {
-                  const fresh = await user.getIdToken(false);
-                  cachedFirebaseJwt = {
-                    uid: user.uid,
-                    token: fresh,
-                    expMs: parseJwtExpiryMs(fresh) || Date.now() + 45 * 60 * 1000,
-                  };
-                  return fresh;
+                  if (inFlightFirebaseTokenPromise && inFlightFirebaseTokenPromise.uid === user.uid) {
+                    return await inFlightFirebaseTokenPromise.promise;
+                  }
+                  const targetUid = user.uid;
+                  const tokenPromise = Promise.resolve(user.getIdToken(false))
+                    .then((fresh) => {
+                      cachedFirebaseJwt = {
+                        uid: targetUid,
+                        token: fresh,
+                        expMs: parseJwtExpiryMs(fresh) || Date.now() + 45 * 60 * 1000,
+                      };
+                      return fresh;
+                    })
+                    .catch(() =>
+                      cachedFirebaseJwt &&
+                      cachedFirebaseJwt.uid === targetUid &&
+                      cachedFirebaseJwt.expMs > Date.now() + 5_000
+                        ? cachedFirebaseJwt.token
+                        : null
+                    )
+                    .finally(() => {
+                      if (inFlightFirebaseTokenPromise?.promise === tokenPromise) {
+                        inFlightFirebaseTokenPromise = null;
+                      }
+                    });
+                  inFlightFirebaseTokenPromise = { uid: targetUid, promise: tokenPromise };
+                  return await tokenPromise;
                 }
               } catch {}
               return null;
@@ -476,10 +514,23 @@ export async function hydrateSupabaseRuntimeConfig(): Promise<boolean> {
   return hydratePromise;
 }
 
+/**
+ * Returns true when the current client can send an authenticated JWT
+ * (or when strict Firebase JWT mode is disabled).
+ */
+export function hasActiveSupabaseAuthSession(): boolean {
+  if (!isSupabaseFirebaseJwtEnabled()) return true;
+  return Boolean(auth?.currentUser || (cachedFirebaseJwt && cachedFirebaseJwt.expMs > Date.now()));
+}
+
 export async function testSupabaseConnection(): Promise<{
   configured: boolean;
   connected: boolean;
   schemaReady: boolean;
+  authRequired?: boolean;
+  hasProfile?: boolean;
+  isDme?: boolean;
+  schoolId?: string | null;
   error?: string;
 }> {
   if (!getSupabaseClient()) {
@@ -495,14 +546,50 @@ export async function testSupabaseConnection(): Promise<{
     };
   }
   try {
+    // 1. Sonda canónica segura (sem PII): distingue schema em falta vs. JWT em falta
+    const healthRes = await client.rpc('sigre_connection_health');
+    if (!healthRes.error && healthRes.data && typeof healthRes.data === 'object') {
+      const h = healthRes.data as Record<string, any>;
+      const schemaReady = Boolean(h.schema_ready);
+      const isAuthenticated = Boolean(h.authenticated);
+      return {
+        configured: true,
+        connected: true,
+        schemaReady,
+        authRequired: isSupabaseFirebaseJwtEnabled() && !isAuthenticated,
+        hasProfile: Boolean(h.has_profile),
+        isDme: Boolean(h.is_dme),
+        schoolId: typeof h.school_id === 'string' ? h.school_id : null,
+        ...(!schemaReady
+          ? { error: 'Ligação ao Supabase OK, mas as tabelas principais ainda não foram criadas.' }
+          : {}),
+      };
+    }
+
+    // 2. Fallback compatível caso sigre_connection_health ainda não tenha sido aplicada
     const { error } = await client.from('stats').select('id').limit(1);
     if (error) {
       const msg = String(error.message || '');
+      const lower = msg.toLowerCase();
       const missingTable =
-        msg.toLowerCase().includes('does not exist') ||
-        msg.toLowerCase().includes('schema cache') ||
+        lower.includes('does not exist') ||
+        lower.includes('schema cache') ||
         error.code === '42P01' ||
         error.code === 'PGRST205';
+      const isAuthDenied =
+        error.code === '42501' ||
+        error.code === 'PGRST301' ||
+        lower.includes('permission denied') ||
+        lower.includes('jwt');
+      if (isAuthDenied) {
+        return {
+          configured: true,
+          connected: true,
+          schemaReady: true,
+          authRequired: true,
+          error: 'Ligação e esquema OK; sessão autenticada (JWT Firebase) obrigatória para leitura.',
+        };
+      }
       return {
         configured: true,
         connected: !missingTable,

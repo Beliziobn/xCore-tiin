@@ -257,7 +257,11 @@ export async function savePeriodoToSupabase(
   record: Partial<SupabasePeriodoRecord> & { nome: string }
 ): Promise<{ ok: boolean; data?: SupabasePeriodoRecord; error?: string }> {
   if (!isSupabaseConfigured()) {
-    return { ok: false, error: 'Supabase não está configurado.' };
+    console.warn('[PedagogicalSupabase] Servidor central não configurado ao gravar período.');
+    return {
+      ok: false,
+      error: 'O servidor central do SIGRE está indisponível neste momento. Os dados locais continuam protegidos.',
+    };
   }
   const nowIso = new Date().toISOString();
   const nowTs = Date.now();
@@ -278,7 +282,8 @@ export async function savePeriodoToSupabase(
   };
   const res = await supabaseSetDocDetailed('periodos', id, payload, false);
   if (!res.ok) {
-    const errMsg = `Erro ao gravar período "${payload.nome}" no Supabase: ${res.error || 'falha desconhecida'}`;
+    console.warn(`[PedagogicalSupabase] Falha ao gravar período "${payload.nome}":`, res.error, res.code, res.details);
+    const errMsg = `Não foi possível confirmar a gravação do período "${payload.nome}" agora. Os seus dados locais continuam protegidos.`;
     emitCloudWriteError('periodos', errMsg, res.code, res.details);
     return { ok: false, error: errMsg };
   }
@@ -291,7 +296,8 @@ export async function deletePeriodoFromSupabase(id: string): Promise<{ ok: boole
   if (res.ok) {
     emitEvent('sigre-periodos-updated', { deletedId: id });
   } else {
-    emitCloudWriteError('periodos', `Erro ao eliminar período no Supabase: ${res.error || 'falha desconhecida'}`);
+    console.warn('[PedagogicalSupabase] Falha ao eliminar período:', res.error);
+    emitCloudWriteError('periodos', 'Não foi possível confirmar a eliminação do período agora. Tente novamente em instantes.');
   }
   return res;
 }
@@ -315,7 +321,11 @@ export async function saveTurmaToSupabase(
   record: Partial<SupabaseTurmaRecord> & { nome: string; classe: string }
 ): Promise<{ ok: boolean; data?: SupabaseTurmaRecord; error?: string }> {
   if (!isSupabaseConfigured()) {
-    return { ok: false, error: 'Supabase não está configurado.' };
+    console.warn('[PedagogicalSupabase] Servidor central não configurado ao gravar turma.');
+    return {
+      ok: false,
+      error: 'O servidor central do SIGRE está indisponível neste momento. Os dados locais continuam protegidos.',
+    };
   }
   const nowIso = new Date().toISOString();
   const nowTs = Date.now();
@@ -344,7 +354,8 @@ export async function saveTurmaToSupabase(
   };
   const res = await supabaseSetDocDetailed('turmas', id, payload, false);
   if (!res.ok) {
-    const errMsg = `Erro ao gravar turma "${payload.nome}" no Supabase: ${res.error || 'falha desconhecida'}`;
+    console.warn(`[PedagogicalSupabase] Falha ao gravar turma "${payload.nome}":`, res.error, res.code, res.details);
+    const errMsg = `Não foi possível confirmar a gravação da turma "${payload.nome}" agora. Os seus dados locais continuam protegidos.`;
     emitCloudWriteError('turmas', errMsg, res.code, res.details);
     return { ok: false, error: errMsg };
   }
@@ -360,7 +371,8 @@ export async function updateTurmaInSupabase(
   if (res.ok) {
     emitEvent('sigre-turmas-updated', { record: res.data });
   } else {
-    emitCloudWriteError('turmas', `Erro ao atualizar turma no Supabase: ${res.error || 'falha desconhecida'}`);
+    console.warn('[PedagogicalSupabase] Falha ao atualizar turma:', res.error);
+    emitCloudWriteError('turmas', 'Não foi possível confirmar a atualização da turma agora. Os seus dados locais continuam protegidos.');
   }
   return res;
 }
@@ -370,7 +382,8 @@ export async function deleteTurmaFromSupabase(id: string): Promise<{ ok: boolean
   if (res.ok) {
     emitEvent('sigre-turmas-updated', { deletedId: id });
   } else {
-    emitCloudWriteError('turmas', `Erro ao eliminar turma no Supabase: ${res.error || 'falha desconhecida'}`);
+    console.warn('[PedagogicalSupabase] Falha ao eliminar turma:', res.error);
+    emitCloudWriteError('turmas', 'Não foi possível confirmar a eliminação da turma agora. Tente novamente em instantes.');
   }
   return res;
 }
@@ -407,9 +420,19 @@ export function buildPautaFinalId(
 
 export async function savePautaFinalToSupabase(
   record: Partial<SupabasePautaFinalRecord> & { classe: string; turma: string }
-): Promise<{ ok: boolean; data?: SupabasePautaFinalRecord; error?: string }> {
+): Promise<{
+  ok: boolean;
+  data?: SupabasePautaFinalRecord;
+  error?: string;
+  offline?: boolean;
+  queued?: boolean;
+}> {
   if (!isSupabaseConfigured()) {
-    return { ok: false, error: 'Supabase não está configurado.' };
+    console.warn('[SIGRE PautaFinal] Sincronização central ainda não configurada ao gravar pauta final.');
+    return {
+      ok: false,
+      error: 'A sincronização com o servidor central está temporariamente indisponível — os seus dados locais continuam protegidos.',
+    };
   }
   const nowIso = new Date().toISOString();
   const nowTs = Date.now();
@@ -452,12 +475,24 @@ export async function savePautaFinalToSupabase(
   };
   const res = await supabaseSetDocDetailed('pautas_finais', id, payload, false);
   if (!res.ok) {
-    const errMsg = `Erro ao gravar pauta final (${payload.classe} ${payload.turma}) no Supabase: ${res.error || 'falha desconhecida'}`;
-    emitCloudWriteError('pautas_finais', errMsg, res.code, res.details);
-    return { ok: false, error: errMsg };
+    console.warn('[SIGRE PautaFinal] Falha técnica ao gravar pauta final:', {
+      classe: payload.classe,
+      turma: payload.turma,
+      code: res.code,
+      error: res.error,
+      details: res.details,
+    });
+    const friendlyErr = `Não foi possível confirmar a gravação da pauta final (${payload.classe} ${payload.turma}) agora — os seus dados locais continuam protegidos.`;
+    emitCloudWriteError('pautas_finais', friendlyErr, res.code, res.details);
+    return { ok: false, error: friendlyErr };
   }
   emitEvent('sigre-pautas-finais-updated', { record: payload });
-  return { ok: true, data: payload };
+  return {
+    ok: true,
+    data: payload,
+    offline: Boolean(res.offline),
+    queued: Boolean(res.queued),
+  };
 }
 
 export async function deletePautaFinalFromSupabase(id: string): Promise<{ ok: boolean; error?: string }> {
@@ -465,7 +500,15 @@ export async function deletePautaFinalFromSupabase(id: string): Promise<{ ok: bo
   if (res.ok) {
     emitEvent('sigre-pautas-finais-updated', { deletedId: id });
   } else {
-    emitCloudWriteError('pautas_finais', `Erro ao eliminar pauta final no Supabase: ${res.error || 'falha desconhecida'}`);
+    console.warn('[SIGRE PautaFinal] Falha técnica ao eliminar pauta final:', {
+      id,
+      code: res.code,
+      error: res.error,
+    });
+    emitCloudWriteError(
+      'pautas_finais',
+      'Não foi possível concluir a eliminação da pauta final no servidor central agora — tente novamente em instantes.'
+    );
   }
   return res;
 }
@@ -666,7 +709,11 @@ export async function syncMiniPautaBundlesBatchToSupabase(records: Record<string
   error?: string;
 }> {
   if (!isSupabaseConfigured()) {
-    return { ok: false, error: 'Supabase não está configurado.' };
+    console.warn('[PedagogicalSupabase] Servidor central não configurado ao sincronizar mini-pautas.');
+    return {
+      ok: false,
+      error: 'O servidor central do SIGRE está indisponível neste momento. As mini-pautas locais continuam protegidas.',
+    };
   }
   if (!Array.isArray(records) || records.length === 0) {
     return { ok: true };
@@ -701,10 +748,11 @@ export async function syncMiniPautaBundlesBatchToSupabase(records: Record<string
           if (isMissingOptionalTable(firstErr)) {
             console.warn('[PedagogicalSupabase] Tabela opcional mini_pautas_disciplinas indisponível:', firstErr);
           } else {
-            errors.push(`mini_pautas_disciplinas: ${firstErr}`);
+            console.warn('[PedagogicalSupabase] Falha em mini_pautas_disciplinas:', firstErr);
+            errors.push('Não foi possível sincronizar o resumo por disciplina.');
             emitCloudWriteError(
               'mini_pautas_disciplinas',
-              `Erro ao gravar mini-pautas por disciplina no Supabase: ${firstErr}`
+              'Não foi possível sincronizar todas as mini-pautas por disciplina agora. Os seus dados locais continuam protegidos.'
             );
           }
         }
@@ -723,10 +771,11 @@ export async function syncMiniPautaBundlesBatchToSupabase(records: Record<string
           if (isMissingOptionalTable(firstErr)) {
             console.warn('[PedagogicalSupabase] Tabela opcional mini_pautas_trimestrais indisponível:', firstErr);
           } else {
-            errors.push(`mini_pautas_trimestrais: ${firstErr}`);
+            console.warn('[PedagogicalSupabase] Falha em mini_pautas_trimestrais:', firstErr);
+            errors.push('Não foi possível sincronizar as mini-pautas trimestrais.');
             emitCloudWriteError(
               'mini_pautas_trimestrais',
-              `Erro ao gravar mini-pautas trimestrais no Supabase: ${firstErr}`
+              'Não foi possível sincronizar as mini-pautas trimestrais agora. Os seus dados locais continuam protegidos.'
             );
           }
         }
@@ -745,8 +794,12 @@ export async function syncMiniPautaBundlesBatchToSupabase(records: Record<string
           if (isMissingOptionalTable(firstErr)) {
             console.warn('[PedagogicalSupabase] Tabela opcional notas_alunos indisponível:', firstErr);
           } else {
-            errors.push(`notas_alunos: ${firstErr}`);
-            emitCloudWriteError('notas_alunos', `Erro ao gravar notas dos alunos no Supabase: ${firstErr}`);
+            console.warn('[PedagogicalSupabase] Falha em notas_alunos:', firstErr);
+            errors.push('Não foi possível sincronizar as notas individuais dos alunos.');
+            emitCloudWriteError(
+              'notas_alunos',
+              'Não foi possível confirmar o envio das notas dos alunos agora. Tudo continua protegido localmente.'
+            );
           }
         }
       })
@@ -771,7 +824,8 @@ export async function deleteMiniPautaBundleFromSupabase(
 ): Promise<{ ok: boolean; error?: string }> {
   const res = await supabaseDeleteConfirmed('grades', legacyDocId, { recordTombstone: true });
   if (!res.ok) {
-    emitCloudWriteError('grades', `Erro ao eliminar mini-pauta no Supabase: ${res.error || 'falha desconhecida'}`);
+    console.warn('[PedagogicalSupabase] Falha ao eliminar mini-pauta:', res.error);
+    emitCloudWriteError('grades', 'Não foi possível confirmar a eliminação da mini-pauta agora. Tente novamente em instantes.');
   }
   if (meta?.classe && meta?.turma && meta?.disciplina) {
     const schoolSlug = normSlug(meta.schoolName || 'escola-geral');
@@ -821,7 +875,8 @@ export async function mirrorApplicationToHomologacoes(
     false
   );
   if (!res.ok) {
-    emitCloudWriteError('homologacoes', `Erro ao sincronizar homologação no Supabase: ${res.error || 'falha desconhecida'}`, res.code, res.details);
+    console.warn('[PedagogicalSupabase] Falha ao sincronizar homologação:', res.error, res.code, res.details);
+    emitCloudWriteError('homologacoes', 'Não foi possível sincronizar a homologação com o servidor central agora. Os dados locais continuam protegidos.', res.code, res.details);
   }
   return res.ok;
 }
@@ -829,7 +884,8 @@ export async function mirrorApplicationToHomologacoes(
 export async function deleteHomologacaoFromSupabase(docId: string): Promise<{ ok: boolean; error?: string }> {
   const res = await supabaseDeleteConfirmed('homologacoes', docId, { recordTombstone: true });
   if (!res.ok) {
-    emitCloudWriteError('homologacoes', `Erro ao eliminar homologação no Supabase: ${res.error || 'falha desconhecida'}`);
+    console.warn('[PedagogicalSupabase] Falha ao eliminar homologação:', res.error);
+    emitCloudWriteError('homologacoes', 'Não foi possível confirmar a eliminação da homologação agora. Tente novamente em instantes.');
   }
   return res;
 }

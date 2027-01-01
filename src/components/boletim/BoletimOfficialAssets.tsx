@@ -61,45 +61,45 @@ export const InstitutionLogo: React.FC<{
         {/* Escudo Heráldico */}
         <path
           d="M50 6L84 20V50C84 72 50 94 50 94C50 94 16 72 16 50V20L50 6Z"
-          fill="#0B3D5C"
-          stroke="#0891B2"
+          fill="#1E2024"
+          stroke="#383B42"
           strokeWidth="3"
         />
-        {/* Borda interna dourada */}
+        {/* Borda interna institucional */}
         <path
           d="M50 12L78 24V48C78 66 50 86 50 86C50 86 22 66 22 48V24L50 12Z"
-          fill="#07273C"
-          stroke="#FBBF24"
+          fill="#1E2024"
+          stroke="#E8E8ED"
           strokeWidth="1.5"
         />
 
-        {/* Livro Aberto dourado */}
+        {/* Livro Aberto */}
         <path
           d="M34 50C42 47 48 49 50 51C52 49 58 47 66 50V64C58 61 52 63 50 65C48 63 42 61 34 64V50Z"
-          fill="#FDE68A"
-          stroke="#D97706"
+          fill="#FFFFFF"
+          stroke="#E8E8ED"
           strokeWidth="1.2"
         />
-        <line x1="50" y1="51" x2="50" y2="65" stroke="#B45309" strokeWidth="1.5" />
+        <line x1="50" y1="51" x2="50" y2="65" stroke="#6E6E73" strokeWidth="1.5" />
 
         {/* Capelo / Birrete de Graduação no topo */}
-        <polygon points="50,26 68,34 50,42 32,34" fill="#38BDF8" stroke="#BAE6FD" strokeWidth="1" />
-        <path d="M42 38V45C42 48 58 48 58 45V38" fill="#0284C7" />
-        <line x1="64" y1="36" x2="68" y2="44" stroke="#FBBF24" strokeWidth="1.5" />
+        <polygon points="50,26 68,34 50,42 32,34" fill="#F3F5F8" stroke="#E8E8ED" strokeWidth="1" />
+        <path d="M42 38V45C42 48 58 48 58 45V38" fill="#6E6E73" />
+        <line x1="64" y1="36" x2="68" y2="44" stroke="#E05A4F" strokeWidth="1.5" />
 
         {/* Estrelas de Excelência */}
-        <circle cx="50" cy="74" r="2.5" fill="#FBBF24" />
-        <circle cx="43" cy="73" r="2" fill="#FBBF24" />
-        <circle cx="57" cy="73" r="2" fill="#FBBF24" />
+        <circle cx="50" cy="74" r="2.5" fill="#E05A4F" />
+        <circle cx="43" cy="73" r="2" fill="#E8E8ED" />
+        <circle cx="57" cy="73" r="2" fill="#E8E8ED" />
       </svg>
       <div className="text-left leading-tight">
-        <span className="block text-[8px] font-bold tracking-widest uppercase text-[#232529]">
+        <span className="block text-[8px] font-bold tracking-widest uppercase text-[#1E2024]">
           Instituição de Ensino
         </span>
-        <span className="block text-[11px] font-bold text-[#0b3d5c] uppercase tracking-tight line-clamp-1 max-w-[170px]">
+        <span className="block text-[11px] font-bold text-[#1E2024] uppercase tracking-tight line-clamp-1 max-w-[170px]">
           {schoolName}
         </span>
-        <span className="block text-[7.5px] font-bold text-slate-500 tracking-wider">
+        <span className="block text-[7.5px] font-bold text-[#6E6E73] tracking-wider">
           Pólo Pedagógico do Quêssua
         </span>
       </div>
@@ -154,37 +154,37 @@ export const DirectorDigitalSignature: React.FC<{
 
   return (
     <div
-      className={`border-2 border-dashed border-[#0b3d5c]/40 rounded-xl bg-linear-to-b from-slate-50/80 to-slate-50/30 p-3.5 ${className}`}
+      className={`border-2 border-dashed border-[#1E2024]/30 rounded-xl bg-[#F3F5F8]/60 p-3.5 ${className}`}
     >
       <div className="flex flex-col sm:flex-row items-center justify-between gap-4">
         
         {/* CARIMBO OFICIAL CIRCULAR DA DIRECÇÃO */}
         <div className="relative shrink-0 flex flex-col items-center">
-          <div className="w-22 h-22 rounded-full border-2 border-[#0b3d5c] border-dashed p-1 flex items-center justify-center bg-white shadow-xs">
-            <div className="w-full h-full rounded-full border border-[#0b3d5c] flex flex-col items-center justify-center text-center p-1 text-[#0b3d5c]">
+          <div className="w-22 h-22 rounded-full border-2 border-[#1E2024] border-dashed p-1 flex items-center justify-center bg-white shadow-xs">
+            <div className="w-full h-full rounded-full border border-[#1E2024] flex flex-col items-center justify-center text-center p-1 text-[#1E2024]">
               <span className="text-[6.5px] font-bold uppercase tracking-tighter leading-none">
                 REPÚBLICA DE ANGOLA
               </span>
-              <span className="text-[6px] font-bold uppercase tracking-tighter leading-none text-slate-600 mt-0.5">
+              <span className="text-[6px] font-bold uppercase tracking-tighter leading-none text-[#383B42] mt-0.5">
                 DME, QUÉSSUA
               </span>
-              <div className="my-0.5 text-[#f75142] text-[10px] leading-none">★ ★ ★</div>
-              <span className="text-[6.5px] font-bold uppercase tracking-tighter leading-tight text-[#0891b2]">
+              <div className="my-0.5 text-[#E05A4F] text-[10px] leading-none">★ ★ ★</div>
+              <span className="text-[6.5px] font-bold uppercase tracking-tighter leading-tight text-[#1E2024]">
                 DIRECÇÃO GERAL
               </span>
-              <span className="text-[5.5px] font-bold uppercase text-slate-500 leading-none">
+              <span className="text-[5.5px] font-bold uppercase text-[#6E6E73] leading-none">
                 VISTO E HOMOLOGADO
               </span>
             </div>
           </div>
-          <span className="text-[7.5px] font-bold text-slate-500 mt-1 uppercase tracking-wider">
+          <span className="text-[7.5px] font-bold text-[#6E6E73] mt-1 uppercase tracking-wider">
             Carimbo Institucional
           </span>
         </div>
 
         {/* ASSINATURA MANUSCRITA VETORIAL DO DIRECTOR */}
         <div className="flex-1 text-center flex flex-col items-center justify-center min-w-[200px]">
-          <span className="text-[9px] font-bold uppercase tracking-wider text-[#232529] mb-0.5">
+          <span className="text-[9px] font-bold uppercase tracking-wider text-[#1E2024] mb-0.5">
             Despacho de Deferimento da Matrícula
           </span>
 
@@ -198,26 +198,26 @@ export const DirectorDigitalSignature: React.FC<{
             >
               <path
                 d="M15 42C35 25 55 12 75 22C95 32 110 50 130 30C150 10 165 45 185 28C205 11 220 38 230 25"
-                stroke="#1E3A8A"
+                stroke="#1E2024"
                 strokeWidth="2.4"
                 strokeLinecap="round"
                 strokeLinejoin="round"
               />
               <path
                 d="M45 48C75 42 120 44 195 40"
-                stroke="#1E3A8A"
+                stroke="#1E2024"
                 strokeWidth="1.8"
                 strokeLinecap="round"
               />
               <path
                 d="M25 30C30 15 42 8 50 18C58 28 62 48 70 38"
-                stroke="#2563EB"
+                stroke="#383B42"
                 strokeWidth="1.6"
                 strokeLinecap="round"
               />
               <path
                 d="M140 22C145 14 155 12 160 20C165 28 170 38 178 32"
-                stroke="#1D4ED8"
+                stroke="#383B42"
                 strokeWidth="1.5"
                 strokeLinecap="round"
               />
@@ -312,17 +312,17 @@ export const BoletimValidationQRCode: React.FC<{
           xmlns="http://www.w3.org/2000/svg"
         >
           <rect width="29" height="29" fill="#FFFFFF" />
-          <rect x="2" y="2" width="7" height="7" fill="#0B3D5C" />
+          <rect x="2" y="2" width="7" height="7" fill="#1E2024" />
           <rect x="3" y="3" width="5" height="5" fill="#FFFFFF" />
-          <rect x="4" y="4" width="3" height="3" fill="#0B3D5C" />
-          <rect x="20" y="2" width="7" height="7" fill="#0B3D5C" />
+          <rect x="4" y="4" width="3" height="3" fill="#1E2024" />
+          <rect x="20" y="2" width="7" height="7" fill="#1E2024" />
           <rect x="21" y="3" width="5" height="5" fill="#FFFFFF" />
-          <rect x="22" y="4" width="3" height="3" fill="#0B3D5C" />
-          <rect x="2" y="20" width="7" height="7" fill="#0B3D5C" />
+          <rect x="22" y="4" width="3" height="3" fill="#1E2024" />
+          <rect x="2" y="20" width="7" height="7" fill="#1E2024" />
           <rect x="3" y="21" width="5" height="5" fill="#FFFFFF" />
-          <rect x="4" y="22" width="3" height="3" fill="#0B3D5C" />
+          <rect x="4" y="22" width="3" height="3" fill="#1E2024" />
           {cells.map((c, idx) => (
-            <rect key={idx} x={c.x} y={c.y} width="1.4" height="1.4" fill="#0B3D5C" />
+            <rect key={idx} x={c.x} y={c.y} width="1.4" height="1.4" fill="#1E2024" />
           ))}
         </svg>
       </div>

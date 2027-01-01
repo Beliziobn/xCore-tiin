@@ -1,23 +1,11 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import {
-  Archive,
-  Check,
-  CheckCircle2,
-  ClipboardCheck,
-  Download,
-  FileCheck,
-  FileText,
-  FolderOpen,
-  History,
-  Loader2,
-  Plus,
-  Search,
-  Settings,
-  ShieldCheck,
-  Trash2,
-  Upload,
-  X,
-} from 'lucide-react';
+import { ActionProgressButton, SoftTableShell } from '../ui/SigrePrimitives';
+import { SigreIcon } from '../ui/SigreIcon';
+import { useSaveFeedback } from '../ui/SaveFeedbackProvider';
+import { triggerHaptic } from '../../utils/haptics';
+import { InstitutionalSealCard } from '../common/InstitutionalSealCard';
+import { useVisualViewportKeyboard } from '../../hooks/useVisualViewportKeyboard';
+import { getUserFriendlyExportError } from '../../utils/safeDynamicImport';
 import type { UserAccount } from '../../types';
 import { AuditLogger } from '../../services/auditLogger';
 import {
@@ -205,9 +193,19 @@ export const SchoolSecretariatHub: React.FC<SchoolSecretariatHubProps> = ({
   const [meetingSubject, setMeetingSubject] = useState(
     'Acompanhamento pedagógico do educando'
   );
+  const { notifySuccess, notifyError } = useSaveFeedback();
+  const { isKeyboardOpen } = useVisualViewportKeyboard();
   const [previewExpanded, setPreviewExpanded] = useState(false);
   const [isIssuing, setIsIssuing] = useState(false);
-  const [toast, setToast] = useState<{ type: 'ok' | 'error'; text: string } | null>(null);
+  const [lastIssuedSeal, setLastIssuedSeal] = useState<{
+    code: string;
+    protocolCode: string;
+    docLabel: string;
+    studentName: string;
+    gradeClass: string;
+    turma: string;
+    timestampIso: string;
+  } | null>(null);
 
   // Protocolo filtros & modal
   const [protocolFilter, setProtocolFilter] = useState<'pendentes' | 'entregues' | 'todos'>(
@@ -242,10 +240,13 @@ export const SchoolSecretariatHub: React.FC<SchoolSecretariatHubProps> = ({
   const backupImportRef = useRef<HTMLInputElement | null>(null);
 
   const showToast = (type: 'ok' | 'error', text: string) => {
-    setToast({ type, text });
-    window.setTimeout(() => {
-      setToast((curr) => (curr?.text === text ? null : curr));
-    }, 4000);
+    if (type === 'error') {
+      triggerHaptic('warning');
+      notifyError(text);
+    } else {
+      triggerHaptic('success');
+      notifySuccess(text);
+    }
   };
 
   const selectedStudent: SecretariatStudentInput | undefined = useMemo(() => {
@@ -500,14 +501,25 @@ export const SchoolSecretariatHub: React.FC<SchoolSecretariatHubProps> = ({
         details: `Emitido ${meta.label} (${code}) para ${selectedStudent.name}, Protocolo ${protCode}`,
       });
 
+      setLastIssuedSeal({
+        code,
+        protocolCode: protCode,
+        docLabel: meta.shortLabel,
+        studentName: selectedStudent.name,
+        gradeClass: selectedStudent.gradeClass,
+        turma: selectedStudent.turma,
+        timestampIso: new Date().toISOString(),
+      });
+      triggerHaptic('seal');
       showToast(
         'ok',
         `${meta.shortLabel} ${code} emitida! Protocolo ${protCode} criado e PDF transferido.`
       );
     } catch (err) {
+      triggerHaptic('warning');
       showToast(
         'error',
-        err instanceof Error ? err.message : 'Erro ao gerar documento PDF oficial.'
+        getUserFriendlyExportError(err, 'Não foi possível gerar o documento PDF oficial.')
       );
     } finally {
       setIsIssuing(false);
@@ -731,28 +743,28 @@ export const SchoolSecretariatHub: React.FC<SchoolSecretariatHubProps> = ({
       title: 'Passar Documento',
       subtitle: '6 modelos oficiais',
       count: issuedDocs.length,
-      icon: <FileText className="w-4.5 h-4.5" />,
+      icon: <SigreIcon name="description" size={18} />,
     },
     {
       id: 'protocolo',
       title: 'Pedidos e Entregas',
       subtitle: 'Em fila de entrega',
       count: pendingProtocolsCount,
-      icon: <ClipboardCheck className="w-4.5 h-4.5" />,
+      icon: <SigreIcon name="fact_check" size={18} />,
     },
     {
       id: 'dossie_unico',
       title: 'Pastas de Alunos',
       subtitle: 'Dossiês digitais',
       count: students.length,
-      icon: <FolderOpen className="w-4.5 h-4.5" />,
+      icon: <SigreIcon name="folder_open" size={18} />,
     },
     {
       id: 'arquivo',
       title: 'Arquivo da Escola',
       subtitle: 'Activos e permanentes',
       count: archives.length,
-      icon: <Archive className="w-4.5 h-4.5" />,
+      icon: <SigreIcon name="inventory_2" size={18} />,
     },
   ];
 
@@ -772,52 +784,30 @@ export const SchoolSecretariatHub: React.FC<SchoolSecretariatHubProps> = ({
       {/* Cabeçalho principal */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-[22px] sm:text-[26px] font-bold tracking-tight text-[#1F1F1F] leading-tight">
+          <h1 className="text-[22px] sm:text-[26px] font-bold tracking-tight text-[#1E2024] leading-tight">
             Secretaria Escolar
           </h1>
-          <p className="text-[13px] text-[#5F6368] mt-0.5">
-            {schoolName}, Emissão oficial, protocolo, dossiês e arquivo digital
+          <p className="text-[13px] text-[#6E6E73] mt-0.5">
+            {schoolName} — Emissão e arquivo digital
           </p>
         </div>
 
         <button
           type="button"
-          onClick={() => setView('seguranca')}
-          className={`inline-flex items-center gap-2 h-10 px-4 rounded-xl border text-[13px] font-semibold transition-colors cursor-pointer ${
+          onClick={() => {
+            triggerHaptic('selection');
+            setView('seguranca');
+          }}
+          className={`inline-flex items-center gap-2 h-10 px-4 rounded-xl border text-[13px] font-semibold transition-all active:scale-[0.97] cursor-pointer ${
             view === 'seguranca'
-              ? 'bg-[#1F1F1F] text-white border-[#1F1F1F]'
-              : 'bg-white text-[#1F1F1F] border-[#E1E3E8] hover:bg-[#F3F5F8]'
+              ? 'bg-[#1E2024] text-white border-[#1E2024]'
+              : 'bg-white text-[#1E2024] border-[#E8E8ED] hover:bg-[#F3F5F8]'
           }`}
         >
-          <Settings className="w-4 h-4" />
+          <SigreIcon name="settings" size={16} />
           Definições
         </button>
       </div>
-
-      {/* Feedback Toast */}
-      {toast && (
-        <div
-          role="status"
-          className={`flex items-center justify-between gap-3 rounded-xl border px-4 py-2.5 text-[13px] font-medium ${
-            toast.type === 'ok'
-              ? 'bg-white border-[#E1E3E8] text-[#1F1F1F] shadow-sm'
-              : 'bg-[#FEF3F2] border-[#FECDCA] text-[#B42318]'
-          }`}
-        >
-          <span className="flex items-center gap-2">
-            {toast.type === 'ok' && <CheckCircle2 className="w-4 h-4 text-[#E05A4F]" />}
-            {toast.text}
-          </span>
-          <button
-            type="button"
-            onClick={() => setToast(null)}
-            className="text-[#5F6368] hover:text-[#1F1F1F] cursor-pointer"
-            aria-label="Fechar aviso"
-          >
-            <X className="w-4 h-4" />
-          </button>
-        </div>
-      )}
 
       {/* 4 Cartões de Navegação / KPI */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
@@ -827,29 +817,32 @@ export const SchoolSecretariatHub: React.FC<SchoolSecretariatHubProps> = ({
             <button
               key={card.id}
               type="button"
-              onClick={() => setView(card.id)}
-              className={`text-left rounded-2xl border p-4 transition-all cursor-pointer ${
+              onClick={() => {
+                triggerHaptic('selection');
+                setView(card.id);
+              }}
+              className={`text-left rounded-[20px] border p-4 transition-all active:scale-[0.97] cursor-pointer ${
                 active
-                  ? 'bg-white border-[#E05A4F] shadow-[0_6px_20px_rgba(224,90,79,0.10)]'
-                  : 'bg-white border-[#E1E3E8] hover:border-[#D0D5DD]'
+                  ? 'bg-white border-[#E05A4F] shadow-[var(--shadow-soft-card)]'
+                  : 'bg-white border-[#E8E8ED] hover:border-[#6E6E73]/40 shadow-[var(--shadow-soft-card)]'
               }`}
             >
               <div className="flex items-center justify-between gap-2 mb-2.5">
                 <span
                   className={`w-9 h-9 rounded-xl flex items-center justify-center ${
-                    active ? 'bg-[#FDECEB] text-[#E05A4F]' : 'bg-[#F3F5F8] text-[#1F1F1F]'
+                    active ? 'bg-[#FDECEB] text-[#E05A4F]' : 'bg-[#F3F5F8] text-[#1E2024]'
                   }`}
                 >
                   {card.icon}
                 </span>
-                <span className="text-[20px] font-bold tabular-nums text-[#1F1F1F]">
+                <span className="text-[20px] font-bold tabular-nums text-[#1E2024]">
                   {card.count}
                 </span>
               </div>
-              <p className="text-[13.5px] font-semibold text-[#1F1F1F] leading-tight">
+              <p className="text-[13.5px] font-semibold text-[#1E2024] leading-tight">
                 {card.title}
               </p>
-              <p className="text-[11.5px] text-[#5F6368] mt-0.5">{card.subtitle}</p>
+              <p className="text-[11.5px] text-[#6E6E73] mt-0.5">{card.subtitle}</p>
             </button>
           );
         })}
@@ -858,14 +851,12 @@ export const SchoolSecretariatHub: React.FC<SchoolSecretariatHubProps> = ({
       {/* VISTA 1 — EMISSÃO (PASSAR DOCUMENTO) */}
       {view === 'emissao' && (
         <div className="space-y-5">
-          <div className="bg-white border border-[#E1E3E8] rounded-2xl p-5 sm:p-6 shadow-[0_2px_10px_rgba(31,31,31,0.03)] space-y-5">
+          <div className="bg-white border border-[#E8E8ED] rounded-[24px] p-5 sm:p-6 shadow-[var(--shadow-soft-card)] space-y-5">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
-                <h2 className="text-[16px] font-bold text-[#1F1F1F]">Emitir Documento</h2>
-                <p className="text-[12.5px] text-[#5F6368] mt-0.5">
-                  {DOC_TYPE_META[selectedDocType].support} ·{' '}
-                  {DOC_TYPE_META[selectedDocType].slaLabel} —{' '}
-                  {DOC_TYPE_META[selectedDocType].description}
+                <h2 className="text-[16px] font-bold text-[#1E2024]">Emitir Documento</h2>
+                <p className="text-[12.5px] text-[#6E6E73] mt-0.5">
+                  {DOC_TYPE_META[selectedDocType].support} · {DOC_TYPE_META[selectedDocType].slaLabel}
                 </p>
               </div>
             </div>
@@ -873,13 +864,16 @@ export const SchoolSecretariatHub: React.FC<SchoolSecretariatHubProps> = ({
             <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
               {/* Tipo de Documento */}
               <div className="md:col-span-5">
-                <label className="block text-[12px] font-semibold text-[#5F6368] mb-1.5">
+                <label className="block text-[12px] font-semibold text-[#6E6E73] mb-1.5">
                   Modelo de Documento
                 </label>
                 <select
                   value={selectedDocType}
-                  onChange={(e) => handleSelectDocType(e.target.value as IssuedDocType)}
-                  className="w-full h-11 rounded-xl border border-[#E1E3E8] bg-[#F3F5F8]/60 px-3 text-[13.5px] font-medium text-[#1F1F1F] focus:outline-none focus:border-[#E05A4F]"
+                  onChange={(e) => {
+                    triggerHaptic('selection');
+                    handleSelectDocType(e.target.value as IssuedDocType);
+                  }}
+                  className="w-full h-11 rounded-xl border border-[#E8E8ED] bg-[#F3F5F8]/60 px-3 text-[13.5px] font-medium text-[#1E2024] focus:outline-none focus:border-[#E05A4F]"
                 >
                   {DOC_TYPE_ORDER.map((typeKey) => (
                     <option key={typeKey} value={typeKey}>
@@ -891,13 +885,16 @@ export const SchoolSecretariatHub: React.FC<SchoolSecretariatHubProps> = ({
 
               {/* Aluno */}
               <div className="md:col-span-4">
-                <label className="block text-[12px] font-semibold text-[#5F6368] mb-1.5">
+                <label className="block text-[12px] font-semibold text-[#6E6E73] mb-1.5">
                   Aluno(a)
                 </label>
                 <select
                   value={selectedStudent?.id || ''}
-                  onChange={(e) => setSelectedStudentId(e.target.value)}
-                  className="w-full h-11 rounded-xl border border-[#E1E3E8] bg-[#F3F5F8]/60 px-3 text-[13.5px] font-medium text-[#1F1F1F] focus:outline-none focus:border-[#E05A4F]"
+                  onChange={(e) => {
+                    triggerHaptic('selection');
+                    setSelectedStudentId(e.target.value);
+                  }}
+                  className="w-full h-11 rounded-xl border border-[#E8E8ED] bg-[#F3F5F8]/60 px-3 text-[13.5px] font-medium text-[#1E2024] focus:outline-none focus:border-[#E05A4F]"
                 >
                   {students.length === 0 ? (
                     <option value="">Sem alunos registados</option>
@@ -913,19 +910,22 @@ export const SchoolSecretariatHub: React.FC<SchoolSecretariatHubProps> = ({
 
               {/* Turno segmentado */}
               <div className="md:col-span-3">
-                <label className="block text-[12px] font-semibold text-[#5F6368] mb-1.5">
+                <label className="block text-[12px] font-semibold text-[#6E6E73] mb-1.5">
                   Turno
                 </label>
-                <div className="grid grid-cols-3 h-11 rounded-xl bg-[#F3F5F8] p-1 border border-[#E1E3E8]">
+                <div className="grid grid-cols-3 h-11 rounded-xl bg-[#F3F5F8] p-1 border border-[#E8E8ED]">
                   {(['Manhã', 'Tarde', 'Noite'] as const).map((turno) => (
                     <button
                       key={turno}
                       type="button"
-                      onClick={() => setShiftOverride(turno)}
-                      className={`rounded-lg text-[12px] font-semibold transition-colors cursor-pointer ${
+                      onClick={() => {
+                        triggerHaptic('selection');
+                        setShiftOverride(turno);
+                      }}
+                      className={`rounded-lg text-[12px] font-semibold transition-all active:scale-[0.97] cursor-pointer ${
                         shiftOverride === turno
-                          ? 'bg-white text-[#1F1F1F] shadow-sm'
-                          : 'text-[#5F6368] hover:text-[#1F1F1F]'
+                          ? 'bg-white text-[#1E2024] shadow-[var(--shadow-soft-pill)]'
+                          : 'text-[#6E6E73] hover:text-[#1E2024]'
                       }`}
                     >
                       {turno}
@@ -938,7 +938,7 @@ export const SchoolSecretariatHub: React.FC<SchoolSecretariatHubProps> = ({
             {/* Escola de destino (Transferência) */}
             {DOC_TYPE_META[selectedDocType].requiresDestinationSchool && (
               <div>
-                <label className="block text-[12px] font-semibold text-[#5F6368] mb-1.5">
+                <label className="block text-[12px] font-semibold text-[#6E6E73] mb-1.5">
                   Escola de Destino *
                 </label>
                 <input
@@ -946,7 +946,7 @@ export const SchoolSecretariatHub: React.FC<SchoolSecretariatHubProps> = ({
                   value={destinationSchool}
                   onChange={(e) => setDestinationSchool(e.target.value)}
                   placeholder="Ex.: Escola Primária n.º 12 do Bairro Popular"
-                  className="w-full h-11 rounded-xl border border-[#E1E3E8] bg-white px-3.5 text-[13.5px] text-[#1F1F1F] focus:outline-none focus:border-[#E05A4F]"
+                  className="w-full h-11 rounded-xl border border-[#E8E8ED] bg-white px-3.5 text-[13.5px] text-[#1E2024] focus:outline-none focus:border-[#E05A4F]"
                 />
               </div>
             )}
@@ -955,7 +955,7 @@ export const SchoolSecretariatHub: React.FC<SchoolSecretariatHubProps> = ({
             {DOC_TYPE_META[selectedDocType].requiresMeetingDetails && (
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
                 <div>
-                  <label className="block text-[12px] font-semibold text-[#5F6368] mb-1.5">
+                  <label className="block text-[12px] font-semibold text-[#6E6E73] mb-1.5">
                     Data da Reunião
                   </label>
                   <input
@@ -963,11 +963,11 @@ export const SchoolSecretariatHub: React.FC<SchoolSecretariatHubProps> = ({
                     value={meetingDate}
                     onChange={(e) => setMeetingDate(e.target.value)}
                     placeholder="DD/MM/AAAA"
-                    className="w-full h-10 rounded-xl border border-[#E1E3E8] px-3 text-[13px] text-[#1F1F1F] focus:outline-none focus:border-[#E05A4F]"
+                    className="w-full h-10 rounded-xl border border-[#E8E8ED] px-3 text-[13px] text-[#1E2024] focus:outline-none focus:border-[#E05A4F]"
                   />
                 </div>
                 <div>
-                  <label className="block text-[12px] font-semibold text-[#5F6368] mb-1.5">
+                  <label className="block text-[12px] font-semibold text-[#6E6E73] mb-1.5">
                     Hora
                   </label>
                   <input
@@ -975,29 +975,29 @@ export const SchoolSecretariatHub: React.FC<SchoolSecretariatHubProps> = ({
                     value={meetingTime}
                     onChange={(e) => setMeetingTime(e.target.value)}
                     placeholder="09:00"
-                    className="w-full h-10 rounded-xl border border-[#E1E3E8] px-3 text-[13px] text-[#1F1F1F] focus:outline-none focus:border-[#E05A4F]"
+                    className="w-full h-10 rounded-xl border border-[#E8E8ED] px-3 text-[13px] text-[#1E2024] focus:outline-none focus:border-[#E05A4F]"
                   />
                 </div>
                 <div>
-                  <label className="block text-[12px] font-semibold text-[#5F6368] mb-1.5">
+                  <label className="block text-[12px] font-semibold text-[#6E6E73] mb-1.5">
                     Local
                   </label>
                   <input
                     type="text"
                     value={meetingLocation}
                     onChange={(e) => setMeetingLocation(e.target.value)}
-                    className="w-full h-10 rounded-xl border border-[#E1E3E8] px-3 text-[13px] text-[#1F1F1F] focus:outline-none focus:border-[#E05A4F]"
+                    className="w-full h-10 rounded-xl border border-[#E8E8ED] px-3 text-[13px] text-[#1E2024] focus:outline-none focus:border-[#E05A4F]"
                   />
                 </div>
                 <div className="sm:col-span-3">
-                  <label className="block text-[12px] font-semibold text-[#5F6368] mb-1.5">
+                  <label className="block text-[12px] font-semibold text-[#6E6E73] mb-1.5">
                     Assunto
                   </label>
                   <input
                     type="text"
                     value={meetingSubject}
                     onChange={(e) => setMeetingSubject(e.target.value)}
-                    className="w-full h-10 rounded-xl border border-[#E1E3E8] px-3 text-[13px] text-[#1F1F1F] focus:outline-none focus:border-[#E05A4F]"
+                    className="w-full h-10 rounded-xl border border-[#E8E8ED] px-3 text-[13px] text-[#1E2024] focus:outline-none focus:border-[#E05A4F]"
                   />
                 </div>
               </div>
@@ -1005,7 +1005,7 @@ export const SchoolSecretariatHub: React.FC<SchoolSecretariatHubProps> = ({
 
             {/* Finalidade + Sugestões rápidas */}
             <div>
-              <label className="block text-[12px] font-semibold text-[#5F6368] mb-1.5">
+              <label className="block text-[12px] font-semibold text-[#6E6E73] mb-1.5">
                 Finalidade
               </label>
               <input
@@ -1013,18 +1013,21 @@ export const SchoolSecretariatHub: React.FC<SchoolSecretariatHubProps> = ({
                 value={purpose}
                 onChange={(e) => setPurpose(e.target.value)}
                 placeholder="Escreva a finalidade ou escolha uma opção rápida abaixo"
-                className="w-full h-11 rounded-xl border border-[#E1E3E8] bg-white px-3.5 text-[13.5px] text-[#1F1F1F] focus:outline-none focus:border-[#E05A4F]"
+                className="w-full h-11 rounded-xl border border-[#E8E8ED] bg-white px-3.5 text-[13.5px] text-[#1E2024] focus:outline-none focus:border-[#E05A4F]"
               />
               <div className="flex flex-wrap gap-2 mt-2.5">
                 {DOC_TYPE_META[selectedDocType].purposePresets.map((preset) => (
                   <button
                     key={preset}
                     type="button"
-                    onClick={() => setPurpose(preset)}
-                    className={`px-3 py-1.5 rounded-xl border text-[12px] font-medium transition-colors cursor-pointer ${
+                    onClick={() => {
+                      triggerHaptic('selection');
+                      setPurpose(preset);
+                    }}
+                    className={`px-3 py-1.5 rounded-xl border text-[12px] font-medium transition-all active:scale-[0.97] cursor-pointer ${
                       purpose === preset
                         ? 'bg-[#FDECEB] border-[#E05A4F]/50 text-[#C94237]'
-                        : 'bg-[#F3F5F8] border-[#E1E3E8] text-[#5F6368] hover:text-[#1F1F1F]'
+                        : 'bg-[#F3F5F8] border-[#E8E8ED] text-[#6E6E73] hover:text-[#1E2024]'
                     }`}
                   >
                     {preset}
@@ -1033,28 +1036,59 @@ export const SchoolSecretariatHub: React.FC<SchoolSecretariatHubProps> = ({
               </div>
             </div>
 
-            <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-[#E1E3E8]">
-              <p className="text-[12px] text-[#5F6368]">
-                Ao emitir, o sistema gera <strong className="text-[#1F1F1F]">SEC-{governance.academicYear}-XXX</strong>, cria protocolo de entrega e arquiva cópia digital.
+            <div
+              className={`flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-[#E8E8ED] ${
+                isKeyboardOpen ? 'max-md:hidden' : ''
+              }`}
+            >
+              <p className="text-[12px] text-[#6E6E73]">
+                Gera código <strong className="text-[#1E2024]">SEC-{governance.academicYear}-XXX</strong> e protocolo automático.
               </p>
-              <button
+              <ActionProgressButton
                 type="button"
+                variant="primary"
+                size="md"
+                actionKey={`secretaria-issue-${selectedDocType}-${selectedStudent?.id || 'none'}`}
                 onClick={handleIssueDocument}
-                disabled={isIssuing || !selectedStudent}
-                className="inline-flex items-center gap-2 h-11 px-5 rounded-xl bg-[#E05A4F] hover:bg-[#d14d42] text-white text-[13.5px] font-semibold transition-colors cursor-pointer disabled:opacity-50"
-              >
-                {isIssuing ? (
-                  <Loader2 className="w-4 h-4 animate-spin" />
-                ) : (
-                  <Download className="w-4 h-4" />
-                )}
-                Emitir e Baixar PDF
-              </button>
+                busy={isIssuing}
+                disabled={!selectedStudent}
+                label="Emitir e Baixar PDF"
+                busyLabel="A gerar PDF..."
+                icon={<SigreIcon name="download" size={16} />}
+              />
             </div>
           </div>
 
+          {lastIssuedSeal && (
+            <InstitutionalSealCard
+              variant="success"
+              badgeLabel="DOCUMENTO OFICIAL EMITIDO"
+              title={`${lastIssuedSeal.docLabel} Emitida`}
+              subtitle={`${lastIssuedSeal.studentName} · ${lastIssuedSeal.gradeClass}, Turma ${lastIssuedSeal.turma}`}
+              metrics={[
+                { label: 'Código', value: lastIssuedSeal.code, tone: 'neutral' },
+                { label: 'Protocolo', value: lastIssuedSeal.protocolCode, tone: 'neutral' },
+              ]}
+              signerName={directorName || 'Direcção Escolar'}
+              signerRole="Director(a) da Escola"
+              schoolName={schoolName}
+              timestampIso={lastIssuedSeal.timestampIso}
+              authenticityCode={lastIssuedSeal.code}
+              primaryAction={{
+                label: 'Abrir / Imprimir A4',
+                icon: 'print',
+                onClick: () => setPreviewExpanded(true),
+              }}
+              secondaryAction={{
+                label: 'Emitir novo documento',
+                icon: 'add',
+                onClick: () => setLastIssuedSeal(null),
+              }}
+            />
+          )}
+
           {/* Pré-visualização A4 ao vivo */}
-          <div className="bg-white border border-[#E1E3E8] rounded-2xl p-4 sm:p-6">
+          <div className="bg-white border border-[#E8E8ED] rounded-[24px] p-4 sm:p-6 shadow-[var(--shadow-soft-card)]">
             <AngolanDocumentPreview
               content={previewContent}
               expanded={previewExpanded}
@@ -1064,68 +1098,72 @@ export const SchoolSecretariatHub: React.FC<SchoolSecretariatHubProps> = ({
 
           {/* Histórico de Documentos Emitidos */}
           {issuedDocs.length > 0 && (
-            <div className="bg-white border border-[#E1E3E8] rounded-2xl p-5 sm:p-6">
-              <h3 className="text-[14.5px] font-bold text-[#1F1F1F] mb-3.5 flex items-center gap-2">
-                <History className="w-4 h-4 text-[#E05A4F]" />
-                Últimos Documentos Emitidos ({issuedDocs.length})
-              </h3>
-              <div className="overflow-x-auto">
-                <table className="w-full text-left border-collapse text-[13px]">
-                  <thead>
-                    <tr className="border-b border-[#E1E3E8] text-[11.5px] uppercase text-[#5F6368]">
-                      <th className="py-2.5 pr-3 font-semibold">Código</th>
-                      <th className="py-2.5 pr-3 font-semibold">Documento</th>
-                      <th className="py-2.5 pr-3 font-semibold">Aluno</th>
-                      <th className="py-2.5 pr-3 font-semibold">Classe / Turno</th>
-                      <th className="py-2.5 pr-3 font-semibold">Data</th>
+            <SoftTableShell
+              header={
+                <h3 className="text-[14.5px] font-bold text-[#1E2024] flex items-center gap-2">
+                  <SigreIcon name="history" size={16} className="text-[#E05A4F]" />
+                  Últimos Documentos Emitidos ({issuedDocs.length})
+                </h3>
+              }
+            >
+              <table className="w-full text-left border-collapse text-[13px]">
+                <thead>
+                  <tr className="border-b border-[#E8E8ED] bg-[#F3F5F8] text-[11.5px] uppercase text-[#6E6E73]">
+                    <th className="py-2.5 px-4 font-semibold">Código</th>
+                    <th className="py-2.5 px-4 font-semibold">Documento</th>
+                    <th className="py-2.5 px-4 font-semibold">Aluno</th>
+                    <th className="py-2.5 px-4 font-semibold">Classe / Turno</th>
+                    <th className="py-2.5 px-4 font-semibold">Data</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#E8E8ED]">
+                  {issuedDocs.slice(0, 12).map((d) => (
+                    <tr key={d.id} className="hover:bg-[#F3F5F8]/60 transition-colors">
+                      <td className="py-2.5 px-4 font-mono font-semibold text-[#1E2024] whitespace-nowrap">
+                        {d.code}
+                      </td>
+                      <td className="py-2.5 px-4 text-[#1E2024]">{d.typeLabel}</td>
+                      <td className="py-2.5 px-4 font-medium text-[#1E2024]">{d.studentName}</td>
+                      <td className="py-2.5 px-4 text-[#6E6E73]">
+                        {d.gradeClass}, {d.shift}
+                      </td>
+                      <td className="py-2.5 px-4 text-[#6E6E73] whitespace-nowrap">
+                        {formatAngolanNumericDate(d.issuedAt)}
+                      </td>
                     </tr>
-                  </thead>
-                  <tbody>
-                    {issuedDocs.slice(0, 12).map((d) => (
-                      <tr key={d.id} className="border-b border-[#E1E3E8]/60 last:border-0">
-                        <td className="py-2.5 pr-3 font-mono font-semibold text-[#1F1F1F] whitespace-nowrap">
-                          {d.code}
-                        </td>
-                        <td className="py-2.5 pr-3 text-[#1F1F1F]">{d.typeLabel}</td>
-                        <td className="py-2.5 pr-3 font-medium text-[#1F1F1F]">{d.studentName}</td>
-                        <td className="py-2.5 pr-3 text-[#5F6368]">
-                          {d.gradeClass}, {d.shift}
-                        </td>
-                        <td className="py-2.5 text-[#5F6368] whitespace-nowrap">
-                          {formatAngolanNumericDate(d.issuedAt)}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </div>
+                  ))}
+                </tbody>
+              </table>
+            </SoftTableShell>
           )}
         </div>
       )}
 
       {/* VISTA 2 — PEDIDOS E ENTREGAS (PROTOCOLO) */}
       {view === 'protocolo' && (
-        <div className="bg-white border border-[#E1E3E8] rounded-2xl p-5 sm:p-6 space-y-4">
+        <div className="bg-white border border-[#E8E8ED] rounded-[24px] p-5 sm:p-6 shadow-[var(--shadow-soft-card)] space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
-              <h2 className="text-[16px] font-bold text-[#1F1F1F]">Pedidos e Entregas</h2>
-              <p className="text-[12.5px] text-[#5F6368]">
-                Acompanhe o fluxo: Recebido → Em Conferência → Pronto → Entregue
+              <h2 className="text-[16px] font-bold text-[#1E2024]">Pedidos e Entregas</h2>
+              <p className="text-[12.5px] text-[#6E6E73]">
+                Recebido → Em Conferência → Pronto → Entregue
               </p>
             </div>
             <button
               type="button"
-              onClick={() => setShowNewProtocolModal(true)}
-              className="inline-flex items-center gap-1.5 h-10 px-4 rounded-xl bg-[#E05A4F] hover:bg-[#d14d42] text-white text-[13px] font-semibold cursor-pointer"
+              onClick={() => {
+                triggerHaptic('selection');
+                setShowNewProtocolModal(true);
+              }}
+              className="inline-flex items-center gap-1.5 h-10 px-4 rounded-xl bg-[#E05A4F] hover:bg-[#C94237] text-white text-[13px] font-semibold transition-all active:scale-[0.97] cursor-pointer"
             >
-              <Plus className="w-4 h-4" />
+              <SigreIcon name="add" size={16} />
               Anotar Pedido
             </button>
           </div>
 
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="inline-flex rounded-xl bg-[#F3F5F8] p-1 border border-[#E1E3E8]">
+            <div className="inline-flex rounded-xl bg-[#F3F5F8] p-1 border border-[#E8E8ED]">
               {(
                 [
                   { id: 'pendentes', label: 'Por Entregar' },
@@ -1136,11 +1174,14 @@ export const SchoolSecretariatHub: React.FC<SchoolSecretariatHubProps> = ({
                 <button
                   key={tab.id}
                   type="button"
-                  onClick={() => setProtocolFilter(tab.id)}
-                  className={`px-3.5 py-1.5 rounded-lg text-[12.5px] font-semibold cursor-pointer ${
+                  onClick={() => {
+                    triggerHaptic('selection');
+                    setProtocolFilter(tab.id);
+                  }}
+                  className={`px-3.5 py-1.5 rounded-lg text-[12.5px] font-semibold transition-all active:scale-[0.97] cursor-pointer ${
                     protocolFilter === tab.id
-                      ? 'bg-white text-[#1F1F1F] shadow-sm'
-                      : 'text-[#5F6368] hover:text-[#1F1F1F]'
+                      ? 'bg-white text-[#1E2024] shadow-[var(--shadow-soft-pill)]'
+                      : 'text-[#6E6E73] hover:text-[#1E2024]'
                   }`}
                 >
                   {tab.label}
@@ -1149,23 +1190,23 @@ export const SchoolSecretariatHub: React.FC<SchoolSecretariatHubProps> = ({
             </div>
 
             <div className="relative w-full sm:w-64">
-              <Search className="w-4 h-4 text-[#5F6368] absolute left-3 top-1/2 -translate-y-1/2" />
+              <SigreIcon name="search" size={16} className="text-[#6E6E73] absolute left-3 top-1/2 -translate-y-1/2" />
               <input
                 type="text"
                 value={protocolSearch}
                 onChange={(e) => setProtocolSearch(e.target.value)}
                 placeholder="Pesquisar código ou aluno..."
-                className="w-full h-10 pl-9 pr-3 rounded-xl border border-[#E1E3E8] text-[13px] focus:outline-none focus:border-[#E05A4F]"
+                className="w-full h-10 pl-9 pr-3 rounded-xl border border-[#E8E8ED] text-[13px] text-[#1E2024] focus:outline-none focus:border-[#E05A4F]"
               />
             </div>
           </div>
 
           {filteredProtocols.length === 0 ? (
-            <div className="py-12 text-center text-[#5F6368] text-[13px]">
+            <div className="py-12 text-center text-[#6E6E73] text-[13px]">
               Nenhum pedido encontrado nesta vista.
             </div>
           ) : (
-            <div className="divide-y divide-[#E1E3E8]">
+            <div className="divide-y divide-[#E8E8ED]">
               {filteredProtocols.map((p) => {
                 const nextStatus = PROTOCOL_NEXT_STATUS[p.status];
                 return (
@@ -1175,30 +1216,30 @@ export const SchoolSecretariatHub: React.FC<SchoolSecretariatHubProps> = ({
                   >
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="font-mono text-[12.5px] font-bold text-[#1F1F1F]">
+                        <span className="font-mono text-[12.5px] font-bold text-[#1E2024]">
                           {p.code}
                         </span>
                         {p.linkedDocCode && (
-                          <span className="text-[11px] font-mono text-[#5F6368] bg-[#F3F5F8] px-2 py-0.5 rounded-md border border-[#E1E3E8]">
+                          <span className="text-[11px] font-mono text-[#6E6E73] bg-[#F3F5F8] px-2 py-0.5 rounded-md border border-[#E8E8ED]">
                             {p.linkedDocCode}
                           </span>
                         )}
                         <span
                           className={`text-[11px] font-semibold px-2 py-0.5 rounded-md border ${
                             p.status === 'entregue'
-                              ? 'bg-[#F3F5F8] border-[#E1E3E8] text-[#5F6368]'
+                              ? 'bg-[#F3F5F8] border-[#E8E8ED] text-[#6E6E73]'
                               : p.status === 'pronto'
                                 ? 'bg-[#FDECEB] border-[#E05A4F]/40 text-[#C94237]'
-                                : 'bg-white border-[#E1E3E8] text-[#1F1F1F]'
+                                : 'bg-white border-[#E8E8ED] text-[#1E2024]'
                           }`}
                         >
                           {PROTOCOL_STATUS_LABELS[p.status]}
                         </span>
                       </div>
-                      <p className="text-[13.5px] font-semibold text-[#1F1F1F] mt-1">
+                      <p className="text-[13.5px] font-semibold text-[#1E2024] mt-1">
                         {p.docTypeLabel} — {p.studentName}
                       </p>
-                      <p className="text-[12px] text-[#5F6368]">
+                      <p className="text-[12px] text-[#6E6E73]">
                         Solicitante: {p.requesterName}
                         {p.requesterPhone ? `, ${p.requesterPhone}` : ''} ·{' '}
                         {formatAngolanNumericDate(p.requestedAt)}
@@ -1208,10 +1249,13 @@ export const SchoolSecretariatHub: React.FC<SchoolSecretariatHubProps> = ({
                     {nextStatus && (
                       <button
                         type="button"
-                        onClick={() => handleAdvanceProtocol(p)}
-                        className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-xl border border-[#E1E3E8] bg-white hover:bg-[#F3F5F8] text-[12.5px] font-semibold text-[#1F1F1F] cursor-pointer"
+                        onClick={() => {
+                          triggerHaptic('selection');
+                          handleAdvanceProtocol(p);
+                        }}
+                        className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-xl border border-[#E8E8ED] bg-white hover:bg-[#F3F5F8] text-[12.5px] font-semibold text-[#1E2024] transition-all active:scale-[0.97] cursor-pointer"
                       >
-                        <Check className="w-3.5 h-3.5 text-[#E05A4F]" />
+                        <SigreIcon name="check" size={14} className="text-[#E05A4F]" />
                         Marcar {PROTOCOL_STATUS_LABELS[nextStatus]}
                       </button>
                     )}
@@ -1226,8 +1270,8 @@ export const SchoolSecretariatHub: React.FC<SchoolSecretariatHubProps> = ({
       {/* VISTA 3 — PASTAS DE ALUNOS (DOSSIÊ ÚNICO) */}
       {view === 'dossie_unico' && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-          <div className="lg:col-span-5 bg-white border border-[#E1E3E8] rounded-2xl p-4 sm:p-5 space-y-3">
-            <div className="inline-flex rounded-xl bg-[#F3F5F8] p-1 border border-[#E1E3E8]">
+          <div className="lg:col-span-5 bg-white border border-[#E8E8ED] rounded-[24px] p-4 sm:p-5 shadow-[var(--shadow-soft-card)] space-y-3">
+            <div className="inline-flex rounded-xl bg-[#F3F5F8] p-1 border border-[#E8E8ED]">
               {(
                 [
                   { id: 'actuais', label: 'Actuais' },
@@ -1237,11 +1281,14 @@ export const SchoolSecretariatHub: React.FC<SchoolSecretariatHubProps> = ({
                 <button
                   key={tab.id}
                   type="button"
-                  onClick={() => setDossierTab(tab.id)}
-                  className={`px-3.5 py-1.5 rounded-lg text-[12.5px] font-semibold cursor-pointer ${
+                  onClick={() => {
+                    triggerHaptic('selection');
+                    setDossierTab(tab.id);
+                  }}
+                  className={`px-3.5 py-1.5 rounded-lg text-[12.5px] font-semibold transition-all active:scale-[0.97] cursor-pointer ${
                     dossierTab === tab.id
-                      ? 'bg-white text-[#1F1F1F] shadow-sm'
-                      : 'text-[#5F6368] hover:text-[#1F1F1F]'
+                      ? 'bg-white text-[#1E2024] shadow-[var(--shadow-soft-pill)]'
+                      : 'text-[#6E6E73] hover:text-[#1E2024]'
                   }`}
                 >
                   {tab.label}
@@ -1250,19 +1297,19 @@ export const SchoolSecretariatHub: React.FC<SchoolSecretariatHubProps> = ({
             </div>
 
             <div className="relative">
-              <Search className="w-4 h-4 text-[#5F6368] absolute left-3 top-1/2 -translate-y-1/2" />
+              <SigreIcon name="search" size={16} className="text-[#6E6E73] absolute left-3 top-1/2 -translate-y-1/2" />
               <input
                 type="text"
                 value={dossierSearch}
                 onChange={(e) => setDossierSearch(e.target.value)}
                 placeholder="Procurar aluno..."
-                className="w-full h-10 pl-9 pr-3 rounded-xl border border-[#E1E3E8] text-[13px] focus:outline-none focus:border-[#E05A4F]"
+                className="w-full h-10 pl-9 pr-3 rounded-xl border border-[#E8E8ED] text-[13px] text-[#1E2024] focus:outline-none focus:border-[#E05A4F]"
               />
             </div>
 
-            <div className="max-h-[460px] overflow-y-auto divide-y divide-[#E1E3E8]">
+            <div className="max-h-[460px] overflow-y-auto divide-y divide-[#E8E8ED]">
               {filteredDossierStudents.length === 0 ? (
-                <p className="py-8 text-center text-[13px] text-[#5F6368]">
+                <p className="py-8 text-center text-[13px] text-[#6E6E73]">
                   Sem alunos nesta lista.
                 </p>
               ) : (
@@ -1272,15 +1319,18 @@ export const SchoolSecretariatHub: React.FC<SchoolSecretariatHubProps> = ({
                     <button
                       key={stu.id}
                       type="button"
-                      onClick={() => setActiveDossierStudentId(stu.id)}
-                      className={`w-full text-left px-3 py-3 rounded-xl transition-colors cursor-pointer ${
+                      onClick={() => {
+                        triggerHaptic('selection');
+                        setActiveDossierStudentId(stu.id);
+                      }}
+                      className={`w-full text-left px-3 py-3 rounded-xl transition-all active:scale-[0.99] cursor-pointer ${
                         active ? 'bg-[#FDECEB]/70' : 'hover:bg-[#F3F5F8]'
                       }`}
                     >
-                      <p className="text-[13.5px] font-semibold text-[#1F1F1F] truncate">
+                      <p className="text-[13.5px] font-semibold text-[#1E2024] truncate">
                         {stu.name}
                       </p>
-                      <p className="text-[12px] text-[#5F6368]">
+                      <p className="text-[12px] text-[#6E6E73]">
                         {stu.gradeClass || '—'}, Turma {stu.turma || 'A'}
                       </p>
                     </button>
@@ -1290,22 +1340,22 @@ export const SchoolSecretariatHub: React.FC<SchoolSecretariatHubProps> = ({
             </div>
           </div>
 
-          <div className="lg:col-span-7 bg-white border border-[#E1E3E8] rounded-2xl p-5 sm:p-6 space-y-5">
+          <div className="lg:col-span-7 bg-white border border-[#E8E8ED] rounded-[24px] p-5 sm:p-6 shadow-[var(--shadow-soft-card)] space-y-5">
             {!activeDossierStudent ? (
-              <p className="text-[13px] text-[#5F6368] py-10 text-center">
+              <p className="text-[13px] text-[#6E6E73] py-10 text-center">
                 Seleccione um aluno para abrir a pasta digital.
               </p>
             ) : (
               <>
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div>
-                    <h2 className="text-[17px] font-bold text-[#1F1F1F]">
+                    <h2 className="text-[17px] font-bold text-[#1E2024]">
                       {activeDossierStudent.name}
                     </h2>
-                    <p className="text-[12.5px] text-[#5F6368] mt-0.5">
+                    <p className="text-[12.5px] text-[#6E6E73] mt-0.5">
                       {activeDossierStudent.gradeClass || '—'}, Turma{' '}
                       {activeDossierStudent.turma || 'A'}, Situação:{' '}
-                      <strong className="text-[#1F1F1F]">
+                      <strong className="text-[#1E2024]">
                         {activeDossierStudent.status || 'Activo'}
                       </strong>
                     </p>
@@ -1326,13 +1376,14 @@ export const SchoolSecretariatHub: React.FC<SchoolSecretariatHubProps> = ({
                       key={dt}
                       type="button"
                       onClick={() => {
+                        triggerHaptic('selection');
                         setSelectedStudentId(activeDossierStudent.id);
                         handleSelectDocType(dt);
                         setView('emissao');
                       }}
-                      className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-xl border border-[#E1E3E8] bg-[#F3F5F8] hover:bg-[#FDECEB] hover:border-[#E05A4F]/40 hover:text-[#C94237] text-[12.5px] font-semibold text-[#1F1F1F] transition-colors cursor-pointer"
+                      className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-xl border border-[#E8E8ED] bg-[#F3F5F8] hover:bg-[#FDECEB] hover:border-[#E05A4F]/40 hover:text-[#C94237] text-[12.5px] font-semibold text-[#1E2024] transition-all active:scale-[0.97] cursor-pointer"
                     >
-                      <FileText className="w-3.5 h-3.5" />
+                      <SigreIcon name="description" size={14} />
                       {DOC_TYPE_META[dt].shortLabel}
                     </button>
                   ))}
@@ -1340,7 +1391,7 @@ export const SchoolSecretariatHub: React.FC<SchoolSecretariatHubProps> = ({
 
                 {/* Checklist de Matrícula (5 itens, metadados seguros sem base64) */}
                 <div>
-                  <h3 className="text-[13.5px] font-bold text-[#1F1F1F] mb-3">
+                  <h3 className="text-[13.5px] font-bold text-[#1E2024] mb-3">
                     Documentos do Processo de Matrícula
                   </h3>
                   <div className="space-y-2">
@@ -1350,38 +1401,39 @@ export const SchoolSecretariatHub: React.FC<SchoolSecretariatHubProps> = ({
                       return (
                         <div
                           key={item.key}
-                          className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#E1E3E8] px-3.5 py-2.5 bg-[#FFFFFF]"
+                          className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#E8E8ED] px-3.5 py-2.5 bg-[#FFFFFF]"
                         >
                           <button
                             type="button"
-                            onClick={() =>
-                              handleToggleChecklistItem(activeDossierStudent.id, item.key)
-                            }
-                            className="flex items-center gap-2.5 text-left cursor-pointer"
+                            onClick={() => {
+                              triggerHaptic('selection');
+                              handleToggleChecklistItem(activeDossierStudent.id, item.key);
+                            }}
+                            className="flex items-center gap-2.5 text-left transition-transform active:scale-[0.98] cursor-pointer"
                           >
                             <span
                               className={`w-5 h-5 rounded-md border flex items-center justify-center shrink-0 ${
                                 ok
                                   ? 'bg-[#E05A4F] border-[#E05A4F] text-white'
-                                  : 'bg-white border-[#D0D5DD]'
+                                  : 'bg-white border-[#E8E8ED]'
                               }`}
                             >
-                              {ok && <Check className="w-3.5 h-3.5" />}
+                              {ok && <SigreIcon name="check" size={14} />}
                             </span>
                             <div>
-                              <p className="text-[13px] font-medium text-[#1F1F1F]">
+                              <p className="text-[13px] font-medium text-[#1E2024]">
                                 {item.label}
                               </p>
                               {entry?.fileName && (
-                                <p className="text-[11px] text-[#5F6368] font-mono">
+                                <p className="text-[11px] text-[#6E6E73] font-mono">
                                   {entry.fileName}
                                 </p>
                               )}
                             </div>
                           </button>
 
-                          <label className="inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg border border-[#E1E3E8] bg-[#F3F5F8] text-[11.5px] font-medium text-[#1F1F1F] cursor-pointer hover:bg-[#E8EBF0]">
-                            <Upload className="w-3 h-3" />
+                          <label className="inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg border border-[#E8E8ED] bg-[#F3F5F8] text-[11.5px] font-medium text-[#1E2024] cursor-pointer hover:bg-[#E8E8ED] transition-all active:scale-[0.97]">
+                            <SigreIcon name="upload" size={12} />
                             Registar Anexo
                             <input
                               type="file"
@@ -1412,27 +1464,30 @@ export const SchoolSecretariatHub: React.FC<SchoolSecretariatHubProps> = ({
 
       {/* VISTA 4 — ARQUIVO DA ESCOLA */}
       {view === 'arquivo' && (
-        <div className="bg-white border border-[#E1E3E8] rounded-2xl p-5 sm:p-6 space-y-4">
+        <div className="bg-white border border-[#E8E8ED] rounded-[24px] p-5 sm:p-6 shadow-[var(--shadow-soft-card)] space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
-              <h2 className="text-[16px] font-bold text-[#1F1F1F]">Arquivo da Escola</h2>
-              <p className="text-[12.5px] text-[#5F6368]">
-                Organize processos activos e documentos permanentes (arquivo morto)
+              <h2 className="text-[16px] font-bold text-[#1E2024]">Arquivo da Escola</h2>
+              <p className="text-[12.5px] text-[#6E6E73]">
+                Processos activos e documentos permanentes
               </p>
             </div>
 
             <button
               type="button"
-              onClick={() => setShowNewArchiveModal(true)}
-              className="inline-flex items-center gap-1.5 h-10 px-4 rounded-xl bg-[#E05A4F] hover:bg-[#d14d42] text-white text-[13px] font-semibold cursor-pointer"
+              onClick={() => {
+                triggerHaptic('selection');
+                setShowNewArchiveModal(true);
+              }}
+              className="inline-flex items-center gap-1.5 h-10 px-4 rounded-xl bg-[#E05A4F] hover:bg-[#C94237] text-white text-[13px] font-semibold transition-all active:scale-[0.97] cursor-pointer"
             >
-              <Plus className="w-4 h-4" />
+              <SigreIcon name="add" size={16} />
               Guardar
             </button>
           </div>
 
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="inline-flex rounded-xl bg-[#F3F5F8] p-1 border border-[#E1E3E8]">
+            <div className="inline-flex rounded-xl bg-[#F3F5F8] p-1 border border-[#E8E8ED]">
               {(
                 [
                   { id: 'activo', label: 'Activos' },
@@ -1442,11 +1497,14 @@ export const SchoolSecretariatHub: React.FC<SchoolSecretariatHubProps> = ({
                 <button
                   key={tab.id}
                   type="button"
-                  onClick={() => setArchiveLifecycleTab(tab.id)}
-                  className={`px-3.5 py-1.5 rounded-lg text-[12.5px] font-semibold cursor-pointer ${
+                  onClick={() => {
+                    triggerHaptic('selection');
+                    setArchiveLifecycleTab(tab.id);
+                  }}
+                  className={`px-3.5 py-1.5 rounded-lg text-[12.5px] font-semibold transition-all active:scale-[0.97] cursor-pointer ${
                     archiveLifecycleTab === tab.id
-                      ? 'bg-white text-[#1F1F1F] shadow-sm'
-                      : 'text-[#5F6368] hover:text-[#1F1F1F]'
+                      ? 'bg-white text-[#1E2024] shadow-[var(--shadow-soft-pill)]'
+                      : 'text-[#6E6E73] hover:text-[#1E2024]'
                   }`}
                 >
                   {tab.label}
@@ -1455,13 +1513,13 @@ export const SchoolSecretariatHub: React.FC<SchoolSecretariatHubProps> = ({
             </div>
 
             <div className="relative w-full sm:w-64">
-              <Search className="w-4 h-4 text-[#5F6368] absolute left-3 top-1/2 -translate-y-1/2" />
+              <SigreIcon name="search" size={16} className="text-[#6E6E73] absolute left-3 top-1/2 -translate-y-1/2" />
               <input
                 type="text"
                 value={archiveSearch}
                 onChange={(e) => setArchiveSearch(e.target.value)}
                 placeholder="Pesquisar no arquivo..."
-                className="w-full h-10 pl-9 pr-3 rounded-xl border border-[#E1E3E8] text-[13px] focus:outline-none focus:border-[#E05A4F]"
+                className="w-full h-10 pl-9 pr-3 rounded-xl border border-[#E8E8ED] text-[13px] text-[#1E2024] focus:outline-none focus:border-[#E05A4F]"
               />
             </div>
           </div>
@@ -1471,11 +1529,14 @@ export const SchoolSecretariatHub: React.FC<SchoolSecretariatHubProps> = ({
               <button
                 key={cat}
                 type="button"
-                onClick={() => setArchiveCategoryFilter(cat)}
-                className={`px-3 py-1.5 rounded-xl border text-[12px] font-medium cursor-pointer ${
+                onClick={() => {
+                  triggerHaptic('selection');
+                  setArchiveCategoryFilter(cat);
+                }}
+                className={`px-3 py-1.5 rounded-xl border text-[12px] font-medium transition-all active:scale-[0.97] cursor-pointer ${
                   archiveCategoryFilter === cat
-                    ? 'bg-[#1F1F1F] text-white border-[#1F1F1F]'
-                    : 'bg-[#F3F5F8] text-[#5F6368] border-[#E1E3E8] hover:text-[#1F1F1F]'
+                    ? 'bg-[#1E2024] text-white border-[#1E2024]'
+                    : 'bg-[#F3F5F8] text-[#6E6E73] border-[#E8E8ED] hover:text-[#1E2024]'
                 }`}
               >
                 {cat}
@@ -1484,11 +1545,11 @@ export const SchoolSecretariatHub: React.FC<SchoolSecretariatHubProps> = ({
           </div>
 
           {filteredArchives.length === 0 ? (
-            <div className="py-12 text-center text-[13px] text-[#5F6368]">
+            <div className="py-12 text-center text-[13px] text-[#6E6E73]">
               Sem documentos arquivados nesta secção.
             </div>
           ) : (
-            <div className="divide-y divide-[#E1E3E8]">
+            <div className="divide-y divide-[#E8E8ED]">
               {filteredArchives.map((entry) => (
                 <div
                   key={entry.id}
@@ -1496,17 +1557,17 @@ export const SchoolSecretariatHub: React.FC<SchoolSecretariatHubProps> = ({
                 >
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-mono text-[12px] font-bold text-[#1F1F1F]">
+                      <span className="font-mono text-[12px] font-bold text-[#1E2024]">
                         {entry.code}
                       </span>
-                      <span className="text-[11px] font-medium px-2 py-0.5 rounded-md bg-[#F3F5F8] border border-[#E1E3E8] text-[#5F6368]">
+                      <span className="text-[11px] font-medium px-2 py-0.5 rounded-md bg-[#F3F5F8] border border-[#E8E8ED] text-[#6E6E73]">
                         {entry.category}
                       </span>
                     </div>
-                    <p className="text-[13.5px] font-semibold text-[#1F1F1F] mt-1">
+                    <p className="text-[13.5px] font-semibold text-[#1E2024] mt-1">
                       {entry.title}
                     </p>
-                    <p className="text-[12px] text-[#5F6368]">
+                    <p className="text-[12px] text-[#6E6E73]">
                       {formatAngolanNumericDate(entry.archivedAt)}, por {entry.archivedBy}
                       {entry.notes ? `, ${entry.notes}` : ''}
                     </p>
@@ -1514,10 +1575,13 @@ export const SchoolSecretariatHub: React.FC<SchoolSecretariatHubProps> = ({
 
                   <button
                     type="button"
-                    onClick={() => handleToggleArchiveLifecycle(entry)}
-                    className="inline-flex items-center gap-1.5 h-9 px-3 rounded-xl border border-[#E1E3E8] bg-white hover:bg-[#F3F5F8] text-[12px] font-semibold text-[#1F1F1F] cursor-pointer"
+                    onClick={() => {
+                      triggerHaptic('selection');
+                      handleToggleArchiveLifecycle(entry);
+                    }}
+                    className="inline-flex items-center gap-1.5 h-9 px-3 rounded-xl border border-[#E8E8ED] bg-white hover:bg-[#F3F5F8] text-[12px] font-semibold text-[#1E2024] transition-all active:scale-[0.97] cursor-pointer"
                   >
-                    <Archive className="w-3.5 h-3.5" />
+                    <SigreIcon name="inventory_2" size={14} />
                     {entry.lifecycle === 'activo' ? 'P/ Arquivo Morto' : 'Restaurar p/ Activos'}
                   </button>
                 </div>
@@ -1529,32 +1593,38 @@ export const SchoolSecretariatHub: React.FC<SchoolSecretariatHubProps> = ({
 
       {/* VISTA 5 — DEFINIÇÕES & SEGURANÇA */}
       {view === 'seguranca' && (
-        <div className="bg-white border border-[#E1E3E8] rounded-2xl p-5 sm:p-6 space-y-6">
-          <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-[#E1E3E8]">
+        <div className="bg-white border border-[#E8E8ED] rounded-[24px] p-5 sm:p-6 shadow-[var(--shadow-soft-card)] space-y-6">
+          <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-[#E8E8ED]">
             <div>
-              <h2 className="text-[16px] font-bold text-[#1F1F1F] flex items-center gap-2">
-                <ShieldCheck className="w-5 h-5 text-[#E05A4F]" />
+              <h2 className="text-[16px] font-bold text-[#1E2024] flex items-center gap-2">
+                <SigreIcon name="verified_user" size={20} className="text-[#E05A4F]" />
                 Definições da Secretaria
               </h2>
-              <p className="text-[12.5px] text-[#5F6368]">
-                Nomes de assinatura, regras de arquivo e cópias de segurança JSON.
+              <p className="text-[12.5px] text-[#6E6E73]">
+                Assinaturas, arquivo e cópias de segurança
               </p>
             </div>
             <div className="flex flex-wrap gap-2">
               <button
                 type="button"
-                onClick={handleExportBackup}
-                className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-xl border border-[#E1E3E8] bg-white hover:bg-[#F3F5F8] text-[12.5px] font-semibold text-[#1F1F1F] cursor-pointer"
+                onClick={() => {
+                  triggerHaptic('selection');
+                  handleExportBackup();
+                }}
+                className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-xl border border-[#E8E8ED] bg-white hover:bg-[#F3F5F8] text-[12.5px] font-semibold text-[#1E2024] transition-all active:scale-[0.97] cursor-pointer"
               >
-                <Download className="w-3.5 h-3.5" />
+                <SigreIcon name="download" size={14} />
                 Exportar Backup
               </button>
               <button
                 type="button"
-                onClick={() => backupImportRef.current?.click()}
-                className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-xl border border-[#E1E3E8] bg-[#F3F5F8] hover:bg-[#E8EBF0] text-[12.5px] font-semibold text-[#1F1F1F] cursor-pointer"
+                onClick={() => {
+                  triggerHaptic('selection');
+                  backupImportRef.current?.click();
+                }}
+                className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-xl border border-[#E8E8ED] bg-[#F3F5F8] hover:bg-[#E8E8ED] text-[12.5px] font-semibold text-[#1E2024] transition-all active:scale-[0.97] cursor-pointer"
               >
-                <Upload className="w-3.5 h-3.5" />
+                <SigreIcon name="upload" size={14} />
                 Importar Backup
               </button>
               <input
@@ -1569,41 +1639,41 @@ export const SchoolSecretariatHub: React.FC<SchoolSecretariatHubProps> = ({
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
-              <label className="block text-[12px] font-semibold text-[#5F6368] mb-1.5">
+              <label className="block text-[12px] font-semibold text-[#6E6E73] mb-1.5">
                 Nome do(a) Secretário(a) Escolar
               </label>
               <input
                 type="text"
                 value={governance.secretaryName}
                 onChange={(e) => handleSaveGovernance({ secretaryName: e.target.value })}
-                className="w-full h-10 rounded-xl border border-[#E1E3E8] px-3 text-[13px]"
+                className="w-full h-10 rounded-xl border border-[#E8E8ED] px-3 text-[13px] text-[#1E2024] focus:outline-none focus:border-[#E05A4F]"
               />
             </div>
             <div>
-              <label className="block text-[12px] font-semibold text-[#5F6368] mb-1.5">
+              <label className="block text-[12px] font-semibold text-[#6E6E73] mb-1.5">
                 Nome do(a) Director(a) da Escola
               </label>
               <input
                 type="text"
                 value={governance.directorName}
                 onChange={(e) => handleSaveGovernance({ directorName: e.target.value })}
-                className="w-full h-10 rounded-xl border border-[#E1E3E8] px-3 text-[13px]"
+                className="w-full h-10 rounded-xl border border-[#E8E8ED] px-3 text-[13px] text-[#1E2024] focus:outline-none focus:border-[#E05A4F]"
               />
             </div>
             <div>
-              <label className="block text-[12px] font-semibold text-[#5F6368] mb-1.5">
+              <label className="block text-[12px] font-semibold text-[#6E6E73] mb-1.5">
                 Ano Lectivo Oficial
               </label>
               <input
                 type="text"
                 value={governance.academicYear}
                 onChange={(e) => handleSaveGovernance({ academicYear: e.target.value })}
-                className="w-full h-10 rounded-xl border border-[#E1E3E8] px-3 text-[13px]"
+                className="w-full h-10 rounded-xl border border-[#E8E8ED] px-3 text-[13px] text-[#1E2024] focus:outline-none focus:border-[#E05A4F]"
               />
             </div>
           </div>
 
-          <div className="space-y-3 pt-2 border-t border-[#E1E3E8]">
+          <div className="space-y-3 pt-2 border-t border-[#E8E8ED]">
             {(
               [
                 {
@@ -1619,33 +1689,37 @@ export const SchoolSecretariatHub: React.FC<SchoolSecretariatHubProps> = ({
                 key={opt.key}
                 className="flex items-center justify-between gap-4 py-1 cursor-pointer"
               >
-                <span className="text-[13px] font-medium text-[#1F1F1F]">{opt.label}</span>
+                <span className="text-[13px] font-medium text-[#1E2024]">{opt.label}</span>
                 <input
                   type="checkbox"
                   checked={Boolean(governance[opt.key])}
-                  onChange={(e) => handleSaveGovernance({ [opt.key]: e.target.checked })}
+                  onChange={(e) => {
+                    triggerHaptic('selection');
+                    handleSaveGovernance({ [opt.key]: e.target.checked });
+                  }}
                   className="w-4.5 h-4.5 accent-[#E05A4F] cursor-pointer"
                 />
               </label>
             ))}
           </div>
 
-          <div className="pt-3 border-t border-[#E1E3E8] flex items-center justify-between gap-3">
-            <span className="text-[12px] text-[#5F6368]">
-              <FileCheck className="w-3.5 h-3.5 inline mr-1" />
+          <div className="pt-3 border-t border-[#E8E8ED] flex items-center justify-between gap-3">
+            <span className="text-[12px] text-[#6E6E73]">
+              <SigreIcon name="task" size={14} className="inline mr-1" />
               {issuedDocs.length} documentos emitidos, {protocols.length} protocolos ·{' '}
               {archives.length} itens arquivados
             </span>
             <button
               type="button"
               onClick={() => {
+                triggerHaptic('warning');
                 setIssuedDocs([]);
                 writeJson(storageKeys.docs, []);
                 showToast('ok', 'Histórico local de emissões limpo.');
               }}
-              className="inline-flex items-center gap-1 text-[12px] font-medium text-[#5F6368] hover:text-[#B42318] cursor-pointer"
+              className="inline-flex items-center gap-1 text-[12px] font-medium text-[#6E6E73] hover:text-[#C94237] transition-all active:scale-[0.97] cursor-pointer"
             >
-              <Trash2 className="w-3.5 h-3.5" />
+              <SigreIcon name="delete" size={14} />
               Limpar histórico local
             </button>
           </div>
@@ -1657,28 +1731,31 @@ export const SchoolSecretariatHub: React.FC<SchoolSecretariatHubProps> = ({
         <div
           role="dialog"
           aria-modal="true"
-          className="fixed inset-0 z-[140] bg-[#232529]/55 flex items-center justify-center p-4"
+          className="fixed inset-0 z-[140] bg-[#1E2024]/55 flex items-center justify-center p-4"
           onClick={() => setShowNewProtocolModal(false)}
         >
           <form
             onSubmit={handleCreateProtocol}
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-md rounded-2xl bg-white border border-[#E1E3E8] p-5 sm:p-6 space-y-4 shadow-xl"
+            className="w-full max-w-md rounded-[24px] bg-white border border-[#E8E8ED] p-5 sm:p-6 space-y-4 shadow-[var(--shadow-soft-modal)]"
           >
             <div className="flex items-center justify-between">
-              <h3 className="text-[16px] font-bold text-[#1F1F1F]">Anotar Pedido</h3>
+              <h3 className="text-[16px] font-bold text-[#1E2024]">Anotar Pedido</h3>
               <button
                 type="button"
-                onClick={() => setShowNewProtocolModal(false)}
-                className="w-8 h-8 rounded-lg hover:bg-[#F3F5F8] flex items-center justify-center cursor-pointer"
+                onClick={() => {
+                  triggerHaptic('selection');
+                  setShowNewProtocolModal(false);
+                }}
+                className="w-8 h-8 rounded-lg hover:bg-[#F3F5F8] flex items-center justify-center text-[#1E2024] transition-all active:scale-[0.97] cursor-pointer"
               >
-                <X className="w-4 h-4" />
+                <SigreIcon name="close" size={16} />
               </button>
             </div>
             <select
               value={newProtType}
               onChange={(e) => setNewProtType(e.target.value as IssuedDocType)}
-              className="w-full h-10 rounded-xl border border-[#E1E3E8] px-3 text-[13px]"
+              className="w-full h-10 rounded-xl border border-[#E8E8ED] px-3 text-[13px] text-[#1E2024] focus:outline-none focus:border-[#E05A4F]"
             >
               {DOC_TYPE_ORDER.map((t) => (
                 <option key={t} value={t}>
@@ -1692,40 +1769,44 @@ export const SchoolSecretariatHub: React.FC<SchoolSecretariatHubProps> = ({
               value={newProtStudent}
               onChange={(e) => setNewProtStudent(e.target.value)}
               placeholder="Nome do aluno *"
-              className="w-full h-10 rounded-xl border border-[#E1E3E8] px-3 text-[13px]"
+              className="w-full h-10 rounded-xl border border-[#E8E8ED] px-3 text-[13px] text-[#1E2024] focus:outline-none focus:border-[#E05A4F]"
             />
             <input
               type="text"
               value={newProtName}
               onChange={(e) => setNewProtName(e.target.value)}
               placeholder="Nome de quem solicitou"
-              className="w-full h-10 rounded-xl border border-[#E1E3E8] px-3 text-[13px]"
+              className="w-full h-10 rounded-xl border border-[#E8E8ED] px-3 text-[13px] text-[#1E2024] focus:outline-none focus:border-[#E05A4F]"
             />
             <input
               type="text"
               value={newProtPhone}
               onChange={(e) => setNewProtPhone(e.target.value)}
               placeholder="Telefone (+244 9XX XXX XXX)"
-              className="w-full h-10 rounded-xl border border-[#E1E3E8] px-3 text-[13px]"
+              className="w-full h-10 rounded-xl border border-[#E8E8ED] px-3 text-[13px] text-[#1E2024] focus:outline-none focus:border-[#E05A4F]"
             />
             <textarea
               rows={2}
               value={newProtNotes}
               onChange={(e) => setNewProtNotes(e.target.value)}
               placeholder="Observações (opcional)"
-              className="w-full rounded-xl border border-[#E1E3E8] p-3 text-[13px]"
+              className="w-full rounded-xl border border-[#E8E8ED] p-3 text-[13px] text-[#1E2024] focus:outline-none focus:border-[#E05A4F]"
             />
             <div className="flex justify-end gap-2">
               <button
                 type="button"
-                onClick={() => setShowNewProtocolModal(false)}
-                className="h-10 px-4 rounded-xl border border-[#E1E3E8] text-[13px] font-medium cursor-pointer"
+                onClick={() => {
+                  triggerHaptic('selection');
+                  setShowNewProtocolModal(false);
+                }}
+                className="h-10 px-4 rounded-xl border border-[#E8E8ED] text-[13px] font-medium text-[#1E2024] transition-all active:scale-[0.97] cursor-pointer"
               >
                 Cancelar
               </button>
               <button
                 type="submit"
-                className="h-10 px-4 rounded-xl bg-[#E05A4F] text-white text-[13px] font-semibold cursor-pointer"
+                onClick={() => triggerHaptic('selection')}
+                className="h-10 px-4 rounded-xl bg-[#E05A4F] hover:bg-[#C94237] text-white text-[13px] font-semibold transition-all active:scale-[0.97] cursor-pointer"
               >
                 Registar Pedido
               </button>
@@ -1739,22 +1820,25 @@ export const SchoolSecretariatHub: React.FC<SchoolSecretariatHubProps> = ({
         <div
           role="dialog"
           aria-modal="true"
-          className="fixed inset-0 z-[140] bg-[#232529]/55 flex items-center justify-center p-4"
+          className="fixed inset-0 z-[140] bg-[#1E2024]/55 flex items-center justify-center p-4"
           onClick={() => setShowNewArchiveModal(false)}
         >
           <form
             onSubmit={handleCreateArchiveEntry}
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-md rounded-2xl bg-white border border-[#E1E3E8] p-5 sm:p-6 space-y-4 shadow-xl"
+            className="w-full max-w-md rounded-[24px] bg-white border border-[#E8E8ED] p-5 sm:p-6 space-y-4 shadow-[var(--shadow-soft-modal)]"
           >
             <div className="flex items-center justify-between">
-              <h3 className="text-[16px] font-bold text-[#1F1F1F]">Guardar no Arquivo</h3>
+              <h3 className="text-[16px] font-bold text-[#1E2024]">Guardar no Arquivo</h3>
               <button
                 type="button"
-                onClick={() => setShowNewArchiveModal(false)}
-                className="w-8 h-8 rounded-lg hover:bg-[#F3F5F8] flex items-center justify-center cursor-pointer"
+                onClick={() => {
+                  triggerHaptic('selection');
+                  setShowNewArchiveModal(false);
+                }}
+                className="w-8 h-8 rounded-lg hover:bg-[#F3F5F8] flex items-center justify-center text-[#1E2024] transition-all active:scale-[0.97] cursor-pointer"
               >
-                <X className="w-4 h-4" />
+                <SigreIcon name="close" size={16} />
               </button>
             </div>
             <input
@@ -1763,12 +1847,12 @@ export const SchoolSecretariatHub: React.FC<SchoolSecretariatHubProps> = ({
               value={newArchTitle}
               onChange={(e) => setNewArchTitle(e.target.value)}
               placeholder="Título do documento *"
-              className="w-full h-10 rounded-xl border border-[#E1E3E8] px-3 text-[13px]"
+              className="w-full h-10 rounded-xl border border-[#E8E8ED] px-3 text-[13px] text-[#1E2024] focus:outline-none focus:border-[#E05A4F]"
             />
             <select
               value={newArchCategory}
               onChange={(e) => setNewArchCategory(e.target.value as ArchiveCategory)}
-              className="w-full h-10 rounded-xl border border-[#E1E3E8] px-3 text-[13px]"
+              className="w-full h-10 rounded-xl border border-[#E8E8ED] px-3 text-[13px] text-[#1E2024] focus:outline-none focus:border-[#E05A4F]"
             >
               {ARCHIVE_CATEGORIES.map((c) => (
                 <option key={c} value={c}>
@@ -1781,10 +1865,10 @@ export const SchoolSecretariatHub: React.FC<SchoolSecretariatHubProps> = ({
               value={newArchRelated}
               onChange={(e) => setNewArchRelated(e.target.value)}
               placeholder="Aluno / Professor / Referência"
-              className="w-full h-10 rounded-xl border border-[#E1E3E8] px-3 text-[13px]"
+              className="w-full h-10 rounded-xl border border-[#E8E8ED] px-3 text-[13px] text-[#1E2024] focus:outline-none focus:border-[#E05A4F]"
             />
-            <label className="inline-flex items-center gap-2 h-9 px-3 rounded-xl border border-[#E1E3E8] bg-[#F3F5F8] text-[12px] font-medium cursor-pointer">
-              <Upload className="w-3.5 h-3.5" />
+            <label className="inline-flex items-center gap-2 h-9 px-3 rounded-xl border border-[#E8E8ED] bg-[#F3F5F8] text-[12px] font-medium text-[#1E2024] transition-all active:scale-[0.97] cursor-pointer">
+              <SigreIcon name="upload" size={14} />
               {newArchFileName || 'Associar nome do ficheiro'}
               <input
                 type="file"
@@ -1801,19 +1885,23 @@ export const SchoolSecretariatHub: React.FC<SchoolSecretariatHubProps> = ({
               value={newArchNotes}
               onChange={(e) => setNewArchNotes(e.target.value)}
               placeholder="Notas de arquivo (opcional)"
-              className="w-full rounded-xl border border-[#E1E3E8] p-3 text-[13px]"
+              className="w-full rounded-xl border border-[#E8E8ED] p-3 text-[13px] text-[#1E2024] focus:outline-none focus:border-[#E05A4F]"
             />
             <div className="flex justify-end gap-2">
               <button
                 type="button"
-                onClick={() => setShowNewArchiveModal(false)}
-                className="h-10 px-4 rounded-xl border border-[#E1E3E8] text-[13px] font-medium cursor-pointer"
+                onClick={() => {
+                  triggerHaptic('selection');
+                  setShowNewArchiveModal(false);
+                }}
+                className="h-10 px-4 rounded-xl border border-[#E8E8ED] text-[13px] font-medium text-[#1E2024] transition-all active:scale-[0.97] cursor-pointer"
               >
                 Cancelar
               </button>
               <button
                 type="submit"
-                className="h-10 px-4 rounded-xl bg-[#E05A4F] text-white text-[13px] font-semibold cursor-pointer"
+                onClick={() => triggerHaptic('selection')}
+                className="h-10 px-4 rounded-xl bg-[#E05A4F] hover:bg-[#C94237] text-white text-[13px] font-semibold transition-all active:scale-[0.97] cursor-pointer"
               >
                 Guardar Registo
               </button>

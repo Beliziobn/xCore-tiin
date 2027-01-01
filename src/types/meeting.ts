@@ -3,6 +3,7 @@ export interface MeetingParticipant {
   socketId: string;
   name: string;
   role: string;
+  schoolId?: string;
   schoolName?: string;
   avatar?: string;
   joinedAt: string;
@@ -25,10 +26,15 @@ export interface MeetingChatMessage {
 export interface MeetingRoomSummary {
   id: string;
   title: string;
+  hostId?: string;
   hostName: string;
+  schoolId?: string;
   schoolName: string;
   createdAt: string;
   participantCount: number;
+  status?: 'active' | 'scheduled' | 'ended';
+  scheduledAt?: string;
+  audience?: string;
   participants?: MeetingParticipant[];
 }
 

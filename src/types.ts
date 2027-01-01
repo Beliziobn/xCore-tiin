@@ -643,6 +643,7 @@ export interface AdminSchool {
   email: string;
   foundedYear?: number | string;
   logoSvg?: string;
+  previousNames?: string[];
   registrationData?: SchoolRegistrationData;
 }
 

@@ -3,26 +3,39 @@
 
 :root {
   /* ==========================================================================
-     SIGRE Official Design System — Closed 8-Color Palette & Concentric Radii
+     SIGRE Official Design System — Single Source of Truth (Web, EXE & APK)
      ========================================================================== */
-  --surface-page: #F2F2F7;
-  --surface-card: #FFFFFF;
-  --surface-sub: #FBFBFD;
-  --surface-muted: #F3F5F8;
-  --surface-muted-hover: #E8E8ED;
-  --border-subtle: rgba(35, 37, 41, 0.06);
-  --divider-soft: rgba(35, 37, 41, 0.06);
-  --ink-primary: #232529;
-  --ink-secondary: #383B42;
-  --ink-muted: #6E6E73;
-  --brand-accent: #f75142;
+  --sigre-accent: #E05A4F;
+  --sigre-accent-hover: #C94237;
+  --sigre-accent-soft: #FDECEB;
+  --sigre-ink: #1E2024;
+  --sigre-ink-secondary: #383B42;
+  --sigre-muted: #6E6E73;
+  --sigre-bg: #F3F5F8;
+  --sigre-surface: #FFFFFF;
+  --sigre-border: #E8E8ED;
+  --sigre-danger: #C94237;
+  --sigre-danger-soft: #FDECEB;
 
-  /* Quiet Tactile Shadows (derived strictly from #232529 and #f75142) */
-  --shadow-soft-card: 0 4px 16px rgba(35, 37, 41, 0.06), 0 1px 3px rgba(35, 37, 41, 0.03);
-  --shadow-soft-hover: 0 10px 28px rgba(35, 37, 41, 0.09), 0 3px 8px rgba(35, 37, 41, 0.04);
-  --shadow-soft-cta: 0 8px 22px rgba(247, 81, 66, 0.28);
-  --shadow-soft-pill: 0 2px 8px rgba(35, 37, 41, 0.06);
-  --shadow-soft-modal: 0 24px 64px rgba(35, 37, 41, 0.20);
+  /* Unified Surface & Typography Aliases */
+  --surface-page: var(--sigre-bg);
+  --surface-card: var(--sigre-surface);
+  --surface-sub: #FBFBFD;
+  --surface-muted: var(--sigre-bg);
+  --surface-muted-hover: var(--sigre-border);
+  --border-subtle: rgba(30, 32, 36, 0.08);
+  --divider-soft: rgba(30, 32, 36, 0.06);
+  --ink-primary: var(--sigre-ink);
+  --ink-secondary: var(--sigre-ink-secondary);
+  --ink-muted: var(--sigre-muted);
+  --brand-accent: var(--sigre-accent);
+
+  /* Quiet Tactile Shadows (derived strictly from --sigre-ink and --sigre-accent) */
+  --shadow-soft-card: 0 4px 16px rgba(30, 32, 36, 0.06), 0 1px 3px rgba(30, 32, 36, 0.03);
+  --shadow-soft-hover: 0 10px 28px rgba(30, 32, 36, 0.09), 0 3px 8px rgba(30, 32, 36, 0.04);
+  --shadow-soft-cta: 0 8px 22px rgba(224, 90, 79, 0.26);
+  --shadow-soft-pill: 0 2px 8px rgba(30, 32, 36, 0.06);
+  --shadow-soft-modal: 0 24px 64px rgba(30, 32, 36, 0.18);
 
   /* Unified Concentric Geometry Scale */
   --radius-control: 9999px;
@@ -35,47 +48,48 @@
   --header-height: 72px;
   --header-height-compact: 60px;
 
-  --canvas: var(--surface-page);
-  --surface: var(--surface-card);
-  --surface-subtle: var(--surface-muted);
-  --ink: var(--ink-primary);
-  --navy: var(--ink-primary);
-  --navy-soft: var(--ink-secondary);
-  --cream: var(--surface-page);
-  --line: rgba(35, 37, 41, 0.06);
-  --line-strong: rgba(35, 37, 41, 0.12);
-  --track: var(--surface-muted);
+  --canvas: var(--sigre-bg);
+  --surface: var(--sigre-surface);
+  --surface-subtle: var(--sigre-bg);
+  --ink: var(--sigre-ink);
+  --navy: var(--sigre-ink);
+  --navy-soft: var(--sigre-ink-secondary);
+  --cream: var(--sigre-bg);
+  --line: rgba(30, 32, 36, 0.08);
+  --line-strong: rgba(30, 32, 36, 0.14);
+  --track: var(--sigre-bg);
 
-  --text-primary: var(--ink-primary);
-  --text-secondary: var(--ink-muted);
-  --text-on-dark: #FFFFFF;
-  --text-secondary-on-dark: #E8E8ED;
+  --text-primary: var(--sigre-ink);
+  --text-secondary: var(--sigre-muted);
+  --text-on-dark: var(--sigre-surface);
+  --text-secondary-on-dark: var(--sigre-border);
 
-  --accent: var(--brand-accent);
-  --coral-light: var(--brand-accent);
-  --coral-base: var(--brand-accent);
-  --coral-deep: #f75142;
-  --coral: var(--brand-accent);
-  --coral-soft: rgba(247, 81, 66, 0.10);
+  --accent: var(--sigre-accent);
+  --coral-light: var(--sigre-accent);
+  --coral-base: var(--sigre-accent);
+  --coral-deep: var(--sigre-accent-hover);
+  --coral: var(--sigre-accent);
+  --coral-soft: var(--sigre-accent-soft);
 
-  --success-soft: var(--surface-muted);
-  --success-text: var(--ink-primary);
-  --warning-soft: var(--surface-muted);
-  --warning-text: var(--ink-secondary);
-  --danger-soft: rgba(247, 81, 66, 0.10);
-  --danger-text: #f75142;
+  --success-soft: var(--sigre-bg);
+  --success-text: var(--sigre-ink);
+  --warning-soft: var(--sigre-bg);
+  --warning-text: var(--sigre-ink-secondary);
+  --danger-soft: var(--sigre-accent-soft);
+  --danger-text: var(--sigre-accent-hover);
+  --danger: var(--sigre-accent-hover);
 
-  --text: var(--ink-primary);
-  --muted: var(--ink-muted);
-  --background: var(--surface-page);
-  --border: var(--border-subtle);
-  --success: var(--ink-primary);
+  --text: var(--sigre-ink);
+  --muted: var(--sigre-muted);
+  --background: var(--sigre-bg);
+  --border: var(--sigre-border);
+  --success: var(--sigre-ink);
 
-  --rams-bg: var(--surface-card);
-  --rams-border: var(--border-subtle);
-  --rams-text: var(--ink-primary);
-  --rams-muted: var(--ink-muted);
-  --rams-accent: var(--brand-accent);
+  --rams-bg: var(--sigre-surface);
+  --rams-border: var(--sigre-border);
+  --rams-text: var(--sigre-ink);
+  --rams-muted: var(--sigre-muted);
+  --rams-accent: var(--sigre-accent);
   --rams-radius: var(--radius-card);
 
   --r-sm: 14px;
@@ -83,376 +97,80 @@
   --r-lg: 24px;
   --r-pill: 9999px;
 
-  /* Material Design & Cross-Platform Unified Tokens (Web, EXE & APK) */
-  --md-bg-base: #F2F2F7;
-  --md-surface-1: #FFFFFF;
+  /* Cross-Platform Unified Tokens (Web, EXE & APK — Zero Divergence) */
+  --md-bg-base: var(--sigre-bg);
+  --md-surface-1: var(--sigre-surface);
   --md-surface-2: #FBFBFD;
-  --md-accent-primary: #f75142;
-  --md-pill-active: rgba(247, 81, 66, 0.12);
-  --md-pill-ink: #f75142;
-  --md-outline: rgba(35, 37, 41, 0.12);
-  --md-outline-variant: #E5E5EA;
-  --md-ink-primary: #232529;
-  --md-ink-secondary: #6E6E73;
+  --md-accent-primary: var(--sigre-accent);
+  --md-pill-active: var(--sigre-accent-soft);
+  --md-pill-ink: var(--sigre-accent);
+  --md-outline: rgba(30, 32, 36, 0.14);
+  --md-outline-variant: var(--sigre-border);
+  --md-ink-primary: var(--sigre-ink);
+  --md-ink-secondary: var(--sigre-muted);
 }
 
-/* ==========================================================================
-   Paleta Unificada em Todas as Plataformas (Site Web, Windows EXE e Android APK)
-   Mesmo fundo #F2F2F7, coral #f75142, cartões brancos com sombra suave e
-   campos #F2F2F7. Folhas de impressão A4 / @media print permanecem #FFFFFF.
-   ========================================================================== */
+/* Paleta Única Garantida em Todas as Plataformas (Site Web, Windows EXE e Android APK) */
 html.sigre-web-site,
 html.sigre-native-app {
-  --surface-page: #F2F2F7;
-  --background: #F2F2F7;
-  --canvas: #F2F2F7;
-  --cream: #F2F2F7;
-  --brand-accent: #f75142;
-  --coral-light: #f75142;
-  --coral-base: #f75142;
-  --coral-deep: #f75142;
-  --coral: #f75142;
-  --danger-text: #f75142;
-  --accent: #f75142;
-  --rams-accent: #f75142;
-  --color-brand: #f75142;
-  --color-brand-600: #f75142;
-  --color-brand-700: #e04133;
-  --color-accent: #f75142;
-  --color-accent-600: #f75142;
-  --md-bg-base: #F2F2F7;
-  --md-surface-1: #FFFFFF;
-  --md-surface-2: #FBFBFD;
-  --md-accent-primary: #f75142;
-  --md-pill-active: rgba(247, 81, 66, 0.12);
-  --md-pill-ink: #f75142;
-  --md-outline: rgba(35, 37, 41, 0.12);
-  --md-outline-variant: #E5E5EA;
-  --md-ink-primary: #232529;
-  --md-ink-secondary: #6E6E73;
-  --shadow-soft-card: 0 4px 16px rgba(35, 37, 41, 0.06), 0 1px 3px rgba(35, 37, 41, 0.03);
-  --shadow-soft-hover: 0 10px 28px rgba(35, 37, 41, 0.09), 0 3px 8px rgba(35, 37, 41, 0.04);
-  --shadow-soft-cta: 0 8px 22px rgba(247, 81, 66, 0.28);
-  --shadow-soft-modal: 0 24px 64px rgba(35, 37, 41, 0.20);
+  --surface-page: var(--sigre-bg);
+  --background: var(--sigre-bg);
+  --canvas: var(--sigre-bg);
+  --brand-accent: var(--sigre-accent);
+  --accent: var(--sigre-accent);
+  --md-bg-base: var(--sigre-bg);
+  --md-surface-1: var(--sigre-surface);
+  --md-accent-primary: var(--sigre-accent);
+  --md-ink-primary: var(--sigre-ink);
+  --md-ink-secondary: var(--sigre-muted);
 }
 
 @media screen {
   html,
   body,
   #root,
-  #main-content,
-  html.sigre-web-site,
-  html.sigre-web-site body,
-  html.sigre-web-site #root,
-  html.sigre-web-site #main-content,
-  html.sigre-native-app,
-  html.sigre-native-app body,
-  html.sigre-native-app #root,
-  html.sigre-native-app #main-content {
-    background-color: #F2F2F7;
+  #main-content {
+    background-color: var(--sigre-bg);
   }
+}
 
-  /* ========================================================================
-     Visual Unificado nas Páginas Internas (Web, .apk e .exe)
-     Aplica-se apenas em @media screen (nunca em folhas A4 / @media print).
-     ======================================================================== */
-  :is(
-    #admin-announcements-page,
-    #admin-teachers-page,
-    #admin-approvals-page,
-    #admin-statistics-page,
-    #admin-profile-page,
-    #admin-directors-page,
-    #admin-schools-page,
-    #admin-students-page,
-    #director-approvals-page,
-    #director-profile-page,
-    #director-attendance-page,
-    #director-statistics-page,
-    #director-teachers-page,
-    #director-rooms-page,
-    #director-pautas-page,
-    #director-students-page,
-    #director-classes-page,
-    #teacher-attendance-page,
-    #teacher-profile-page,
-    #meetings-hub-page,
-    #sigre-cases-page,
-    #declaracao-efectividade-page,
-    #student-profile-page,
-    #quick-services-page,
-    #maps-routes-page,
-    #faq-page
-  ) {
-    background-color: #F2F2F7 !important;
-    color: #232529;
+@keyframes sigre-toast-countdown {
+  from {
+    transform: scaleX(1);
   }
-
-  /* Cartões internos: cartões brancos com sombra suave em Web, APK e EXE */
-  :is(
-    #admin-announcements-page,
-    #admin-teachers-page,
-    #admin-approvals-page,
-    #admin-statistics-page,
-    #admin-profile-page,
-    #admin-directors-page,
-    #admin-schools-page,
-    #admin-students-page,
-    #director-approvals-page,
-    #director-profile-page,
-    #director-attendance-page,
-    #director-statistics-page,
-    #director-teachers-page,
-    #director-rooms-page,
-    #director-pautas-page,
-    #director-students-page,
-    #director-classes-page,
-    #teacher-attendance-page,
-    #teacher-profile-page,
-    #meetings-hub-page,
-    #sigre-cases-page,
-    #declaracao-efectividade-page,
-    #student-profile-page,
-    #quick-services-page,
-    #maps-routes-page,
-    #faq-page
-  ) :is(.bg-\[\#FFFFFF\], .bg-white):is(.border-\[\#E1E3E8\], .border-\[\#E8E8ED\]):not(:is(#oficial-a4-sheet, #declaracao-servico-a4-sheet, #guia-ferias-a4-sheet, #guia-colocacao-a4-sheet, #cadastro-docente-a4-sheet, #ficha-avaliacao-a4-sheet, #quick-service-official-receipt, #oficial-a4-sheet *, #declaracao-servico-a4-sheet *, #guia-ferias-a4-sheet *, #guia-colocacao-a4-sheet *, #cadastro-docente-a4-sheet *, #ficha-avaliacao-a4-sheet *, #quick-service-official-receipt *)) {
-    background-color: #FFFFFF;
-    border-color: rgba(35, 37, 41, 0.05) !important;
-    box-shadow: var(--shadow-soft-card);
+  to {
+    transform: scaleX(0);
   }
+}
 
-  /* Sub-superfícies neutras (#F8F9FA) -> tom unificado (#FBFBFD) */
-  :is(
-    #admin-announcements-page,
-    #admin-teachers-page,
-    #admin-approvals-page,
-    #admin-statistics-page,
-    #admin-profile-page,
-    #admin-directors-page,
-    #admin-schools-page,
-    #admin-students-page,
-    #director-approvals-page,
-    #director-profile-page,
-    #director-attendance-page,
-    #director-statistics-page,
-    #director-teachers-page,
-    #director-rooms-page,
-    #director-pautas-page,
-    #director-students-page,
-    #director-classes-page,
-    #teacher-attendance-page,
-    #teacher-profile-page,
-    #meetings-hub-page,
-    #sigre-cases-page,
-    #declaracao-efectividade-page,
-    #student-profile-page,
-    #quick-services-page,
-    #maps-routes-page,
-    #faq-page,
-    [role="dialog"]
-  ) .bg-\[\#F8F9FA\]:not(input):not(select):not(textarea) {
-    background-color: #FBFBFD;
+.sigre-toast-countdown-bar {
+  transform-origin: left center;
+  animation-name: sigre-toast-countdown;
+  animation-timing-function: linear;
+  animation-fill-mode: forwards;
+}
+
+@keyframes sigre-offline-pulse {
+  0%, 100% {
+    opacity: 1;
+    transform: scale(1);
+    box-shadow: 0 0 0 0 rgba(224, 90, 79, 0.45);
   }
-
-  /* Inputs / Selects com borda Outlined (#C4C7C5) -> campos #F2F2F7 unificados */
-  :is(
-    #admin-announcements-page,
-    #admin-teachers-page,
-    #admin-approvals-page,
-    #admin-statistics-page,
-    #admin-profile-page,
-    #admin-directors-page,
-    #admin-schools-page,
-    #admin-students-page,
-    #director-approvals-page,
-    #director-profile-page,
-    #director-attendance-page,
-    #director-statistics-page,
-    #director-teachers-page,
-    #director-rooms-page,
-    #director-pautas-page,
-    #director-students-page,
-    #director-classes-page,
-    #teacher-attendance-page,
-    #teacher-profile-page,
-    #meetings-hub-page,
-    #sigre-cases-page,
-    #declaracao-efectividade-page,
-    #student-profile-page,
-    #quick-services-page,
-    #maps-routes-page,
-    #faq-page,
-    [role="dialog"]
-  ) :is(input, select, textarea, button.sigre-date-trigger).border-\[\#C4C7C5\] {
-    background-color: #F2F2F7 !important;
-    border-color: transparent !important;
-    border-radius: 14px !important;
-    color: #232529 !important;
+  50% {
+    opacity: 0.72;
+    transform: scale(1.12);
+    box-shadow: 0 0 0 5px rgba(224, 90, 79, 0);
   }
+}
 
-  @media screen and (min-width: 768px) {
-    :is(
-      #admin-announcements-page,
-      #admin-teachers-page,
-      #admin-approvals-page,
-      #admin-statistics-page,
-      #admin-profile-page,
-      #admin-directors-page,
-      #admin-schools-page,
-      #admin-students-page,
-      #director-approvals-page,
-      #director-profile-page,
-      #director-attendance-page,
-      #director-statistics-page,
-      #director-teachers-page,
-      #director-rooms-page,
-      #director-pautas-page,
-      #director-students-page,
-      #director-classes-page,
-      #teacher-attendance-page,
-      #teacher-profile-page,
-      #meetings-hub-page,
-      #sigre-cases-page,
-      #declaracao-efectividade-page,
-      #student-profile-page,
-      #quick-services-page,
-      #maps-routes-page,
-      #faq-page,
-      [role="dialog"]
-    ) :is(input, select, textarea, button.sigre-date-trigger).border-\[\#C4C7C5\] {
-      font-size: 14px !important;
-    }
-  }
+.sigre-offline-dot {
+  animation: sigre-offline-pulse 2.4s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
 
-  :is(
-    #admin-announcements-page,
-    #admin-teachers-page,
-    #admin-approvals-page,
-    #admin-statistics-page,
-    #admin-profile-page,
-    #admin-directors-page,
-    #admin-schools-page,
-    #admin-students-page,
-    #director-approvals-page,
-    #director-profile-page,
-    #director-attendance-page,
-    #director-statistics-page,
-    #director-teachers-page,
-    #director-rooms-page,
-    #director-pautas-page,
-    #director-students-page,
-    #director-classes-page,
-    #teacher-attendance-page,
-    #teacher-profile-page,
-    #meetings-hub-page,
-    #sigre-cases-page,
-    #declaracao-efectividade-page,
-    #student-profile-page,
-    #quick-services-page,
-    #maps-routes-page,
-    #faq-page,
-    [role="dialog"]
-  ) :is(input, select, textarea, button.sigre-date-trigger).border-\[\#C4C7C5\]:focus {
-    background-color: #FFFFFF !important;
-    box-shadow: 0 0 0 4px rgba(35, 37, 41, 0.06) !important;
-  }
-
-  /* Coral oficial (#f75142) unificado nos acentos e estados ativos (Web, APK e EXE) */
-  :is(
-    #admin-announcements-page,
-    #admin-teachers-page,
-    #admin-approvals-page,
-    #admin-statistics-page,
-    #admin-profile-page,
-    #admin-directors-page,
-    #admin-schools-page,
-    #admin-students-page,
-    #director-approvals-page,
-    #director-profile-page,
-    #director-attendance-page,
-    #director-statistics-page,
-    #director-teachers-page,
-    #director-rooms-page,
-    #director-pautas-page,
-    #director-students-page,
-    #director-classes-page,
-    #teacher-attendance-page,
-    #teacher-profile-page,
-    #meetings-hub-page,
-    #sigre-cases-page,
-    #declaracao-efectividade-page,
-    #student-profile-page,
-    #quick-services-page,
-    #maps-routes-page,
-    #faq-page,
-    [role="dialog"]
-  ) .bg-\[\#E05A4F\] {
-    background-color: #f75142;
-  }
-
-  :is(
-    #admin-announcements-page,
-    #admin-teachers-page,
-    #admin-approvals-page,
-    #admin-statistics-page,
-    #admin-profile-page,
-    #admin-directors-page,
-    #admin-schools-page,
-    #admin-students-page,
-    #director-approvals-page,
-    #director-profile-page,
-    #director-attendance-page,
-    #director-statistics-page,
-    #director-teachers-page,
-    #director-rooms-page,
-    #director-pautas-page,
-    #director-students-page,
-    #director-classes-page,
-    #teacher-attendance-page,
-    #teacher-profile-page,
-    #meetings-hub-page,
-    #sigre-cases-page,
-    #declaracao-efectividade-page,
-    #student-profile-page,
-    #quick-services-page,
-    #maps-routes-page,
-    #faq-page,
-    [role="dialog"]
-  ) .text-\[\#E05A4F\] {
-    color: #f75142;
-  }
-
-  :is(
-    #admin-announcements-page,
-    #admin-teachers-page,
-    #admin-approvals-page,
-    #admin-statistics-page,
-    #admin-profile-page,
-    #admin-directors-page,
-    #admin-schools-page,
-    #admin-students-page,
-    #director-approvals-page,
-    #director-profile-page,
-    #director-attendance-page,
-    #director-statistics-page,
-    #director-teachers-page,
-    #director-rooms-page,
-    #director-pautas-page,
-    #director-students-page,
-    #director-classes-page,
-    #teacher-attendance-page,
-    #teacher-profile-page,
-    #meetings-hub-page,
-    #sigre-cases-page,
-    #declaracao-efectividade-page,
-    #student-profile-page,
-    #quick-services-page,
-    #maps-routes-page,
-    #faq-page,
-    [role="dialog"]
-  ) .bg-\[\#FDECEB\] {
-    background-color: rgba(247, 81, 66, 0.10);
+@media (prefers-reduced-motion: reduce) {
+  .sigre-toast-countdown-bar,
+  .sigre-offline-dot {
+    animation: none;
   }
 }
 
@@ -464,22 +182,35 @@ html.sigre-native-app {
   --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   --font-serif: 'Google Sans', ui-sans-serif, system-ui, sans-serif;
 
-  /* Closed Brand & Neutral System */
-  --color-brand: #f75142;
-  --color-brand-600: #f75142;
-  --color-brand-700: #e04133;
-  --color-brand-50: rgba(247, 81, 66, 0.10);
-  --color-brand-100: rgba(247, 81, 66, 0.15);
+  /* Official Semantic SIGRE Color Tokens */
+  --color-sigre-accent: #E05A4F;
+  --color-sigre-accent-hover: #C94237;
+  --color-sigre-accent-soft: #FDECEB;
+  --color-sigre-ink: #1E2024;
+  --color-sigre-ink-secondary: #383B42;
+  --color-sigre-muted: #6E6E73;
+  --color-sigre-bg: #F3F5F8;
+  --color-sigre-surface: #FFFFFF;
+  --color-sigre-border: #E8E8ED;
+  --color-sigre-danger: #C94237;
+  --color-sigre-danger-soft: #FDECEB;
 
-  --color-accent: #f75142;
-  --color-accent-600: #f75142;
-  --color-accent-50: rgba(247, 81, 66, 0.10);
+  /* Brand & Neutral Aliases */
+  --color-brand: #E05A4F;
+  --color-brand-600: #E05A4F;
+  --color-brand-700: #C94237;
+  --color-brand-50: #FDECEB;
+  --color-brand-100: rgba(224, 90, 79, 0.16);
 
-  --color-ink: #232529;
+  --color-accent: #E05A4F;
+  --color-accent-600: #E05A4F;
+  --color-accent-50: #FDECEB;
+
+  --color-ink: #1E2024;
   --color-ink-soft: #383B42;
-  --color-black: #232529;
+  --color-black: #1E2024;
 
-  --color-background: #F2F2F7;
+  --color-background: #F3F5F8;
 
   --radius: 1.75rem;
 }
@@ -1433,15 +1164,14 @@ html.lenis.lenis-stopped {
 
 .metric-card {
   padding: 18px 20px;
-  border: 1px solid var(--border-subtle);
+  border: none;
   border-radius: var(--radius-card);
-  background: var(--surface-card);
-  transition: transform 0.2s ease, box-shadow 0.2s ease;
+  background: #F3F5F8;
+  transition: transform 0.2s ease;
 }
 
 .metric-card.highlight {
-  border-color: rgba(255, 87, 87, 0.28);
-  background: #F8F9FA;
+  background: #F3F5F8;
 }
 
 .metric-card .label {
@@ -1520,7 +1250,7 @@ html.lenis.lenis-stopped {
 }
 
 .grades-table tbody tr.is-selected {
-  background: rgba(247, 81, 66, 0.05);
+  background: rgba(224, 90, 79, 0.05);
 }
 
 @media (max-width: 900px) {
@@ -1585,7 +1315,7 @@ html.lenis.lenis-stopped {
   border-radius: 20px;
   -webkit-box-sizing: border-box;
   box-sizing: border-box;
-  color: #232529;
+  color: #1E2024;
   cursor: pointer;
   font-family: 'Google Sans', ui-sans-serif, system-ui, sans-serif;
   font-size: 14px;
@@ -1654,7 +1384,7 @@ html.lenis.lenis-stopped {
 .gsi-material-button:disabled {
   cursor: default;
   background-color: #ffffff61;
-  border-color: #2325291f;
+  border-color: #1E20241f;
 }
 
 .gsi-material-button:disabled .gsi-material-button-contents {
@@ -1714,7 +1444,7 @@ html.lenis.lenis-stopped {
 
 .profile-modal .close-btn:hover {
   background: #E8E8ED;
-  color: #232529;
+  color: #1E2024;
 }
 
 /* Avatar */
@@ -1737,7 +1467,7 @@ html.lenis.lenis-stopped {
 .profile-modal .name {
   font-size: 1.375rem;
   font-weight: 600;
-  color: #232529;
+  color: #1E2024;
   margin: 0 0 4px;
   display: flex;
   align-items: center;
@@ -1807,7 +1537,7 @@ html.lenis.lenis-stopped {
 .profile-modal .stat-value {
   font-size: 1.05rem;
   font-weight: 600;
-  color: #232529;
+  color: #1E2024;
   line-height: 1.2;
 }
 
@@ -1851,13 +1581,13 @@ html.lenis.lenis-stopped {
 }
 
 .profile-modal .contact-item:hover {
-  color: #232529;
+  color: #1E2024;
 }
 
 /* CTA */
 .profile-modal .cta-btn {
   width: 100%;
-  background: #f75142;
+  background: #E05A4F;
   color: #FFFFFF;
   border: none;
   border-radius: var(--radius-control);
@@ -1902,7 +1632,7 @@ html.lenis.lenis-stopped {
 .kpi--featured {
   background: #FFFFFF;
   color: var(--ink-primary);
-  box-shadow: var(--shadow-soft-card), inset 0 0 0 1px rgba(247, 81, 66, 0.22);
+  box-shadow: var(--shadow-soft-card), inset 0 0 0 1px rgba(224, 90, 79, 0.22);
 }
 
 .kpi--featured .kpi__label,
@@ -2125,7 +1855,7 @@ html.lenis.lenis-stopped {
 #ficha-avaliacao-a4-sheet span.a4-cadastrado-nome,
 #cadastro-docente-a4-sheet .a4-cadastrado-nome,
 .a4-cadastrado-nome {
-  color: #f75142 !important;
+  color: #E05A4F !important;
   font-weight: 700 !important;
 }
 
@@ -2275,17 +2005,30 @@ html.lenis.lenis-stopped {
 
   html:has(#ficha-avaliacao-module),
   body:has(#ficha-avaliacao-module),
+  html:has(#ficha-avaliacao-a4-sheet),
+  body:has(#ficha-avaliacao-a4-sheet),
   html:has(#ficha-avaliacao-module) #root,
   html:has(#ficha-avaliacao-module) #root > div,
+  html:has(#ficha-avaliacao-a4-sheet) #root,
+  html:has(#ficha-avaliacao-a4-sheet) #root > div,
   html:has(#ficha-avaliacao-module) #main-content,
+  html:has(#ficha-avaliacao-a4-sheet) #main-content,
   html:has(#ficha-avaliacao-module) #declaracao-efectividade-page,
   html:has(#ficha-avaliacao-module) #declaracao-efectividade-page > main,
   html:has(#ficha-avaliacao-module) #declaracao-efectividade-page > main > div,
   html:has(#ficha-avaliacao-module) #declaracao-efectividade-page > main > div > div,
+  html:has(#ficha-avaliacao-a4-sheet) #declaracao-efectividade-page,
+  html:has(#ficha-avaliacao-a4-sheet) #declaracao-efectividade-page > main,
+  html:has(#ficha-avaliacao-a4-sheet) #declaracao-efectividade-page > main > div,
+  html:has(#ficha-avaliacao-a4-sheet) #declaracao-efectividade-page > main > div > div,
   html:has(#pauta-pdf-export-sheet),
   body:has(#pauta-pdf-export-sheet),
   html:has(#pauta-pdf-export-sheet) #root,
   html:has(#pauta-pdf-export-sheet) #root > div,
+  html:has(#turma-lista-a4-sheet),
+  body:has(#turma-lista-a4-sheet),
+  html:has(#turma-lista-a4-sheet) #root,
+  html:has(#turma-lista-a4-sheet) #root > div,
   html:has(#sige-official-print-root),
   body:has(#sige-official-print-root),
   html:has(#sige-official-print-root) #root,
@@ -2431,7 +2174,7 @@ html.lenis.lenis-stopped {
   border-radius: 14px;
   background: #F3F5F8;
   border: 0;
-  color: #232529;
+  color: #1E2024;
   transition: background-color 0.16s ease, box-shadow 0.16s ease;
 }
 
@@ -2447,7 +2190,7 @@ html.lenis.lenis-stopped {
   border-radius: 9999px;
   background: #F3F5F8;
   border: 0;
-  color: #232529;
+  color: #1E2024;
   font-size: 0.8125rem;
   padding-left: 2.75rem;
   padding-right: 2.25rem;
@@ -2465,7 +2208,7 @@ html.lenis.lenis-stopped {
   border-radius: 9999px;
   background: #F3F5F8;
   border: 0;
-  color: #232529;
+  color: #1E2024;
   appearance: none;
   -webkit-appearance: none;
   padding-left: 16px;
@@ -2492,7 +2235,7 @@ html.lenis.lenis-stopped {
 
 .soft-btn-primary {
   border-radius: 9999px;
-  background: #f75142;
+  background: #E05A4F;
   color: #FFFFFF;
   border: 0;
   box-shadow: var(--shadow-soft-cta);
@@ -2512,7 +2255,7 @@ html.lenis.lenis-stopped {
 .soft-btn-secondary {
   border-radius: 9999px;
   background: #F3F5F8;
-  color: #232529;
+  color: #1E2024;
   border: 0;
   font-weight: 500;
   transition: background-color 0.16s ease, transform 0.15s ease;
@@ -2528,15 +2271,15 @@ html.lenis.lenis-stopped {
 
 .soft-btn-danger {
   border-radius: 9999px;
-  background: rgba(247, 81, 66, 0.10);
-  color: #f75142;
+  background: rgba(224, 90, 79, 0.10);
+  color: #E05A4F;
   border: 0;
   font-weight: 500;
   transition: background-color 0.16s ease, transform 0.15s ease;
 }
 
 .soft-btn-danger:hover {
-  background: rgba(247, 81, 66, 0.15);
+  background: rgba(224, 90, 79, 0.15);
 }
 
 .soft-btn-danger:active {
@@ -2565,12 +2308,12 @@ html.lenis.lenis-stopped {
 }
 
 .soft-segmented-tab:hover {
-  color: #232529;
+  color: #1E2024;
 }
 
 .soft-segmented-tab.is-active {
   background: #FFFFFF;
-  color: #232529;
+  color: #1E2024;
   box-shadow: var(--shadow-soft-pill);
 }
 
@@ -2752,7 +2495,7 @@ article,
   :root {
     --shadow-soft-card: 0 1px 4px rgba(35, 37, 41, 0.05);
     --shadow-soft-hover: 0 2px 8px rgba(35, 37, 41, 0.07);
-    --shadow-soft-cta: 0 3px 10px rgba(247, 81, 66, 0.2);
+    --shadow-soft-cta: 0 3px 10px rgba(224, 90, 79, 0.2);
   }
 
   a,
@@ -2789,17 +2532,17 @@ article,
 }
 
 /* =========================================================================
-   SIGRE LIVING CHART ANIMATIONS (Autonomous, Fluid, Calm, GPU-Composited)
+   SIGRE FLUID CHART CHOREOGRAPHY (600-900ms, GPU-Composited, Reduced-Motion Safe)
    ========================================================================= */
 @media (prefers-reduced-motion: no-preference) {
   @keyframes sigre-petal-bloom {
     0% {
       opacity: 0;
-      transform: scale(0.35);
+      transform: scale(0.15);
     }
-    65% {
+    70% {
       opacity: 1;
-      transform: scale(1.03);
+      transform: scale(1.025);
     }
     100% {
       opacity: 1;
@@ -2807,32 +2550,10 @@ article,
     }
   }
 
-  @keyframes sigre-petal-breathe {
-    0%, 100% {
-      transform: scale(1);
-    }
-    50% {
-      transform: scale(1.035);
-    }
-  }
-
-  @keyframes sigre-flower-sway {
-    0%, 100% {
-      transform: rotate(-1.5deg);
-    }
-    50% {
-      transform: rotate(1.5deg);
-    }
-  }
-
   @keyframes sigre-capsule-rise {
     0% {
-      transform: scaleY(0.06);
-      opacity: 0.4;
-    }
-    70% {
-      transform: scaleY(1.03);
-      opacity: 1;
+      transform: scaleY(0);
+      opacity: 0.25;
     }
     100% {
       transform: scaleY(1);
@@ -2840,31 +2561,85 @@ article,
     }
   }
 
-  @keyframes sigre-bar-sheen {
+  @keyframes sigre-bar-wave {
     0% {
-      transform: translate3d(0, 120%, 0);
-      opacity: 0;
-    }
-    20% {
-      opacity: 0.28;
-    }
-    65% {
-      opacity: 0.18;
+      transform: scaleY(0);
+      opacity: 0.2;
     }
     100% {
-      transform: translate3d(0, -140%, 0);
-      opacity: 0;
+      transform: scaleY(1);
+      opacity: 1;
     }
   }
 
-  @keyframes sigre-ring-pulse {
-    0%, 100% {
-      opacity: 1;
-      filter: drop-shadow(0 0 0 rgba(247, 81, 66, 0));
+  @keyframes sigre-ring-sweep {
+    0% {
+      stroke-dashoffset: var(--sigre-ring-circumference, 440);
+      opacity: 0.35;
     }
-    50% {
-      opacity: 0.9;
-      filter: drop-shadow(0 0 5px rgba(247, 81, 66, 0.22));
+    100% {
+      stroke-dashoffset: var(--sigre-ring-offset, 0);
+      opacity: 1;
+    }
+  }
+
+  @keyframes sigre-donut-arc {
+    0% {
+      stroke-dashoffset: var(--sigre-arc-total, 480);
+    }
+    100% {
+      stroke-dashoffset: var(--sigre-arc-target, 0);
+    }
+  }
+
+  @keyframes sigre-slice-bloom {
+    0% {
+      opacity: 0;
+      transform: scale(0.2);
+    }
+    100% {
+      opacity: 1;
+      transform: scale(1);
+    }
+  }
+
+  @keyframes sigre-line-draw {
+    0% {
+      stroke-dashoffset: 1;
+    }
+    100% {
+      stroke-dashoffset: 0;
+    }
+  }
+
+  @keyframes sigre-area-fade {
+    0% {
+      opacity: 0;
+    }
+    100% {
+      opacity: 1;
+    }
+  }
+
+  @keyframes sigre-point-pop {
+    0% {
+      opacity: 0;
+      transform: scale(0.25);
+    }
+    100% {
+      opacity: 1;
+      transform: scale(1);
+    }
+  }
+
+  @keyframes sigre-target-slide {
+    0% {
+      opacity: 0;
+      transform: scaleX(0);
+    }
+    100% {
+      opacity: 1;
+      transform: scaleX(1);
     }
   }
 
@@ -2873,41 +2648,21 @@ article,
       stroke-dashoffset: 0;
     }
     to {
-      stroke-dashoffset: -32;
-    }
-  }
-
-  @keyframes sigre-slice-bloom {
-    0% {
-      opacity: 0;
-      transform: scale(0.86);
-    }
-    100% {
-      opacity: 1;
-      transform: scale(1);
-    }
-  }
-
-  @keyframes sigre-slice-float {
-    0%, 100% {
-      transform: translateY(0px);
-    }
-    50% {
-      transform: translateY(-2.5px);
+      stroke-dashoffset: -24;
     }
   }
 
   @keyframes sigre-dot-halo {
     0% {
       transform: scale(1);
-      opacity: 0.55;
+      opacity: 0.45;
     }
     70% {
-      transform: scale(2.4);
+      transform: scale(2.2);
       opacity: 0;
     }
     100% {
-      transform: scale(2.4);
+      transform: scale(2.2);
       opacity: 0;
     }
   }
@@ -2915,29 +2670,11 @@ article,
   @keyframes sigre-center-pulse {
     0%, 100% {
       transform: scale(1);
-      opacity: 0.55;
+      opacity: 0.65;
     }
     50% {
-      transform: scale(1.06);
-      opacity: 0.9;
-    }
-  }
-
-  @keyframes sigre-fill-shimmer {
-    0% {
-      transform: translate3d(-100%, 0, 0);
-    }
-    100% {
-      transform: translate3d(200%, 0, 0);
-    }
-  }
-
-  @keyframes sigre-card-breathe-line {
-    0%, 100% {
-      opacity: 0.35;
-    }
-    50% {
-      opacity: 0.85;
+      transform: scale(1.04);
+      opacity: 0.95;
     }
   }
 
@@ -2947,54 +2684,100 @@ article,
 
   .sigre-petal-alive {
     transform-origin: 0px 0px;
-    animation: sigre-petal-bloom 180ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+    will-change: transform, opacity;
+    animation: sigre-petal-bloom 620ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
   }
 
   .sigre-capsule-alive {
     transform-origin: bottom center;
-    animation: sigre-capsule-rise 180ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+    will-change: transform, opacity;
+    animation: sigre-capsule-rise 640ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
   }
 
-  .sigre-bar-sheen::after {
-    content: none;
+  .sigre-bar-wave {
+    transform-origin: bottom center;
+    will-change: transform, opacity;
+    animation: sigre-bar-wave 620ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
   }
 
   .sigre-ring-alive {
-    animation: none;
+    will-change: stroke-dashoffset, opacity;
+    animation: sigre-ring-sweep 850ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
   }
 
-  .sigre-dash-alive {
-    animation: none;
+  .sigre-donut-alive {
+    will-change: stroke-dashoffset;
+    animation: sigre-donut-arc 780ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
   }
 
   .sigre-slice-alive {
-    transform-origin: 170px 148px;
-    animation: sigre-slice-bloom 180ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+    transform-origin: 160px 148px;
+    will-change: transform, opacity;
+    animation: sigre-slice-bloom 720ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  }
+
+  .sigre-line-alive {
+    stroke-dasharray: 1;
+    will-change: stroke-dashoffset;
+    animation: sigre-line-draw 900ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+
+  .sigre-area-alive {
+    will-change: opacity;
+    animation: sigre-area-fade 500ms cubic-bezier(0.22, 1, 0.36, 1) 340ms both;
+  }
+
+  .sigre-point-alive {
+    transform-box: fill-box;
+    transform-origin: center;
+    will-change: transform, opacity;
+    animation: sigre-point-pop 420ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
+  }
+
+  .sigre-target-alive {
+    transform-box: fill-box;
+    transform-origin: left center;
+    will-change: transform, opacity;
+    animation: sigre-target-slide 720ms cubic-bezier(0.22, 1, 0.36, 1) 160ms both;
+  }
+
+  .sigre-dash-alive {
+    animation: sigre-dash-drift 12s linear infinite;
   }
 
   .sigre-dot-halo {
     transform-box: fill-box;
     transform-origin: center;
-    animation: none;
+    animation: sigre-dot-halo 2.8s cubic-bezier(0.22, 1, 0.36, 1) infinite;
   }
 
   .sigre-center-halo {
-    animation: none;
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: sigre-center-pulse 3.6s ease-in-out infinite;
   }
+}
 
-  .sigre-progress-sheen {
-    position: relative;
-    overflow: hidden;
+@media (prefers-reduced-motion: reduce) {
+  .sigre-petal-alive,
+  .sigre-capsule-alive,
+  .sigre-bar-wave,
+  .sigre-ring-alive,
+  .sigre-donut-alive,
+  .sigre-slice-alive,
+  .sigre-line-alive,
+  .sigre-area-alive,
+  .sigre-point-alive,
+  .sigre-target-alive,
+  .sigre-dash-alive,
+  .sigre-dot-halo,
+  .sigre-center-halo {
+    animation: none !important;
+    transition: none !important;
   }
+}
 
-  .sigre-progress-sheen::after {
-    content: none;
-  }
-
-  .sigre-line-alive {
-    animation: none;
-  }
-
+@media (prefers-reduced-motion: no-preference) {
   /* =========================================================================
      Calm UI Motion System — expansions, popovers, and gentle entrances
      ========================================================================= */
@@ -3154,8 +2937,8 @@ article,
   ):not(#boletim-a4-document *):not(#sige-official-print-root *):not(.print-raw):not([data-native-outlined="true"]):focus-visible {
     outline: none;
     background-color: #FFFFFF;
-    border-color: #f75142;
-    box-shadow: 0 0 0 3px rgba(247, 81, 66, 0.14);
+    border-color: #E05A4F;
+    box-shadow: 0 0 0 3px rgba(224, 90, 79, 0.14);
   }
 
   :where(#root textarea):not(#boletim-a4-document *):not(#sige-official-print-root *) {
@@ -3182,14 +2965,14 @@ article,
     0% {
       opacity: 0.42;
       transform: scale(0.8);
-      box-shadow: 0 0 0 0 rgba(247, 81, 66, 0.35);
-      background-color: rgba(247, 81, 66, 0.22);
+      box-shadow: 0 0 0 0 rgba(224, 90, 79, 0.35);
+      background-color: rgba(224, 90, 79, 0.22);
     }
     100% {
       opacity: 0;
       transform: scale(1.62);
-      box-shadow: 0 0 0 6px rgba(247, 81, 66, 0);
-      background-color: rgba(247, 81, 66, 0);
+      box-shadow: 0 0 0 6px rgba(224, 90, 79, 0);
+      background-color: rgba(224, 90, 79, 0);
     }
   }
 
@@ -3238,7 +3021,7 @@ article,
 
   :where(#root input[type='date'])::-webkit-calendar-picker-indicator:hover {
     opacity: 1;
-    background-color: rgba(247, 81, 66, 0.1);
+    background-color: rgba(224, 90, 79, 0.1);
   }
 
   /* Subtle tactile press feedback on interactive buttons */
@@ -3457,7 +3240,7 @@ article,
 }
 
 .sigre-folder-card:focus-visible {
-  outline: 2px solid #f75142;
+  outline: 2px solid #E05A4F;
   outline-offset: 6px;
   border-radius: 18px;
 }
@@ -3569,7 +3352,7 @@ article,
   width: 24px;
   height: 3px;
   border-radius: 9999px;
-  background: #f75142;
+  background: #E05A4F;
   opacity: 0.72;
   transition: width 200ms cubic-bezier(0.22, 1, 0.36, 1),
               opacity 180ms ease;
@@ -3594,7 +3377,7 @@ article,
   }
   .sigre-folder-card:hover .sigre-folder-flap {
     transform: rotateX(-7deg);
-    border-color: rgba(247, 81, 66, 0.22);
+    border-color: rgba(224, 90, 79, 0.22);
     box-shadow:
       0 2px 6px rgba(35, 37, 41, 0.05),
       0 12px 24px -14px rgba(35, 37, 41, 0.16);
@@ -3674,3 +3457,129 @@ html.sigre-native-app :is(
 html.sigre-native-app a {
   -webkit-user-drag: none;
 }
+
+/* ==========================================================================
+   Horizontal Scroll Utility (Mobile-First Quick Switcher)
+   ========================================================================== */
+.no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+/* ==========================================================================
+   Institutional Seal Card (Fingerprint Moment — Phase 3 & Hotfix B)
+   Solemn micro-scale stamp entrance calibrated for 360px mobile & desktop.
+   ========================================================================== */
+@keyframes sigre-seal-stamp {
+  0% {
+    opacity: 0;
+    transform: scale(1.14) rotate(-4deg);
+  }
+  58% {
+    opacity: 1;
+    transform: scale(0.97) rotate(1deg);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) rotate(0deg);
+  }
+}
+
+@keyframes sigre-seal-stamp-desktop {
+  0% {
+    opacity: 0;
+    transform: scale(1.24) rotate(-6deg);
+  }
+  58% {
+    opacity: 1;
+    transform: scale(0.96) rotate(1.5deg);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) rotate(0deg);
+  }
+}
+
+@keyframes sigre-seal-sheen {
+  0% {
+    transform: translateX(-140%);
+    opacity: 0;
+  }
+  25% {
+    opacity: 0.45;
+  }
+  100% {
+    transform: translateX(220%);
+    opacity: 0;
+  }
+}
+
+.sigre-seal-stamp {
+  animation: sigre-seal-stamp 460ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@media (min-width: 768px) {
+  .sigre-seal-stamp {
+    animation-name: sigre-seal-stamp-desktop;
+  }
+}
+
+.sigre-seal-sheen::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  width: 55%;
+  background: linear-gradient(
+    108deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.65) 50%,
+    transparent 100%
+  );
+  animation: sigre-seal-sheen 1250ms ease-out 260ms 1 both;
+  pointer-events: none;
+}
+
+@keyframes sigre-step-enter {
+  0% {
+    opacity: 0;
+    transform: translateX(18px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes sigre-step-enter-back {
+  0% {
+    opacity: 0;
+    transform: translateX(-18px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+.sigre-step-enter {
+  animation: sigre-step-enter 320ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.sigre-step-enter-back {
+  animation: sigre-step-enter-back 320ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sigre-seal-stamp,
+  .sigre-seal-sheen::after,
+  .sigre-step-enter,
+  .sigre-step-enter-back {
+    animation: none !important;
+  }
+}
+
+

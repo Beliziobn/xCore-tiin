@@ -29,6 +29,8 @@ import {
   showGlobalSaveSpinner,
   hideGlobalSaveSpinner,
   showGlobalSaveToast,
+  showGlobalFeedback,
+  useSaveFeedback,
 } from './components/ui/SaveFeedbackProvider';
 import {
   deduplicateSchoolsCanonical,
@@ -71,7 +73,7 @@ import {
   invalidateFirestoreReadCache,
   readCachedDashboardStatsSync,
 } from './utils/firestoreSync';
-import { hydrateSupabaseRuntimeConfig } from './supabase';
+import { hydrateSupabaseRuntimeConfig, isSupabaseConfigured } from './supabase';
 import { startNativeLiveUpdater } from './utils/nativeLiveUpdater';
 import {
   rescuePendingOfflineQueueToSupabase,
@@ -80,6 +82,8 @@ import {
   startSupabaseKeepAlive,
   wasEntityRecentlyCloudSynced,
   getSigreFailedOutboxCount,
+  getSigrePendingOutboxCountForUser,
+  clearSigrePendingOutbox,
   retrySigreFailedOutbox,
   fetchIncrementalRowsSince,
   SUPABASE_FALLBACK_POLL_MS,
@@ -92,6 +96,8 @@ import {
   recordSyncReceipt,
 } from './utils/syncReceiptStore';
 import { ActionProgressDock } from './components/common/ActionProgressDock';
+import { OfflineVaultBanner } from './components/common/OfflineVaultBanner';
+import { RoleMissionCockpit } from './components/common/RoleMissionCockpit';
 import {
   loadAuthPage,
   loadPublicLandingPage,
@@ -155,8 +161,10 @@ import {
   CHAT_UNREAD_EVENT,
   type ChatCallKind,
   type ChatCallSignalPayload,
+  clearChatOutbox,
   fetchConversationsForUser,
   getCachedLocalConversations,
+  getPendingChatOutboxCount,
   readLightweightChatUnreadMeta,
   sendInstitutionalMessage,
   subscribeInstitutionalChatRealtime,
@@ -205,6 +213,8 @@ import { inferSchoolStaffRole, normalizeUserCargoFields, resolveEffectiveSession
 import { GlobalErrorBoundary } from './components/common/GlobalErrorBoundary';
 import { lazyWithChunkRetry, scheduleIdleLocalStorageWrite } from './utils/runtimeRecovery';
 import { logoutGoogle } from './utils/googleAuth';
+import { clearInMemoryPasswordCache } from './utils/passwordService';
+import { ConfirmDestructiveAction } from './components/ui/SigrePrimitives';
 import { X } from 'lucide-react';
 
 // Auth, landing, footer & cookies split into dedicated lazy chunks (so native apps never download site-only chrome)
@@ -615,12 +625,37 @@ export default function App() {
   const [settingsModalOpen, setSettingsModalOpen] = useState(false);
   const [selectedCard, setSelectedCard] = useState<SessionCard | null>(null);
   const [infoModalType, setInfoModalType] = useState<InfoModalType>(null);
-  const [toastMessage, setToastMessage] = useState<string | null>(null);
-  const [cloudWriteErrorBanner, setCloudWriteErrorBanner] = useState<string | null>(null);
   const [isForceSyncing, setIsForceSyncing] = useState(false);
   const [gmpQuotaExceeded, setGmpQuotaExceeded] = useState(false);
   const [isDemoModalOpen, setIsDemoModalOpen] = useState(false);
   const forceRefreshHandlerRef = useRef<(() => void) | null>(null);
+  const { showToast: dispatchUnifiedToast, showFeedback } = useSaveFeedback();
+
+  const setCloudWriteErrorBanner = useCallback(
+    (msg: string | null) => {
+      if (!msg) return;
+      const hasFailedOutbox = getSigreFailedOutboxCount() > 0;
+      showFeedback({
+        variant: 'error',
+        title: msg,
+        ...(hasFailedOutbox
+          ? {
+              actionLabel: 'Reenviar pendentes',
+              onAction: async () => {
+                const res = await retrySigreFailedOutbox();
+                if (res.errors.length === 0 && res.remaining === 0) {
+                  showFeedback({
+                    variant: 'success',
+                    title: 'Registos pendentes sincronizados com sucesso no SIGRE.',
+                  });
+                }
+              },
+            }
+          : {}),
+      });
+    },
+    [showFeedback]
+  );
 
   useEffect(() => {
     const handleGmpQuotaExceeded = () => setGmpQuotaExceeded(true);
@@ -628,7 +663,7 @@ export default function App() {
       const detail = (ev as CustomEvent)?.detail;
       const baseMsg =
         detail?.message ||
-        'Erro ao confirmar gravação na base de dados na nuvem. Verifique a ligação à internet e tente novamente.';
+        'Não foi possível concluir o envio agora — os seus dados locais permanecem seguros.';
       const prefixParts: string[] = [];
       if (detail?.collection && !baseMsg.includes(detail.collection)) {
         prefixParts.push(String(detail.collection));
@@ -658,12 +693,10 @@ export default function App() {
       if (status === 'error') {
         setCloudWriteErrorBanner(msg);
       } else {
-        setToastMessage(msg);
-        if (status === 'flushed' && getSigreFailedOutboxCount() === 0) {
-          setCloudWriteErrorBanner((prev) =>
-            prev && prev.includes('retidos na fila') ? null : prev
-          );
-        }
+        showGlobalFeedback({
+          variant: status === 'flushed' ? 'success' : 'offline',
+          title: msg,
+        });
       }
     };
     window.addEventListener('gmp-quota-exceeded', handleGmpQuotaExceeded);
@@ -680,6 +713,12 @@ export default function App() {
     };
   }, []);
   const [isGlobalBackupModalOpen, setIsGlobalBackupModalOpen] = useState(false);
+  const [logoutConfirmState, setLogoutConfirmState] = useState<{
+    isOpen: boolean;
+    pendingCount: number;
+    pendingChatCount: number;
+    customToast?: unknown;
+  }>({ isOpen: false, pendingCount: 0, pendingChatCount: 0 });
   const [thankYouConfig, setThankYouConfig] = useState<{
     type?: 'enrollment' | 'school-registration' | 'contact' | 'support' | 'general';
     title?: string;
@@ -1210,7 +1249,9 @@ export default function App() {
     };
     void hydrateCoreFromIndexedDbIfEmpty();
 
-    const shouldSkipExpressSchoolsBoot = hasLocalSchoolsBoot && isSyncReceiptFresh('schools', 'all');
+    const shouldSkipExpressSchoolsBoot =
+      (isSupabaseConfigured() && hasLocalSchoolsBoot) ||
+      (hasLocalSchoolsBoot && isSyncReceiptFresh('schools', 'all'));
     if (isExpressApiAvailable() && !shouldSkipExpressSchoolsBoot) {
       const bootSchoolsSync = hasLocalSchoolsBoot
         ? syncSchoolsFromServer({ force: false })
@@ -2200,7 +2241,7 @@ export default function App() {
             wroteAny = true;
           }
         }
-        if (!wroteAny && (eventType === 'INSERT' || eventType === 'UPDATE' || eventType === 'DELETE')) {
+        if (!wroteAny && !normalizedRow?.id && !oldRow?.id && (eventType === 'INSERT' || eventType === 'UPDATE' || eventType === 'DELETE')) {
           notifySyncReceiptRealtimeEvent(table, { appliedLocally: false });
         }
         if (table === 'grades' || table === 'mini_pautas_trimestrais' || table === 'mini_pautas_disciplinas') {
@@ -2336,9 +2377,10 @@ export default function App() {
         if (!isSelfEcho) {
           patchLocalStorageMirrorSurgically(payload.table, payload.eventType, payload.row, payload.oldRow);
           // Marca o recibo leve da tabela afectada (ou avança cursor se o delta foi aplicado cirurgicamente)
+          const hasPatchableId = Boolean(payload.row?.id || payload.oldRow?.id);
           notifySyncReceiptRealtimeEvent(payload.table, {
             updatedAtIso: rowUpdatedIso,
-            appliedLocally: Boolean(TABLE_LOCAL_STORAGE_MIRRORS[payload.table]),
+            appliedLocally: hasPatchableId || Boolean(TABLE_LOCAL_STORAGE_MIRRORS[payload.table]),
           });
           if (shouldRefreshCounts) {
             notifySyncReceiptRealtimeEvent('stats', { appliedLocally: false });
@@ -2453,7 +2495,7 @@ export default function App() {
   }, [currentView, currentUser]);
 
   // 2-hour idle session memory tracker (Web, APK, EXE) — no passwords stored
-  const handleLogoutRef = useRef<(customToast?: unknown) => void>(() => {});
+  const handleLogoutRef = useRef<(customToast?: unknown, options?: { force?: boolean }) => void>(() => {});
   useEffect(() => {
     if (!currentUser) return;
 
@@ -2469,7 +2511,7 @@ export default function App() {
 
     const enforceExpiryIfNeeded = () => {
       if (isSessionExpiredByIdle()) {
-        handleLogoutRef.current('A sua sessão expirou após 2 horas de inactividade. Inicie sessão novamente.');
+        handleLogoutRef.current('A sua sessão expirou após 2 horas de inactividade. Inicie sessão novamente.', { force: true });
         return true;
       }
       return false;
@@ -3172,6 +3214,10 @@ export default function App() {
     initialVideo: true,
     initialAudio: true,
   });
+  const [pendingMeetingJoin, setPendingMeetingJoin] = useState<{
+    roomId: string;
+    roomTitle: string;
+  } | null>(null);
 
   const hasAnyAppOverlayOpenRef = useRef(false);
   hasAnyAppOverlayOpenRef.current = Boolean(
@@ -3209,11 +3255,21 @@ export default function App() {
   }, [closeAllAppOverlayStates]);
 
   const handleOpenMeeting = (roomId: string, roomTitle?: string, initialVideo = true, initialAudio = true) => {
+    const cleanCode = String(roomId || '').trim().toLowerCase().replace(/[^a-z0-9_-]/g, '');
+    if (!cleanCode) return;
+    if (!currentUser) {
+      setPendingMeetingJoin({
+        roomId: cleanCode,
+        roomTitle: roomTitle || `Reunião ${cleanCode.toUpperCase()}`,
+      });
+      setCurrentPage('login');
+      return;
+    }
     closeAllOverlays();
     setActiveMeeting({
       isOpen: true,
-      roomId,
-      roomTitle: roomTitle || `Reunião ${roomId.toUpperCase()}`,
+      roomId: cleanCode,
+      roomTitle: roomTitle || `Reunião ${cleanCode.toUpperCase()}`,
       initialVideo,
       initialAudio,
     });
@@ -3223,6 +3279,22 @@ export default function App() {
     setActiveMeeting((prev) => ({ ...prev, isOpen: false }));
   };
 
+  // Retomar sala solicitada por deep-link (?meet=...) assim que o utilizador autenticar
+  useEffect(() => {
+    if (currentUser && pendingMeetingJoin) {
+      const target = pendingMeetingJoin;
+      setPendingMeetingJoin(null);
+      closeAllOverlays();
+      setActiveMeeting({
+        isOpen: true,
+        roomId: target.roomId,
+        roomTitle: target.roomTitle,
+        initialVideo: true,
+        initialAudio: true,
+      });
+    }
+  }, [currentUser, pendingMeetingJoin, closeAllOverlays]);
+
   // Check URL query parameters for direct meeting joins (?meet=id or ?room=id) and direct routing
   useEffect(() => {
     try {
@@ -3231,7 +3303,15 @@ export default function App() {
       if (meetCode) {
         const cleanCode = meetCode.trim().toLowerCase().replace(/[^a-z0-9_-]/g, '');
         if (cleanCode) {
-          handleOpenMeeting(cleanCode, `Reunião ${cleanCode.toUpperCase()}`, true);
+          if (currentUser) {
+            handleOpenMeeting(cleanCode, `Reunião ${cleanCode.toUpperCase()}`, true);
+          } else {
+            setPendingMeetingJoin({
+              roomId: cleanCode,
+              roomTitle: `Reunião ${cleanCode.toUpperCase()}`,
+            });
+            setCurrentPage('login');
+          }
         }
       }
 
@@ -3824,22 +3904,16 @@ export default function App() {
     return computedBase;
   }, [currentView, allSessions, activeRole, currentUser, unifiedDataset, scopedTeacherStudents, loggedInTeacherScope]);
 
-  const toastTimerRef = useRef<any>(null);
-
   useEffect(() => {
     setActiveNotificationUserId(currentUser?.id || currentUser?.email || null);
   }, [currentUser?.id, currentUser?.email]);
 
-  const showToast = (msg: string) => {
-    if (toastTimerRef.current) {
-      clearTimeout(toastTimerRef.current);
-    }
-    setToastMessage(msg);
-    toastTimerRef.current = setTimeout(() => {
-      setToastMessage(null);
-      toastTimerRef.current = null;
-    }, 4000);
-  };
+  const showToast = useCallback(
+    (msg: string) => {
+      dispatchUnifiedToast(msg);
+    },
+    [dispatchUnifiedToast]
+  );
 
   const handleForceCloudSync = async () => {
     if (isForceSyncing) return;
@@ -3872,12 +3946,12 @@ export default function App() {
       const efecTotal = res.counts?.totalEfectividade ?? res.efectividadeCount ?? 0;
       const stTotal = res.counts?.totalStudents ?? res.students?.length ?? 0;
       showToast(
-        `Dados sincronizados com o Supabase! (${stTotal} alunos, ${efecTotal} declarações de efectividade).`
+        `Dados sincronizados com a escola! (${stTotal} alunos, ${efecTotal} declarações de efectividade).`
       );
     } catch (err) {
-      console.error('[App] Falha ao forçar sincronização na nuvem:', err);
-      setCloudWriteErrorBanner('Falha ao obter dados frescos do servidor na nuvem. Verifique a sua ligação.');
-      showToast('Erro ao sincronizar com o servidor.');
+      console.warn('[App] Falha ao forçar sincronização na nuvem:', err);
+      setCloudWriteErrorBanner('Não foi possível actualizar os dados do servidor central agora — os seus dados locais continuam protegidos.');
+      showToast('Não foi possível sincronizar agora — os seus dados locais permanecem seguros.');
     } finally {
       setIsForceSyncing(false);
     }
@@ -3964,7 +4038,19 @@ export default function App() {
     showToast(`${user.greeting || 'Olá ' + user.firstName}! Interface e configurações carregadas.`);
   };
 
-  const handleLogout = (customToast?: unknown) => {
+  const executeCleanLogout = async (customToast?: unknown) => {
+    setLogoutConfirmState({ isOpen: false, pendingCount: 0, pendingChatCount: 0 });
+    try {
+      await clearChatOutbox();
+    } catch {
+      // ignore
+    }
+    try {
+      clearSigrePendingOutbox();
+    } catch {
+      // ignore
+    }
+    clearInMemoryPasswordCache();
     setCurrentUser(null);
     setCurrentPage('home');
     setCurrentView('home');
@@ -3986,8 +4072,32 @@ export default function App() {
     const toastMessage =
       typeof customToast === 'string' && customToast.trim()
         ? customToast
-        : 'Sessão encerrada com sucesso.';
+        : 'Sessão encerrada com segurança.';
     showToast(toastMessage);
+  };
+
+  const handleLogout = (customToast?: unknown, options?: { force?: boolean }) => {
+    if (options?.force) {
+      void executeCleanLogout(customToast);
+      return;
+    }
+    const pendingSyncCount = getSigrePendingOutboxCountForUser(
+      currentUser?.uid || currentUser?.id || currentUser?.email
+    );
+    void getPendingChatOutboxCount()
+      .catch(() => 0)
+      .then((pendingChatCount) => {
+        if (pendingSyncCount > 0 || pendingChatCount > 0) {
+          setLogoutConfirmState({
+            isOpen: true,
+            pendingCount: pendingSyncCount,
+            pendingChatCount,
+            customToast,
+          });
+          return;
+        }
+        void executeCleanLogout(customToast);
+      });
   };
   handleLogoutRef.current = handleLogout;
 
@@ -4556,6 +4666,8 @@ export default function App() {
             <Suspense fallback={<PublicLandingSkeleton />}>
               <PublicLandingPage
                 onAcessarPlataforma={() => handleOpenAuth('login')}
+                onNavigateAuth={(authMode) => handleOpenAuth(authMode)}
+                onNavigateMaps={() => navigateInstant('mapas', 'home')}
                 onOpenQuickServices={() => navigateInstant('servicos-rapidos', 'home')}
               />
             </Suspense>
@@ -4702,10 +4814,85 @@ export default function App() {
           students={unifiedDataset.students}
           directors={unifiedDataset.directors}
           onOpenRegisterModal={() => setAdminModalType('school')}
-          onUpdateSchool={async (updated) => {
+          onUpdateSchool={async (updated, meta) => {
             const nowTs = Date.now();
             const nowIso = new Date(nowTs).toISOString();
             const stampedSchool = { ...updated, updatedAt: nowIso, _updatedAt: nowTs };
+            const refreshLinkedReactState = (confirmedSchool: AdminSchool, persistedSchools?: AdminSchool[]) => {
+              setAdminSchools((prev) => {
+                const storedRaw = localStorage.getItem('ucore_admin_schools');
+                let next: AdminSchool[] =
+                  persistedSchools && persistedSchools.length > 0
+                    ? persistedSchools
+                    : [];
+                if (next.length === 0 && storedRaw) {
+                  try {
+                    const parsed = JSON.parse(storedRaw);
+                    if (Array.isArray(parsed) && parsed.length > 0) next = parsed;
+                  } catch {}
+                }
+                if (next.length === 0) {
+                  next = prev.map((s) => (s.id === confirmedSchool.id ? confirmedSchool : s));
+                }
+                try {
+                  const nextJson = JSON.stringify(next);
+                  lastRawSyncRef.current.schools = nextJson;
+                  localStorage.setItem('ucore_admin_schools', nextJson);
+                } catch {}
+                return next;
+              });
+
+              try {
+                const studentsRaw = localStorage.getItem('ucore_admin_students');
+                if (studentsRaw) {
+                  const parsed = JSON.parse(studentsRaw);
+                  if (Array.isArray(parsed)) {
+                    lastRawSyncRef.current.students = studentsRaw;
+                    setAdminStudents(parsed);
+                  }
+                }
+                const teachersRaw = localStorage.getItem('ucore_admin_teachers');
+                if (teachersRaw) {
+                  const parsed = JSON.parse(teachersRaw);
+                  if (Array.isArray(parsed)) {
+                    lastRawSyncRef.current.teachers = teachersRaw;
+                    setAdminTeachers(parsed);
+                  }
+                }
+                const directorsRaw = localStorage.getItem('ucore_admin_directors');
+                if (directorsRaw) {
+                  const parsed = JSON.parse(directorsRaw);
+                  if (Array.isArray(parsed)) {
+                    lastRawSyncRef.current.directors = directorsRaw;
+                    setAdminDirectors(parsed);
+                  }
+                }
+                const activeUserRaw = localStorage.getItem('ucore_active_user');
+                if (activeUserRaw) {
+                  const parsedActive = JSON.parse(activeUserRaw);
+                  if (parsedActive && typeof parsedActive === 'object') {
+                    setCurrentUser((prev) =>
+                      prev && prev.id === parsedActive.id && prev.schoolName !== parsedActive.schoolName
+                        ? { ...prev, schoolId: parsedActive.schoolId, schoolName: parsedActive.schoolName }
+                        : prev
+                    );
+                  }
+                }
+              } catch {}
+            };
+
+            if (meta?.alreadyPersisted) {
+              refreshLinkedReactState(stampedSchool);
+              const migratedCount = meta.cascadeReport?.totalUpdated || 0;
+              showGlobalSaveToast(
+                'success',
+                migratedCount > 0
+                  ? `Alterações guardadas · ${migratedCount} registos migrados`
+                  : 'Alterações guardadas'
+              );
+              return;
+            }
+
             showGlobalSaveSpinner('A guardar alterações da escola...');
             try {
               const res = await saveRegisteredSchoolAsync(stampedSchool);
@@ -4716,19 +4903,14 @@ export default function App() {
                 return;
               }
               const confirmedSchool = res.school || stampedSchool;
-              setAdminSchools((prev) => {
-                const next =
-                  res.schools.length > 0
-                    ? res.schools
-                    : prev.map((s) => (s.id === confirmedSchool.id ? confirmedSchool : s));
-                try {
-                  const nextJson = JSON.stringify(next);
-                  lastRawSyncRef.current.schools = nextJson;
-                  localStorage.setItem('ucore_admin_schools', nextJson);
-                } catch {}
-                return next;
-              });
-              showGlobalSaveToast('success', 'Alterações guardadas');
+              refreshLinkedReactState(confirmedSchool, res.schools);
+              const migratedCount = res.cascadeReport?.totalUpdated || 0;
+              showGlobalSaveToast(
+                'success',
+                migratedCount > 0
+                  ? `Alterações guardadas · ${migratedCount} registos migrados`
+                  : 'Alterações guardadas'
+              );
             } finally {
               hideGlobalSaveSpinner();
             }
@@ -4828,7 +5010,7 @@ export default function App() {
                 } catch {}
                 return next;
               });
-              showGlobalSaveToast('success', 'Guardado com sucesso');
+              showGlobalSaveToast('success', 'Alteração registada e protegida no SIGRE');
             } finally {
               hideGlobalSaveSpinner();
             }
@@ -6590,6 +6772,28 @@ export default function App() {
 
     // 3. Real-Time Virtual Meetings & Video Conferences (Zoom Style)
     if (currentView === 'reunioes' || currentView === 'reunioes-salas') {
+      const meetingsAccessCheck = canUserAccessView(currentUser ?? null, currentView);
+      if (!isSessionStarted || !meetingsAccessCheck.allowed) {
+        return (
+          <AccessDeniedGuard
+            currentUser={currentUser}
+            attemptedView={currentView}
+            reason={
+              meetingsAccessCheck.reason ||
+              'As Reuniões e Salas Virtuais estão disponíveis apenas para contas institucionais autenticadas.'
+            }
+            onNavigateToOwnProfile={() => {
+              const own = getOwnProfileViewForUser(currentUser);
+              navigateInstant(own);
+            }}
+            onBackToHome={() => {
+              navigateInstant('home', 'home');
+            }}
+            onLogout={handleLogout}
+            onNavigateToLogin={() => handleOpenAuth('login')}
+          />
+        );
+      }
       return (
         <MeetingsHubPage
           currentUser={currentUser}
@@ -7078,13 +7282,37 @@ export default function App() {
           isNativeAppShell={isNativeAppShell}
         />
 
-        {/* Main Content Area — original #F2F2F7 on Web Site, pure white MD3 on Native App */}
-        <main className={`flex-1 w-full relative ${isNativeAppShell ? 'bg-[#FFFFFF]' : 'bg-[#F2F2F7]'}`}>
+        {/* Main Content Area — unified --sigre-bg surface across Web, EXE & APK */}
+        <main className="flex-1 w-full relative bg-[var(--sigre-bg)]">
+          {isSessionStarted && currentUser && (
+            <RoleMissionCockpit
+              activeRole={activeRole}
+              currentUser={currentUser}
+              schools={adminSchools}
+              teachers={adminTeachers}
+              students={adminStudents}
+              onOpenTeacherGradeLaunch={() => {
+                navigateInstant('professor-turma');
+              }}
+              onOpenDirectorPauta={(target) => {
+                if (target) {
+                  setDirectorPautaTarget({
+                    classe: target.classe,
+                    turma: target.turma,
+                  });
+                }
+                navigateInstant('diretor-pautas');
+              }}
+              onNavigateView={(view) => {
+                navigateInstant(view);
+              }}
+            />
+          )}
           {isSessionStarted && activeRole === 'professor' && currentUser && (
-            <div className="max-w-[1400px] mx-auto px-3.5 sm:px-6 lg:px-8 pt-3 sm:pt-4">
+            <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-2 sm:pt-3">
               <Suspense
                 fallback={
-                  <div className="h-[74px] w-full rounded-[20px] bg-[#F3F5F8] border border-[#E1E3E8] animate-pulse" />
+                  <div className="h-[74px] w-full rounded-[20px] bg-[var(--sigre-surface)] animate-pulse" />
                 }
               >
                 <TeacherCompleteProfileCard currentUser={currentUser} compact />
@@ -7098,12 +7326,13 @@ export default function App() {
             onNavigateTile={handleSelectPage}
             isNativeAppShell={isNativeAppShell}
             onSelectCard={(card) => {
-              if (card.isClickable === false) {
-                return;
-              }
               if (activeRole === 'admin') {
                 let targetAdminView: string | null = null;
-                if (card.id.includes('escola') || card.title.toLowerCase().includes('escola')) {
+                if (card.id.includes('menor') || card.title.toLowerCase().includes('alerta')) {
+                  targetAdminView = 'admin-estatisticas';
+                } else if (card.id.includes('turma') || card.title.toLowerCase().includes('turma')) {
+                  targetAdminView = 'admin-escolas';
+                } else if (card.id.includes('escola') || card.title.toLowerCase().includes('escola')) {
                   targetAdminView = card.title.toLowerCase().includes('desempenho')
                     ? 'admin-estatisticas'
                     : 'admin-escolas';
@@ -7123,7 +7352,9 @@ export default function App() {
               }
               if (activeRole === 'diretor') {
                 let targetDirectorView: string | null = null;
-                if (card.id.includes('1') || card.title.toLowerCase().includes('salas')) {
+                if (card.id.includes('turma') || card.title.toLowerCase().includes('turma')) {
+                  targetDirectorView = 'diretor-classes';
+                } else if (card.id.includes('1') || card.title.toLowerCase().includes('salas')) {
                   targetDirectorView = 'diretor-salas';
                 } else if (card.id.includes('2') || card.title.toLowerCase().includes('professores')) {
                   targetDirectorView = 'diretor-professores';
@@ -7150,7 +7381,7 @@ export default function App() {
                   navigateInstant('professor-turma');
                   return;
                 }
-                if (card.id.includes('aluno') || card.title.toLowerCase().includes('aluno')) {
+                if (card.id.includes('aluno') || card.title.toLowerCase().includes('aluno') || card.id.includes('menor')) {
                   navigateInstant(
                     card.title.toLowerCase().includes('desempenho')
                       ? 'professor-estatisticas'
@@ -7280,65 +7511,7 @@ export default function App() {
           </span>
         </div>
       )}
-      {cloudWriteErrorBanner && (
-        <div
-          id="cloud-write-error-alert"
-          role="alert"
-          className="fixed top-[72px] left-3 right-3 sm:left-1/2 sm:-translate-x-1/2 sm:max-w-xl z-[60] bg-[#E05A4F] text-white px-4 py-3 rounded-[20px] shadow-[0_12px_32px_rgba(255,87,87,0.28)] border border-[#E05A4F] text-xs sm:text-sm font-medium flex items-center justify-between gap-3"
-        >
-          <span className="leading-snug flex-1">{cloudWriteErrorBanner}</span>
-          {getSigreFailedOutboxCount() > 0 && (
-            <button
-              type="button"
-              onClick={() => {
-                void retrySigreFailedOutbox().then((res) => {
-                  if (res.errors.length === 0 && res.remaining === 0) {
-                    setCloudWriteErrorBanner(null);
-                    setToastMessage('Todos os registos pendentes foram sincronizados no Supabase.');
-                  }
-                });
-              }}
-              className="px-3 py-1.5 rounded-full bg-white text-[#E05A4F] hover:bg-white/90 text-xs font-semibold shrink-0 cursor-pointer transition-colors"
-            >
-              Reenviar pendentes
-            </button>
-          )}
-          <button
-            type="button"
-            onClick={() => setCloudWriteErrorBanner(null)}
-            className="p-1.5 rounded-full hover:bg-white/15 shrink-0 cursor-pointer transition-colors"
-            aria-label="Fechar alerta de erro na nuvem"
-          >
-            <X className="w-4 h-4" />
-          </button>
-        </div>
-      )}
-
-      {/* Toast Alert Notification (Posicionado no canto inferior direito com região viva acessível WCAG 4.1.3) */}
-      {toastMessage && (
-        <div
-          id="system-toast-notification"
-          role="status"
-          aria-live="polite"
-          aria-atomic="true"
-          className="fixed bottom-[calc(88px+env(safe-area-inset-bottom,0px))] left-3 right-3 md:left-auto md:bottom-6 md:right-6 z-50 md:max-w-sm bg-white text-[#1F1F1F] md:text-[#232529] pl-4 pr-3 py-3 rounded-[16px] md:rounded-[20px] shadow-[0_8px_24px_rgba(35,37,41,0.12)] border border-[#E8E8ED] text-xs font-medium flex items-center justify-between gap-3 pointer-events-auto"
-        >
-          <div className="flex items-center gap-2.5">
-            <span className="w-2 h-2 rounded-full bg-[#E05A4F] shrink-0" aria-hidden="true" />
-            <span className="leading-snug">{toastMessage}</span>
-          </div>
-          <button
-            id="btn-dismiss-toast"
-            type="button"
-            onClick={() => setToastMessage(null)}
-            className="p-1.5 text-[#6E6E73] hover:text-[#232529] rounded-full hover:bg-[#F3F5F8] transition-colors shrink-0 cursor-pointer"
-            title="Fechar notificação"
-            aria-label="Fechar notificação"
-          >
-            <X className="w-4 h-4" />
-          </button>
-        </div>
-      )}
+      {/* All toast & cloud error feedback is rendered centrally by SaveFeedbackProvider */}
 
       {/* Persistent Navbar:
           - Site Web mode: full institutional top Navbar
@@ -7398,10 +7571,18 @@ export default function App() {
           onLogout={stableLogout}
           forceDesktopRail={isExeMode}
         >
+          <OfflineVaultBanner stickyOffsetClass="top-[56px] md:top-0" />
           {mainRoutedContent}
         </DesktopAppShell>
       ) : (
-        mainRoutedContent
+        <>
+          <OfflineVaultBanner
+            stickyOffsetClass={
+              isApkMode ? 'top-[56px]' : 'top-[56px] md:top-[72px]'
+            }
+          />
+          {mainRoutedContent}
+        </>
       )}
 
       {/* Lazy-mounted Modals — rendered with instant skeleton feedback while downloading */}
@@ -7461,13 +7642,17 @@ export default function App() {
               try {
                 const res = await saveRegisteredSchoolAsync(newSchool);
                 if (!res.ok) {
-                  const msg = res.error || `Erro ao registar escola "${newSchool.name}" no Supabase.`;
+                  console.warn('[App] Falha ao registar escola:', res.error);
+                  const msg =
+                    res.error && !/supabase/i.test(res.error)
+                      ? res.error
+                      : `Não foi possível confirmar o registo da escola "${newSchool.name}" agora — tente novamente em instantes.`;
                   setCloudWriteErrorBanner(msg);
                   showGlobalSaveToast('error', msg);
                   return;
                 }
                 setAdminSchools(res.schools);
-                showGlobalSaveToast('success', 'Guardado com sucesso');
+                showGlobalSaveToast('success', 'Alteração registada e protegida no SIGRE');
               } finally {
                 hideGlobalSaveSpinner();
               }
@@ -7678,7 +7863,7 @@ export default function App() {
         </Suspense>
       )}
 
-      {activeMeeting.isOpen && (
+      {activeMeeting.isOpen && Boolean(currentUser) && (
         <Suspense fallback={<ModalLoadingSkeleton label="A preparar sala de reunião..." />}>
           <ZoomMeetingModal
             isOpen={activeMeeting.isOpen}
@@ -7755,6 +7940,33 @@ export default function App() {
         isBootSplashVisible={showBootSplash}
       />
 
+      {/* Confirmação de saída segura quando existem alterações ou mensagens offline pendentes */}
+      <ConfirmDestructiveAction
+        isOpen={logoutConfirmState.isOpen}
+        onClose={() =>
+          setLogoutConfirmState({ isOpen: false, pendingCount: 0, pendingChatCount: 0 })
+        }
+        onConfirm={async () => {
+          await executeCleanLogout(logoutConfirmState.customToast);
+        }}
+        title="Terminar sessão com envios pendentes?"
+        description={
+          `Existem ${
+            logoutConfirmState.pendingCount + logoutConfirmState.pendingChatCount
+          } registo(s) ainda não sincronizado(s) neste dispositivo` +
+          (logoutConfirmState.pendingCount > 0 && logoutConfirmState.pendingChatCount > 0
+            ? ` (${logoutConfirmState.pendingCount} alteração(ões) de dados e ${logoutConfirmState.pendingChatCount} mensagem(ns) do chat).`
+            : logoutConfirmState.pendingChatCount > 0
+            ? ` (${logoutConfirmState.pendingChatCount} mensagem(ns) do chat).`
+            : ` (${logoutConfirmState.pendingCount} alteração(ões) de dados).`) +
+          ' Ao terminar sessão, a fila local e os caches sensíveis serão limpos para proteger a sua conta neste dispositivo.'
+        }
+        confirmLabel="Descartar e sair"
+        cancelLabel="Permanecer e sincronizar"
+        busyLabel="A limpar sessão..."
+        confirmIcon="logout"
+      />
+
       {/* Discrete Dev/Preview Mode Switcher (Site Web | APK | EXE — never shown on production unless ?debug=1) */}
       <PreviewEnvironmentSwitcher />
     </>
@@ -7773,7 +7985,7 @@ export default function App() {
   return (
     <div
       data-web-site-shell="true"
-      className={`min-h-screen flex flex-col font-sans selection:bg-[#f75142] selection:text-white relative bg-[#F2F2F7] text-[#232529] ${
+      className={`min-h-screen flex flex-col font-sans selection:bg-[#E05A4F] selection:text-white relative bg-[#F2F2F7] text-[#232529] ${
         needsWebBottomSpacer ? 'max-md:pb-[calc(92px+env(safe-area-inset-bottom,0px))]' : ''
       }`}
     >

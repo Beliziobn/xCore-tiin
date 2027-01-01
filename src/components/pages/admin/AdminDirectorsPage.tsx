@@ -963,7 +963,7 @@ export const AdminDirectorsPage: React.FC<AdminDirectorsPageProps> = ({
                       onClick={() => setCurrentPage(pageNum)}
                       className={`w-8 h-8 rounded-full text-xs font-semibold transition-all cursor-pointer tabular-nums ${
                         pageNum === safeCurrentPage
-                          ? 'bg-[#E05A4F] text-white shadow-[0_8px_18px_-8px_rgba(247,81,66,0.55)]'
+                          ? 'bg-[#E05A4F] text-white shadow-[0_8px_18px_-8px_rgba(224, 90, 79,0.55)]'
                           : 'bg-[#F3F5F8] text-[#232529] hover:bg-[#E8E8ED]'
                       }`}
                     >

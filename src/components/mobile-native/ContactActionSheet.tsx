@@ -130,7 +130,7 @@ export const ContactActionSheet: React.FC<ContactActionSheetProps> = ({
               onClick={onClose}
               className="flex items-center gap-3.5 px-4 py-3.5 min-h-[56px] hover:bg-[#F3F5F8] active:bg-[#E8EAED] transition-colors text-[#1F1F1F]"
             >
-              <span className="w-10 h-10 rounded-full bg-[#E8F5E9] text-[#1E7E34] flex items-center justify-center shrink-0">
+              <span className="w-10 h-10 rounded-full bg-[#F3F5F8] text-[#1E2024] flex items-center justify-center shrink-0">
                 <MessageCircle className="w-[18px] h-[18px]" strokeWidth={2.1} />
               </span>
               <span className="flex-1 min-w-0">

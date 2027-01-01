@@ -69,7 +69,7 @@ export const PreviewEnvironmentSwitcher: React.FC = () => {
             aria-pressed={active}
             className={`h-7 px-2.5 rounded-full text-[11.5px] font-semibold inline-flex items-center gap-1 transition-colors cursor-pointer whitespace-nowrap ${
               active
-                ? 'bg-[#f75142] text-white'
+                ? 'bg-[#E05A4F] text-white'
                 : 'text-white/75 hover:text-white hover:bg-white/10'
             }`}
           >

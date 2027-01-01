@@ -479,7 +479,7 @@ export const AdminStatisticsPage: React.FC<AdminStatisticsPageProps> = ({
       { label: 'Assiduidade', value: averageAttendanceRate, icon: 'how_to_reg', color: '#232529' },
       { label: 'Doc. Civil', value: docsPct, icon: 'badge', color: '#383B42' },
       { label: 'Docentes', value: teacherCoveragePct, icon: 'groups', color: '#6E6E73' },
-      { label: 'Direcção', value: dirCoveragePct, icon: 'verified', color: 'rgba(247, 81, 66, 0.22)' },
+      { label: 'Direcção', value: dirCoveragePct, icon: 'verified', color: 'rgba(224, 90, 79, 0.22)' },
       { label: 'Turmas', value: activeTurmasPct, icon: 'meeting_room', color: '#E8E8ED' },
     ];
   }, [
@@ -695,8 +695,6 @@ export const AdminStatisticsPage: React.FC<AdminStatisticsPageProps> = ({
             <AttendanceAreaChart
               data={attendanceChartData}
               title="Assiduidade"
-              badgeText="Frequência"
-              subtitle={`Média: ${averageAttendanceRate}%`}
               averageRate={averageAttendanceRate}
               onOpenDrillDown={(period) => {
                 openFilter({

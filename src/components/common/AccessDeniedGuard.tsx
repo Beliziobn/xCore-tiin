@@ -1,7 +1,6 @@
 import React from 'react';
-import { ShieldAlert, ArrowLeft, User, Lock, LogOut, LogIn } from 'lucide-react';
 import type { UserAccount } from '../../types';
-import { getViewTitle } from '../../utils/authGuard';
+import { SigreIcon } from '../ui/SigreIcon';
 
 interface AccessDeniedGuardProps {
   currentUser: UserAccount | null;
@@ -13,157 +12,83 @@ interface AccessDeniedGuardProps {
   onNavigateToLogin?: () => void;
 }
 
+function resolveRequiredRoleLine(attemptedView: string, hasUser: boolean): string {
+  if (!hasUser) return 'Inicie sessão para aceder.';
+  const view = String(attemptedView || '').toLowerCase();
+  if (view.startsWith('admin-')) return 'Exclusivo para Direcção Municipal.';
+  if (view.startsWith('diretor-')) return 'Exclusivo para Direcção Escolar.';
+  if (view.startsWith('professor-')) return 'Exclusivo para Docentes.';
+  return 'Exclusivo para Direcção Escolar.';
+}
+
 export const AccessDeniedGuard: React.FC<AccessDeniedGuardProps> = ({
   currentUser,
   attemptedView,
-  reason,
-  onNavigateToOwnProfile,
   onBackToHome,
   onLogout,
   onNavigateToLogin,
 }) => {
-  const attemptedTitle = getViewTitle(attemptedView);
-
-  // Unauthenticated visitor attempting to access a protected area
-  if (!currentUser) {
-    return (
-      <div
-        id="access-denied-container"
-        className="w-full min-h-[calc(100vh-160px)] flex items-center justify-center py-12 px-4 sm:px-6 lg:px-8 bg-[#F3F5F8]"
-      >
-        <div className="max-w-xl w-full bg-[#FFFFFF] rounded-[28px] border border-[#E8E8ED] shadow-[var(--shadow-soft-card)] overflow-hidden">
-          {/* Header Alert Strip */}
-          <div className="bg-[#E05A4F] text-white p-6 sm:p-8 text-center flex flex-col items-center">
-            <div className="w-12 h-12 rounded-full bg-white/15 text-white flex items-center justify-center mb-3">
-              <Lock className="w-6 h-6" strokeWidth={2.2} />
-            </div>
-
-            <h2 className="text-xl font-bold text-white tracking-tight">
-              Inicie Sessão para Continuar
-            </h2>
-
-            <p className="text-xs sm:text-sm text-white/90 mt-1.5 max-w-md">
-              {reason || 'Esta área requer sessão iniciada.'}
-            </p>
-          </div>
-
-          {/* Account Details Box */}
-          <div className="p-6 sm:p-7 space-y-4">
-            <div className="bg-[#F8F9FA] rounded-[20px] p-4 border border-[#E8E8ED] flex items-center justify-between text-xs">
-              <span className="font-semibold text-[#6E6E73]">Área solicitada</span>
-              <span className="font-bold text-[#232529]">{attemptedTitle}</span>
-            </div>
-
-            {/* Action Buttons */}
-            <div className="pt-1 flex flex-col sm:flex-row gap-3">
-              {onNavigateToLogin && (
-                <button
-                  id="btn-access-guard-login"
-                  type="button"
-                  onClick={onNavigateToLogin}
-                  className="flex-1 bg-[#E05A4F] hover:brightness-95 text-white font-semibold text-xs py-3 px-4 rounded-full transition-all cursor-pointer flex items-center justify-center gap-2"
-                >
-                  <LogIn className="w-4 h-4" />
-                  <span>Iniciar Sessão</span>
-                </button>
-              )}
-
-              <button
-                id="btn-access-guard-home"
-                type="button"
-                onClick={onBackToHome}
-                className="flex-1 bg-[#F3F5F8] hover:bg-[#E8E8ED] text-[#232529] font-semibold text-xs py-3 px-4 rounded-full transition-all cursor-pointer flex items-center justify-center gap-2"
-              >
-                <ArrowLeft className="w-4 h-4" />
-                <span>Início</span>
-              </button>
-            </div>
-          </div>
-        </div>
-      </div>
-    );
-  }
-
-  const roleLabel =
-    currentUser.role === 'admin'
-      ? 'Administrador (DME)'
-      : currentUser.role === 'diretor'
-      ? 'Director(a) Escolar'
-      : currentUser.role === 'professor'
-      ? 'Professor(a)'
-      : 'Aluno(a)';
+  const subtitle = resolveRequiredRoleLine(attemptedView, Boolean(currentUser));
 
   return (
     <div
       id="access-denied-container"
-      className="w-full min-h-[calc(100vh-160px)] flex items-center justify-center py-12 px-4 sm:px-6 lg:px-8 bg-[#F3F5F8]"
+      className="w-full min-h-[calc(100vh-160px)] flex items-center justify-center p-4 sm:p-6 bg-[#F3F5F8]"
     >
-      <div className="max-w-xl w-full bg-[#FFFFFF] rounded-[28px] border border-[#E8E8ED] shadow-[var(--shadow-soft-card)] overflow-hidden">
-        {/* Header Alert Strip */}
-        <div className="bg-[#F8F9FA] border-b border-[#E8E8ED] p-6 sm:p-7 text-center flex flex-col items-center">
-          <div className="w-12 h-12 rounded-full bg-[#E05A4F] text-white flex items-center justify-center mb-3">
-            <ShieldAlert className="w-6 h-6 text-white" strokeWidth={2.2} />
-          </div>
-
-          <h2 className="text-xl font-bold text-[#232529] tracking-tight">
-            Acesso não autorizado
-          </h2>
-
-          <p className="text-xs sm:text-sm text-[#6E6E73] mt-1.5 max-w-md">
-            {reason || 'Esta área não pertence ao seu perfil.'}
-          </p>
+      <div className="w-full max-w-[400px] bg-[#FFFFFF] border border-[#E8E8ED] rounded-[24px] p-8 text-center shadow-[var(--shadow-soft-card)]">
+        <div className="w-12 h-12 mx-auto rounded-full bg-[#F3F5F8] text-[#1E2024] flex items-center justify-center">
+          <SigreIcon name="lock" size={22} />
         </div>
 
-        {/* Account Details Box */}
-        <div className="p-6 sm:p-7 space-y-4">
-          <div className="bg-[#F8F9FA] rounded-[20px] p-4 border border-[#E8E8ED] space-y-2 text-xs">
-            <div className="flex items-center justify-between py-1 border-b border-[#E8E8ED]">
-              <span className="font-semibold text-[#6E6E73]">Sessão</span>
-              <span className="font-bold text-[#232529] flex items-center gap-1.5">
-                <User className="w-3.5 h-3.5 text-[#383B42]" />
-                {currentUser.firstName} {currentUser.lastName} ({roleLabel})
-              </span>
-            </div>
+        <h1 className="mt-5 text-[19px] font-semibold tracking-[-0.02em] text-[#1E2024] leading-snug">
+          Acesso restrito
+        </h1>
 
-            <div className="flex items-center justify-between py-1">
-              <span className="font-semibold text-[#6E6E73]">Área bloqueada</span>
-              <span className="font-bold text-[#E05A4F]">{attemptedTitle}</span>
-            </div>
-          </div>
+        <p className="mt-2 text-[13.5px] text-[#6E6E73]">
+          {subtitle}
+        </p>
 
-          {/* Action Buttons */}
-          <div className="pt-2 flex flex-col sm:flex-row gap-3">
-            <button
-              id="btn-access-guard-own-profile"
-              type="button"
-              onClick={onNavigateToOwnProfile}
-              className="flex-1 bg-[#E05A4F] hover:brightness-95 text-white font-semibold text-xs py-3.5 px-4 rounded-full shadow-[var(--shadow-soft-cta)] transition-all cursor-pointer flex items-center justify-center gap-2"
-            >
-              <User className="w-4 h-4" />
-              <span>Ir para o Meu Perfil</span>
-            </button>
-
-            <button
-              id="btn-access-guard-home"
-              type="button"
-              onClick={onBackToHome}
-              className="flex-1 bg-[#F3F5F8] hover:bg-[#E8E8ED] text-[#232529] font-semibold text-xs py-3.5 px-4 rounded-full transition-all cursor-pointer flex items-center justify-center gap-2"
-            >
-              <ArrowLeft className="w-4 h-4" />
-              <span>Painel Principal</span>
-            </button>
-          </div>
-
-          <div className="text-center pt-2">
-            <button
-              type="button"
-              onClick={onLogout}
-              className="text-xs font-semibold text-[#6E6E73] hover:text-[#E05A4F] transition-colors inline-flex items-center gap-1.5 cursor-pointer"
-            >
-              <LogOut className="w-3.5 h-3.5" />
-              <span>Terminar Sessão</span>
-            </button>
-          </div>
+        <div className="mt-7 flex flex-col items-center gap-3">
+          {!currentUser && onNavigateToLogin ? (
+            <>
+              <button
+                id="btn-access-guard-login"
+                type="button"
+                onClick={onNavigateToLogin}
+                className="w-full h-11 px-5 rounded-full bg-[#E05A4F] hover:bg-[#C94237] active:scale-[0.98] text-[#FFFFFF] text-[13.5px] font-semibold transition-all cursor-pointer inline-flex items-center justify-center"
+              >
+                Iniciar sessão
+              </button>
+              <button
+                id="btn-access-guard-home"
+                type="button"
+                onClick={onBackToHome}
+                className="text-[12.5px] font-medium text-[#6E6E73] hover:text-[#1E2024] transition-colors cursor-pointer py-1"
+              >
+                Ir para o início
+              </button>
+            </>
+          ) : (
+            <>
+              <button
+                id="btn-access-guard-home"
+                type="button"
+                onClick={onBackToHome}
+                className="w-full h-11 px-5 rounded-full bg-[#E05A4F] hover:bg-[#C94237] active:scale-[0.98] text-[#FFFFFF] text-[13.5px] font-semibold transition-all cursor-pointer inline-flex items-center justify-center"
+              >
+                Ir para o início
+              </button>
+              {currentUser && (
+                <button
+                  type="button"
+                  onClick={onLogout}
+                  className="text-[12.5px] font-medium text-[#6E6E73] hover:text-[#1E2024] transition-colors cursor-pointer py-1"
+                >
+                  Terminar sessão
+                </button>
+              )}
+            </>
+          )}
         </div>
       </div>
     </div>

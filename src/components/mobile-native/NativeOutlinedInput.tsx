@@ -68,21 +68,21 @@ export const NativeOutlinedInput = forwardRef<HTMLInputElement, NativeOutlinedIn
 
     const { isNativeAppShell } = useAppEnvironment();
     const borderClasses = hasError
-      ? 'border-[#DC2626] ring-1 ring-[#DC2626]'
+      ? 'border-[#C94237] ring-1 ring-[#C94237]'
       : focused
       ? isNativeAppShell
         ? 'border-[#E05A4F] ring-1 ring-[#E05A4F]'
-        : 'border-[#f75142] ring-2 ring-[#f75142]/20'
+        : 'border-[#E05A4F] ring-2 ring-[#E05A4F]/20'
       : isNativeAppShell
       ? 'border-[#C4C7C5] hover:border-[#5F6368]'
       : 'border-[#D1D1D6] hover:border-[#8E8E93]';
 
     const labelColorClasses = hasError
-      ? 'text-[#DC2626]'
+      ? 'text-[#C94237]'
       : focused
       ? isNativeAppShell
         ? 'text-[#E05A4F]'
-        : 'text-[#f75142]'
+        : 'text-[#E05A4F]'
       : isNativeAppShell
       ? 'text-[#5F6368]'
       : 'text-[#6E6E73]';
@@ -118,7 +118,7 @@ export const NativeOutlinedInput = forwardRef<HTMLInputElement, NativeOutlinedIn
             >
               {label}
               {required && (
-                <span aria-hidden="true" className={`${isNativeAppShell ? 'text-[#E05A4F]' : 'text-[#f75142]'} ml-0.5`}>
+                <span aria-hidden="true" className={`${isNativeAppShell ? 'text-[#E05A4F]' : 'text-[#E05A4F]'} ml-0.5`}>
                   *
                 </span>
               )}
@@ -171,7 +171,7 @@ export const NativeOutlinedInput = forwardRef<HTMLInputElement, NativeOutlinedIn
           <div className="mt-1.5 px-1 flex items-start justify-between gap-2">
             <div className="min-w-0 flex-1">
               {hasError ? (
-                <p id={errorId} role="alert" className="text-[12px] font-medium text-[#DC2626] leading-snug">
+                <p id={errorId} role="alert" className="text-[12px] font-medium text-[#C94237] leading-snug">
                   {error}
                 </p>
               ) : helperText ? (
@@ -247,21 +247,21 @@ export const NativeOutlinedSelect = forwardRef<HTMLSelectElement, NativeOutlined
 
     const { isNativeAppShell } = useAppEnvironment();
     const borderClasses = hasError
-      ? 'border-[#DC2626] ring-1 ring-[#DC2626]'
+      ? 'border-[#C94237] ring-1 ring-[#C94237]'
       : focused
       ? isNativeAppShell
         ? 'border-[#E05A4F] ring-1 ring-[#E05A4F]'
-        : 'border-[#f75142] ring-2 ring-[#f75142]/20'
+        : 'border-[#E05A4F] ring-2 ring-[#E05A4F]/20'
       : isNativeAppShell
       ? 'border-[#C4C7C5] hover:border-[#5F6368]'
       : 'border-[#D1D1D6] hover:border-[#8E8E93]';
 
     const labelColorClasses = hasError
-      ? 'text-[#DC2626]'
+      ? 'text-[#C94237]'
       : focused
       ? isNativeAppShell
         ? 'text-[#E05A4F]'
-        : 'text-[#f75142]'
+        : 'text-[#E05A4F]'
       : isNativeAppShell
       ? 'text-[#5F6368]'
       : 'text-[#6E6E73]';
@@ -291,7 +291,7 @@ export const NativeOutlinedSelect = forwardRef<HTMLSelectElement, NativeOutlined
             >
               {label}
               {required && (
-                <span aria-hidden="true" className={`${isNativeAppShell ? 'text-[#E05A4F]' : 'text-[#f75142]'} ml-0.5`}>
+                <span aria-hidden="true" className={`${isNativeAppShell ? 'text-[#E05A4F]' : 'text-[#E05A4F]'} ml-0.5`}>
                   *
                 </span>
               )}
@@ -337,7 +337,7 @@ export const NativeOutlinedSelect = forwardRef<HTMLSelectElement, NativeOutlined
             <span
               aria-hidden="true"
               className={`pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 flex items-center ${
-                hasError ? 'text-[#DC2626]' : 'text-[#5F6368]'
+                hasError ? 'text-[#C94237]' : 'text-[#5F6368]'
               }`}
             >
               {rightIcon || <SigreIcon name="expand_more" size={20} hoverEffect="none" />}
@@ -348,7 +348,7 @@ export const NativeOutlinedSelect = forwardRef<HTMLSelectElement, NativeOutlined
         {(hasError || helperText) && (
           <div className="mt-1.5 px-1">
             {hasError ? (
-              <p id={errorId} role="alert" className="text-[12px] font-medium text-[#DC2626] leading-snug">
+              <p id={errorId} role="alert" className="text-[12px] font-medium text-[#C94237] leading-snug">
                 {error}
               </p>
             ) : helperText ? (
@@ -414,21 +414,21 @@ export const NativeOutlinedTextarea = forwardRef<HTMLTextAreaElement, NativeOutl
 
     const { isNativeAppShell } = useAppEnvironment();
     const borderClasses = hasError
-      ? 'border-[#DC2626] ring-1 ring-[#DC2626]'
+      ? 'border-[#C94237] ring-1 ring-[#C94237]'
       : focused
       ? isNativeAppShell
         ? 'border-[#E05A4F] ring-1 ring-[#E05A4F]'
-        : 'border-[#f75142] ring-2 ring-[#f75142]/20'
+        : 'border-[#E05A4F] ring-2 ring-[#E05A4F]/20'
       : isNativeAppShell
       ? 'border-[#C4C7C5] hover:border-[#5F6368]'
       : 'border-[#D1D1D6] hover:border-[#8E8E93]';
 
     const labelColorClasses = hasError
-      ? 'text-[#DC2626]'
+      ? 'text-[#C94237]'
       : focused
       ? isNativeAppShell
         ? 'text-[#E05A4F]'
-        : 'text-[#f75142]'
+        : 'text-[#E05A4F]'
       : isNativeAppShell
       ? 'text-[#5F6368]'
       : 'text-[#6E6E73]';
@@ -462,7 +462,7 @@ export const NativeOutlinedTextarea = forwardRef<HTMLTextAreaElement, NativeOutl
             >
               {label}
               {required && (
-                <span aria-hidden="true" className={`${isNativeAppShell ? 'text-[#E05A4F]' : 'text-[#f75142]'} ml-0.5`}>
+                <span aria-hidden="true" className={`${isNativeAppShell ? 'text-[#E05A4F]' : 'text-[#E05A4F]'} ml-0.5`}>
                   *
                 </span>
               )}
@@ -509,7 +509,7 @@ export const NativeOutlinedTextarea = forwardRef<HTMLTextAreaElement, NativeOutl
           <div className="mt-1.5 px-1 flex items-start justify-between gap-2">
             <div className="min-w-0 flex-1">
               {hasError ? (
-                <p id={errorId} role="alert" className="text-[12px] font-medium text-[#DC2626] leading-snug">
+                <p id={errorId} role="alert" className="text-[12px] font-medium text-[#C94237] leading-snug">
                   {error}
                 </p>
               ) : helperText ? (

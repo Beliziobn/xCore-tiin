@@ -1018,18 +1018,18 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
         id="siteHeader"
         className={`no-print print:hidden site-header w-full ${
           forceMobileBar
-            ? 'sticky top-0 z-30 bg-[#f75142] border-b ' + (isScrolled ? 'border-white/15 shadow-[0_6px_20px_rgba(247,81,66,0.28)]' : 'border-[#f75142]')
-            : `${hideDesktopBar ? 'md:hidden' : 'md:bg-[#f75142]'} transition-all duration-200 max-md:sticky max-md:top-0 max-md:z-30 max-md:bg-[#f75142] max-md:border-b ${
+            ? 'sticky top-0 z-30 bg-[var(--sigre-accent)] border-b ' + (isScrolled ? 'border-white/15 shadow-[0_6px_20px_rgba(224,90,79,0.28)]' : 'border-[var(--sigre-accent)]')
+            : `${hideDesktopBar ? 'md:hidden' : 'md:bg-[var(--sigre-accent)]'} transition-all duration-200 max-md:sticky max-md:top-0 max-md:z-30 max-md:bg-[var(--sigre-accent)] max-md:border-b ${
                 isScrolled
-                  ? 'max-md:border-white/15 max-md:shadow-[0_6px_20px_rgba(247,81,66,0.28)] md:fixed md:top-0 md:left-0 md:right-0 md:z-30 md:border-b md:border-white/15 md:shadow-[0_6px_24px_rgba(247,81,66,0.28)] is-scrolled'
-                  : 'max-md:border-[#f75142] md:relative md:z-30 md:border-b md:border-[#f75142]'
+                  ? 'max-md:border-white/15 max-md:shadow-[0_6px_20px_rgba(224,90,79,0.28)] md:fixed md:top-0 md:left-0 md:right-0 md:z-30 md:border-b md:border-white/15 md:shadow-[0_6px_24px_rgba(224,90,79,0.28)] is-scrolled'
+                  : 'max-md:border-[var(--sigre-accent)] md:relative md:z-30 md:border-b md:border-[var(--sigre-accent)]'
               }`
         }`}
       >
-        {/* Mobile Top App Bar (< 768px) — unified coral #f75142 across Web, EXE, and APK */}
+        {/* Mobile Top App Bar (< 768px) — unified institutional accent var(--sigre-accent) across Web, EXE, and APK */}
         <div
           id="mobile-top-app-bar"
-          className={`${forceMobileBar ? 'flex' : 'md:hidden flex'} h-[56px] w-full max-w-full overflow-hidden px-3 sm:px-4 items-center justify-between gap-2 sm:gap-3 bg-[#f75142] text-white`}
+          className={`${forceMobileBar ? 'flex' : 'md:hidden flex'} h-[56px] w-full max-w-full overflow-hidden px-3 sm:px-4 items-center justify-between gap-2 sm:gap-3 bg-[var(--sigre-accent)] text-white`}
         >
           <div className="flex items-center gap-2 sm:gap-2.5 min-w-0 flex-1">
             {mobileHeaderMeta.isSubScreen ? (
@@ -1082,7 +1082,7 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
                 >
                   <Bell className="w-5 h-5" strokeWidth={2} />
                   {unreadCount > 0 && (
-                    <span className="absolute top-1 right-1 min-w-[18px] h-[18px] px-1 rounded-full text-[11px] font-semibold flex items-center justify-center ring-2 tabular-nums leading-none bg-white text-[#f75142] ring-[#f75142]">
+                    <span className="absolute top-1 right-1 min-w-[18px] h-[18px] px-1 rounded-full text-[11px] font-semibold flex items-center justify-center ring-2 tabular-nums leading-none bg-white text-[var(--sigre-accent)] ring-[var(--sigre-accent)]">
                       {unreadCount > 9 ? '9+' : unreadCount}
                     </span>
                   )}
@@ -1098,7 +1098,7 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
                     window.dispatchEvent(new CustomEvent('sigre-close-overlays'));
                     setMobileMenuOpen((prev) => !prev);
                   }}
-                  className="relative w-10 h-10 rounded-full overflow-hidden flex items-center justify-center text-[13px] font-semibold uppercase cursor-pointer shrink-0 bg-white text-[#f75142] ring-2 ring-white/40"
+                  className="relative w-10 h-10 rounded-full overflow-hidden flex items-center justify-center text-[13px] font-semibold uppercase cursor-pointer shrink-0 bg-white text-[var(--sigre-accent)] ring-2 ring-white/40"
                 >
                   {userAvatarSrc ? (
                     <img
@@ -1117,7 +1117,7 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
                   type="button"
                   onClick={handleLoginClick}
                   disabled={isLoginLoading || isRegisterLoading}
-                  className="min-h-[40px] h-10 px-4 rounded-full text-[13px] font-semibold whitespace-nowrap cursor-pointer transition-colors bg-white text-[#f75142] hover:bg-white/90"
+                  className="min-h-[40px] h-10 px-4 rounded-full text-[13px] font-semibold whitespace-nowrap cursor-pointer transition-colors bg-white text-[var(--sigre-accent)] hover:bg-white/90"
                 >
                   {isLoginLoading ? 'A entrar...' : 'Entrar'}
                 </button>
@@ -1186,7 +1186,7 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
                 }}
                 className={`inline-flex items-center gap-2 h-9 rounded-full px-3.5 text-[13.5px] font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                   showPagesDropdown
-                    ? 'bg-white text-[#f75142] shadow-[0_2px_10px_rgba(35,37,41,0.12)]'
+                    ? 'bg-white text-[var(--sigre-accent)] shadow-[0_2px_10px_rgba(35,37,41,0.12)]'
                     : 'bg-white/16 hover:bg-white/24 text-white border border-white/20'
                 }`}
               >
@@ -1196,8 +1196,8 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
                   <span
                     className={`min-w-[18px] h-[18px] px-1.5 rounded-full text-[11px] font-bold leading-none inline-flex items-center justify-center tabular-nums ${
                       showPagesDropdown
-                        ? 'bg-[#f75142] text-white'
-                        : 'bg-white text-[#f75142]'
+                        ? 'bg-[var(--sigre-accent)] text-white'
+                        : 'bg-white text-[var(--sigre-accent)]'
                     }`}
                   >
                     {pagesTotalBadgeCount > 99 ? '99+' : pagesTotalBadgeCount}
@@ -1206,7 +1206,7 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
                 <ChevronDown
                   aria-hidden="true"
                   className={`w-3.5 h-3.5 transition-transform duration-200 ${
-                    showPagesDropdown ? 'rotate-180 text-[#f75142]' : 'text-white/85'
+                    showPagesDropdown ? 'rotate-180 text-[var(--sigre-accent)]' : 'text-white/85'
                   }`}
                 />
               </button>
@@ -2110,9 +2110,7 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
                 onClick={handleRegisterClick}
                 disabled={isLoginLoading || isRegisterLoading}
                 aria-busy={isRegisterLoading}
-                className={`inline-flex items-center justify-center gap-1.5 ${
-                  isNativeAppShell ? 'text-[#E05A4F]' : 'text-[#f75142]'
-                } font-semibold text-xs sm:text-sm px-4 sm:px-5 py-2 min-h-[38px] rounded-full transition-colors cursor-pointer whitespace-nowrap bg-white hover:bg-white/90 ${
+                className={`inline-flex items-center justify-center gap-1.5 text-[var(--sigre-accent)] font-semibold text-xs sm:text-sm px-4 sm:px-5 py-2 min-h-[38px] rounded-full transition-colors cursor-pointer whitespace-nowrap bg-white hover:bg-white/90 ${
                   isLoginLoading || isRegisterLoading ? 'opacity-75 cursor-wait' : ''
                 } ${
                   currentPage === 'register'
@@ -2122,7 +2120,7 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
               >
                 {isRegisterLoading ? (
                   <>
-                    <Loader2 className={`w-3.5 h-3.5 animate-spin ${isNativeAppShell ? 'text-[#E05A4F]' : 'text-[#f75142]'} shrink-0`} />
+                    <Loader2 className="w-3.5 h-3.5 animate-spin text-[var(--sigre-accent)] shrink-0" />
                     <span>A carregar...</span>
                   </>
                 ) : (
@@ -2560,7 +2558,7 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
                   <div className="flex items-center gap-2.5 min-w-0">
                     {currentUser ? (
                       <>
-                        <div className="w-9 h-9 rounded-full overflow-hidden bg-[#f75142]/12 text-[#f75142] flex items-center justify-center text-[13px] font-semibold uppercase shrink-0">
+                        <div className="w-9 h-9 rounded-full overflow-hidden bg-[var(--sigre-accent-soft)] text-[var(--sigre-accent)] flex items-center justify-center text-[13px] font-semibold uppercase shrink-0">
                           {userAvatarSrc ? (
                             <img src={userAvatarSrc} alt={currentUser.firstName} className="w-full h-full object-cover" />
                           ) : (
@@ -2583,7 +2581,7 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
                       </>
                     ) : (
                       <div className="flex items-center gap-2">
-                        <BrandFlameIcon size={24} flameColor="#f75142" />
+                        <BrandFlameIcon size={24} flameColor="#E05A4F" />
                         <span className="text-[15px] font-semibold text-[#232529]">
                           SIGRE Quêssua
                         </span>

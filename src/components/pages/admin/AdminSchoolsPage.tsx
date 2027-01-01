@@ -26,7 +26,7 @@ const SchoolRegistrationModal = lazyWithChunkRetry(loadSchoolRegistrationModal);
 const SchoolAdvancedFilterDrawer = lazyWithChunkRetry(loadSchoolAdvancedFilterDrawer);
 import { defaultSchoolFilterCriteria } from '../../../types/schoolFilterTypes';
 import { filterSchoolsWithCriteria } from '../../../utils/schoolFilterHelper';
-import { getSchoolRegistrationData, deleteSchoolAndRelatedData } from '../../../utils/schoolStorage';
+import { getSchoolRegistrationData, deleteSchoolAndRelatedData, type SchoolCascadeReport } from '../../../utils/schoolStorage';
 import { getSchoolTeacherQuotaStatus } from '../../../utils/teacherStorage';
 import { getSchoolStudentQuotaStatus } from '../../../utils/studentStorage';
 import { sanitizeSvgMarkup } from '../../../utils/svgSanitizer';
@@ -48,7 +48,10 @@ interface AdminSchoolsPageProps {
   students?: AdminStudent[];
   directors?: AdminDirector[];
   onOpenRegisterModal: () => void;
-  onUpdateSchool?: (school: AdminSchool) => void;
+  onUpdateSchool?: (
+    school: AdminSchool,
+    meta?: { alreadyPersisted?: boolean; cascadeReport?: SchoolCascadeReport }
+  ) => void;
   onDeleteSchool?: (schoolId: string, schoolName: string) => void;
   isLoggedIn?: boolean;
   currentUser?: UserAccount | null;
@@ -1139,8 +1142,8 @@ export const AdminSchoolsPage: React.FC<AdminSchoolsPageProps> = React.memo(({
             existingSchool={editingSchool}
             defaultMunicipality="Quêssua"
             defaultProvince="Malanje"
-            onSuccess={(updated) => {
-              onUpdateSchool?.(updated);
+            onSuccess={(updated, meta) => {
+              onUpdateSchool?.(updated, meta);
               setEditingSchool(null);
             }}
           />

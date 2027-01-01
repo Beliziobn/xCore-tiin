@@ -2,7 +2,9 @@ import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { SigreDatePicker } from '../ui/SigreDatePicker';
 import { SigreLocationSelect } from '../ui/SigreLocationSelect';
 import { SigreAutoTextarea } from '../ui/SigreAutoTextarea';
-import { ModalShell } from '../ui/SigrePrimitives';
+import { ModalShell, SoftTableShell } from '../ui/SigrePrimitives';
+import { useSaveFeedback } from '../ui/SaveFeedbackProvider';
+import { triggerHaptic } from '../../utils/haptics';
 import { GroupedActionList, MobileFilterChips } from '../mobile-native';
 import { safeArray } from '../../utils/gradeDataSanitizer';
 import { normalizeProvinceName, normalizeMunicipioName } from '../../data/angolaLocations';
@@ -79,7 +81,6 @@ interface CatalogServiceItem {
   id: string;
   type: QuickServiceType;
   title: string;
-  description: string;
   category: ServiceCategory;
   destination: string;
   targetRole: 'ADMIN' | 'DIRECTOR';
@@ -166,7 +167,6 @@ const CATALOG_SERVICES: CatalogServiceItem[] = [
     id: 'efetividade',
     type: 'DECLARACAO_EFECTIVIDADE',
     title: 'Declaração de Efectividade',
-    description: 'Comprovativo de vínculo e exercício de funções.',
     category: 'funcionarios',
     destination: 'Direcção Municipal da Educação',
     targetRole: 'ADMIN',
@@ -176,7 +176,6 @@ const CATALOG_SERVICES: CatalogServiceItem[] = [
     id: 'servico',
     type: 'DECLARACAO_SERVICO',
     title: 'Declaração de Serviço',
-    description: 'Comprovativo de serviço para fins bancários ou salariais.',
     category: 'funcionarios',
     destination: 'Direcção Municipal da Educação',
     targetRole: 'ADMIN',
@@ -186,7 +185,6 @@ const CATALOG_SERVICES: CatalogServiceItem[] = [
     id: 'guia-ferias',
     type: 'GUIA_FERIAS',
     title: 'Guia de Férias',
-    description: 'Requisição oficial de Guia de Férias / Licença Disciplinar.',
     category: 'funcionarios',
     destination: 'Direcção Municipal da Educação',
     targetRole: 'ADMIN',
@@ -196,7 +194,6 @@ const CATALOG_SERVICES: CatalogServiceItem[] = [
     id: 'guia-colocacao',
     type: 'GUIA_COLOCACAO',
     title: 'Guia de Colocação',
-    description: 'Requisição oficial de Guia de Colocação de docente.',
     category: 'funcionarios',
     destination: 'Direcção Municipal da Educação',
     targetRole: 'ADMIN',
@@ -205,8 +202,7 @@ const CATALOG_SERVICES: CatalogServiceItem[] = [
   {
     id: 'boletim',
     type: 'BOLETIM_NOTAS',
-    title: 'Boletim de Notas Trimestral',
-    description: 'Pedido de cópia do boletim com as notas do trimestre.',
+    title: 'Boletim Trimestral',
     category: 'escolares',
     destination: 'Direcção da escola',
     targetRole: 'DIRECTOR',
@@ -215,8 +211,7 @@ const CATALOG_SERVICES: CatalogServiceItem[] = [
   {
     id: 'matricula',
     type: 'DECLARACAO_MATRICULA',
-    title: 'Declaração ou Atestado de Matrícula',
-    description: 'Comprovativo de matrícula e frequência escolar.',
+    title: 'Declaração de Matrícula',
     category: 'escolares',
     destination: 'Secretaria da escola',
     targetRole: 'DIRECTOR',
@@ -225,8 +220,7 @@ const CATALOG_SERVICES: CatalogServiceItem[] = [
   {
     id: 'transferencia',
     type: 'GUIA_TRANSFERENCIA',
-    title: 'Guia de Transferência Escolar',
-    description: 'Pedido de transferência entre escolas da rede municipal.',
+    title: 'Transferência Escolar',
     category: 'escolares',
     destination: 'Escolas e Direcção Municipal da Educação',
     targetRole: 'DIRECTOR',
@@ -485,16 +479,8 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
     };
   }, [activeTab]);
 
-  // Toast Banner Feedback
-  const [toastMessage, setToastMessage] = useState<string | null>(null);
-  const showToast = (msg: string) => {
-    setToastMessage(msg);
-  };
-  useEffect(() => {
-    if (!toastMessage) return;
-    const timer = setTimeout(() => setToastMessage(null), 3400);
-    return () => clearTimeout(timer);
-  }, [toastMessage]);
+  // Unified Feedback Bus
+  const { showToast } = useSaveFeedback();
 
   // Modal State for Request / Draft Creation & Editing
   const [modalOpen, setModalOpen] = useState(false);
@@ -573,6 +559,8 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
 
   const [formError, setFormError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [modalStep, setModalStep] = useState<1 | 2 | 3 | 4>(1);
+  const [modalStepDirection, setModalStepDirection] = useState<'forward' | 'back'>('forward');
 
   // Receipt & Protocol Lookup State
   const [submittedRequest, setSubmittedRequest] = useState<QuickServiceRequest | null>(null);
@@ -599,7 +587,7 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
     return CATALOG_SERVICES.filter((service) => {
       const matchesCategory = activeCategory === 'all' || service.category === activeCategory;
       const haystack = normalizeText(
-        `${service.title} ${service.description} ${service.destination} ${CATEGORY_LABELS[service.category]}`
+        `${service.title} ${service.destination} ${CATEGORY_LABELS[service.category]}`
       );
       const matchesQuery = !q || haystack.includes(q);
       return matchesCategory && matchesQuery;
@@ -617,6 +605,8 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
     setActiveService(service);
     setEditingSubmittedRequest(null);
     setFormError(null);
+    setModalStep(1);
+    setModalStepDirection('forward');
 
     if (draftToEdit) {
       setEditingDraftId(draftToEdit.id);
@@ -743,6 +733,8 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
     setEditingDraftId(null);
     setEditingSubmittedRequest(req);
     setFormError(null);
+    setModalStep(1);
+    setModalStepDirection('forward');
 
     setRequester(req.requesterName || d.employeeName || '');
     setPhone(req.requesterPhone || '');
@@ -802,6 +794,8 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
     setEditingDraftId(null);
     setEditingSubmittedRequest(null);
     setFormError(null);
+    setModalStep(1);
+    setModalStepDirection('forward');
   };
 
   // Live enrollment verification inside Form Modal for student academic services
@@ -987,6 +981,104 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
       }
     }
     return null;
+  };
+
+  const validateModalStep = (step: 1 | 2 | 3 | 4, values: SavedDraftRequest['values']): string | null => {
+    if (step === 1) {
+      if (!values.requester) {
+        return 'Indique o nome completo do funcionário / requerente.';
+      }
+      const phoneCheck = analyzeAngolaPhone(values.phone, true);
+      if (!phoneCheck.isValid) {
+        return phoneCheck.error || 'Indique um contacto telefónico angolano válido (+244 e 9 dígitos).';
+      }
+      if (values.email) {
+        const emailCheck = analyzeEmailInput(values.email, false);
+        if (!emailCheck.isValid) {
+          return emailCheck.error || 'Indique um endereço de e-mail válido.';
+        }
+      }
+      return null;
+    }
+
+    if (step === 2) {
+      if (activeService.type === 'DECLARACAO_EFECTIVIDADE') {
+        if (!values.pai || !values.mae) return 'Preencha a filiação completa (Nome do Pai e Nome da Mãe).';
+        if (!values.nascimento) return 'Indique a data de nascimento.';
+        if (!values.naturalidade || !values.provNat) return 'Indique a naturalidade e a província.';
+        if (!values.employeeBi || !values.biEmissao) return 'Indique o número do Bilhete de Identidade e a data de emissão.';
+        if (!values.employeeAgente) return 'Indique o Número de Agente.';
+        if (!values.funcao || !values.employeeCategory || !values.grau) return 'Indique a função exercida, a categoria profissional e o grau.';
+        if (!values.workplace) return 'Indique a Escola ou Complexo Escolar de colocação.';
+      } else if (activeService.type === 'DECLARACAO_SERVICO') {
+        if (!values.nascimento) return 'Indique a data de nascimento.';
+        if (!values.naturalidade || !values.provNat) return 'Indique a naturalidade e a província.';
+        if (!values.mae) return 'Indique o nome da mãe.';
+        if (!values.employeeBi || !values.biEmissao) return 'Indique o número do Bilhete de Identidade e a data de emissão.';
+        if (!values.funcao || !values.grau || !values.employeeCategory) return 'Indique a profissão/função, o grau e a categoria profissional.';
+        if (!values.employeeAgente) return 'Indique o Número de Agente.';
+        if (!values.workplace) return 'Indique a Escola ou Local de trabalho.';
+      } else if (activeService.type === 'GUIA_FERIAS') {
+        if (!values.employeeAgente) return 'Indique o Número de Agente.';
+        if (!values.employeeCategory || !values.grau || !values.funcao) return 'Indique a categoria profissional, o grau e a função exercida.';
+        if (!values.tipoesc || !values.nesc) return 'Indique o tipo de escola e o número da escola.';
+        if (!values.localEscola) return 'Indique a localidade da escola.';
+      } else if (activeService.type === 'GUIA_COLOCACAO') {
+        if (!values.employeeAgente) return 'Indique o Número de Agente.';
+        if (!values.employeeCategory || !values.grau) return 'Indique a categoria profissional e o grau.';
+        if (!values.workplace) return 'Indique a escola de colocação / destino.';
+      } else if (activeService.category === 'escolares') {
+        if (!values.student) return 'Indique o nome completo do aluno.';
+        if (!values.school) return 'Indique a escola do aluno.';
+      }
+      return null;
+    }
+
+    if (step === 3) {
+      if (activeService.type === 'DECLARACAO_EFECTIVIDADE') {
+        if (!values.purpose) return 'Indique a finalidade da Declaração de Efectividade.';
+      } else if (activeService.type === 'DECLARACAO_SERVICO') {
+        const bancoNome = values.banco === 'Outro' ? values.bancoOutro : values.banco;
+        if (!bancoNome) return 'Seleccione ou indique o nome do Banco.';
+        if (!values.conta) return 'Indique o número de conta bancária.';
+        const salaryCheck = analyzeSalaryKz(values.salario, true);
+        if (!salaryCheck.isValid) {
+          return salaryCheck.error || 'Indique o salário líquido mensal em Kwanzas (mínimo 100.000,00 Kz).';
+        }
+        if (!values.purpose) return 'Indique a finalidade da Declaração de Serviço.';
+      } else if (activeService.type === 'GUIA_FERIAS') {
+        if (!values.anoFerias || !values.diasFerias) return 'Indique o ano económico e o número de dias úteis.';
+        if (!values.iniFerias || !values.fimFerias) return 'Indique a data de início e de término das férias.';
+      } else if (activeService.category === 'escolares') {
+        if (activeService.type === 'BOLETIM_NOTAS' && !values.term) return 'Seleccione o trimestre pretendido.';
+        if (activeService.type === 'DECLARACAO_MATRICULA' && !values.year) return 'Indique o ano lectivo.';
+        if (activeService.type === 'GUIA_TRANSFERENCIA' && !values.destinationSchool) return 'Indique a escola pretendida para transferência.';
+      }
+      return null;
+    }
+
+    return validateCurrentForm(values);
+  };
+
+  const handleNextModalStep = () => {
+    const values = collectCurrentFormValues();
+    const err = validateModalStep(modalStep, values);
+    if (err) {
+      triggerHaptic('warning');
+      setFormError(err);
+      return;
+    }
+    setFormError(null);
+    triggerHaptic('selection');
+    setModalStepDirection('forward');
+    setModalStep((prev) => (prev < 4 ? ((prev + 1) as 1 | 2 | 3 | 4) : prev));
+  };
+
+  const handlePrevModalStep = () => {
+    setFormError(null);
+    triggerHaptic('selection');
+    setModalStepDirection('back');
+    setModalStep((prev) => (prev > 1 ? ((prev - 1) as 1 | 2 | 3 | 4) : prev));
   };
 
   // Save as local draft (matching reference behaviour)
@@ -1643,11 +1735,11 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
           color: #000000;
         }
         #quick-service-official-receipt .receipt-val-red {
-          color: #c00000 !important;
+          color: #C94237 !important;
           font-weight: 700 !important;
         }
         #quick-service-official-receipt .receipt-val-blue {
-          color: #0044cc !important;
+          color: #1E2024 !important;
           font-weight: 700 !important;
         }
         @media print {
@@ -1956,40 +2048,27 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
                   {safeArray(filteredServices).map((service) => {
                     const IconComp = service.icon;
                     return (
-                      <article
+                      <button
                         key={service.id}
+                        type="button"
                         role="listitem"
-                        className="flex flex-col justify-between gap-4 p-4 sm:p-5 bg-white rounded-[28px] border border-[#E1E3E8] hover:ring-[#1F1F1F]/10 transition-all overflow-hidden min-w-0"
+                        onClick={() => openServiceModal(service)}
+                        className="group flex items-center justify-between gap-4 p-4 sm:p-5 bg-[#FFFFFF] rounded-[24px] border border-[#E8E8ED] hover:border-[#1E2024]/25 transition-all text-left cursor-pointer min-w-0"
                       >
-                        <div className="flex items-start gap-3">
-                          <div className="w-10 h-10 rounded-[14px] bg-[#F3F5F8] flex items-center justify-center shrink-0 text-[#1F1F1F]">
+                        <div className="flex items-center gap-3.5 min-w-0">
+                          <div className="w-10 h-10 rounded-[14px] bg-[#F3F5F8] group-hover:bg-[#FDECEB] group-hover:text-[#E05A4F] flex items-center justify-center shrink-0 text-[#1E2024] transition-colors">
                             <IconComp className="w-5 h-5" />
                           </div>
-                          <div className="min-w-0 flex-1">
-                            <span className="inline-block text-[11px] font-bold text-[#E05A4F] mb-0.5">
-                              {CATEGORY_LABELS[service.category]}
-                            </span>
-                            <h3 className="m-0 text-base font-bold leading-snug text-[#1F1F1F]">
-                              {service.title}
-                            </h3>
-                          </div>
+                          <h3 className="m-0 text-[15px] font-semibold leading-snug text-[#1E2024] truncate">
+                            {service.title}
+                          </h3>
                         </div>
 
-                        <div className="pt-3 border-t border-[#E1E3E8] flex flex-wrap sm:flex-nowrap items-center justify-between gap-2.5">
-                          <span className="text-xs font-medium text-[#5F6368] min-w-0 flex-1 truncate">
-                            {service.destination}
-                          </span>
-
-                          <button
-                            type="button"
-                            onClick={() => openServiceModal(service)}
-                            className="min-h-[44px] px-4 py-1.5 rounded-full bg-[#E05A4F] hover:brightness-95 text-white font-bold text-xs sm:text-sm inline-flex items-center justify-center gap-1.5 whitespace-nowrap transition-all cursor-pointer shrink-0"
-                          >
-                            <span>Solicitar</span>
-                            <span aria-hidden="true">→</span>
-                          </button>
-                        </div>
-                      </article>
+                        <span className="text-xs font-semibold text-[#E05A4F] group-hover:text-[#C94237] inline-flex items-center gap-1 whitespace-nowrap shrink-0">
+                          <span>Solicitar</span>
+                          <span aria-hidden="true">→</span>
+                        </span>
+                      </button>
                     );
                   })}
                 </div>
@@ -2807,7 +2886,7 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
                       <h1>COMPROVATIVO OFICIAL DE REGISTO DE PEDIDO</h1>
                       <p className="a4-protocol-sub">
                         PROTOCOLO N.º{' '}
-                        <span className="receipt-val-blue" style={{ color: '#0044cc' }}>
+                        <span className="receipt-val-blue" style={{ color: '#1E2024' }}>
                           {req.protocol}
                         </span>{' '}
                         &mdash; PORTAL DE SERVIÇOS RÁPIDOS SIGRE
@@ -2823,21 +2902,21 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
                         <strong>Sistema Integrado de Gestão Escolar (SIGRE)</strong>, sob o{' '}
                         <strong>
                           Protocolo n.º{' '}
-                          <span className="receipt-val-blue" style={{ color: '#0044cc' }}>
+                          <span className="receipt-val-blue" style={{ color: '#1E2024' }}>
                             {req.protocol}
                           </span>
                         </strong>
                         , aos <strong>{formatAngolanDateExtenso(createdIso)}</strong>, pelas{' '}
                         <strong>{createdTimePt}</strong>, o pedido oficial de{' '}
                         <strong>{req.title}</strong>, requerido por{' '}
-                        <strong className="receipt-val-red" style={{ color: '#c00000' }}>
+                        <strong className="receipt-val-red" style={{ color: '#C94237' }}>
                           {d.tratamento ? `${d.tratamento} ` : ''}
                           {req.requesterName}
                         </strong>
                         {d.studentName ? (
                           <>
                             , em benefício do(a) aluno(a){' '}
-                            <strong className="receipt-val-red" style={{ color: '#c00000' }}>
+                            <strong className="receipt-val-red" style={{ color: '#C94237' }}>
                               {d.studentName}
                             </strong>
                           </>
@@ -2852,35 +2931,37 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
                       I. Identificação do Requerente e Dados do Pedido
                     </h2>
 
-                    <table className="receipt-formal-table">
-                      <tbody>
-                        {formalRows.map((row) => (
-                          <tr key={row.label}>
-                            <th scope="row">{row.label}</th>
-                            <td
-                              className={
-                                row.highlight === 'person'
-                                  ? 'receipt-val-red'
-                                  : row.highlight === 'protocol'
-                                  ? 'receipt-val-blue'
-                                  : undefined
-                              }
-                              style={
-                                row.highlight === 'person'
-                                  ? { color: '#c00000', fontWeight: 700 }
-                                  : row.highlight === 'protocol'
-                                  ? { color: '#0044cc', fontWeight: 700, letterSpacing: '0.02em' }
-                                  : row.highlight === 'bold'
-                                  ? { fontWeight: 700 }
-                                  : undefined
-                              }
-                            >
-                              {row.value}
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
+                    <SoftTableShell className="my-2 !rounded-[14px] !shadow-none print:!rounded-none print:!border-0 print:!shadow-none">
+                      <table className="receipt-formal-table">
+                        <tbody>
+                          {formalRows.map((row) => (
+                            <tr key={row.label}>
+                              <th scope="row">{row.label}</th>
+                              <td
+                                className={
+                                  row.highlight === 'person'
+                                    ? 'receipt-val-red'
+                                    : row.highlight === 'protocol'
+                                    ? 'receipt-val-blue'
+                                    : undefined
+                                }
+                                style={
+                                  row.highlight === 'person'
+                                    ? { color: '#C94237', fontWeight: 700 }
+                                    : row.highlight === 'protocol'
+                                    ? { color: '#1E2024', fontWeight: 700, letterSpacing: '0.02em' }
+                                    : row.highlight === 'bold'
+                                    ? { fontWeight: 700 }
+                                    : undefined
+                                }
+                              >
+                                {row.value}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </SoftTableShell>
 
                     {/* Secção II — Instruções de Acompanhamento e Validade */}
                     <h2 className="receipt-sec-heading">
@@ -2894,7 +2975,7 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
                         requerente poderá acompanhar a evolução do tratamento do seu pedido a
                         qualquer momento, acedendo ao separador <strong>«Meus pedidos»</strong> e
                         indicando o código{' '}
-                        <strong className="receipt-val-blue" style={{ color: '#0044cc' }}>
+                        <strong className="receipt-val-blue" style={{ color: '#1E2024' }}>
                           {req.protocol}
                         </strong>
                         , devendo apresentar este comprovativo (em formato PDF ou impresso),
@@ -2945,1150 +3026,1203 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
         size="lg"
         zIndexClass="z-[150]"
         footer={
-          <div className="flex flex-col-reverse sm:flex-row sm:flex-wrap items-stretch sm:items-center justify-end gap-2.5 w-full">
-            <button
-              type="button"
-              onClick={closeModal}
-              className="w-full sm:w-auto min-h-[44px] px-5 py-2.5 rounded-full border border-[#E1E3E8] bg-white hover:bg-[#F3F5F8] text-sm font-bold text-[#1F1F1F] cursor-pointer transition-colors"
-            >
-              Cancelar
-            </button>
+          <div className="flex flex-col-reverse sm:flex-row sm:flex-wrap items-stretch sm:items-center justify-between gap-2.5 w-full">
+            <div className="flex flex-col-reverse sm:flex-row items-stretch sm:items-center gap-2">
+              {modalStep > 1 ? (
+                <button
+                  type="button"
+                  onClick={handlePrevModalStep}
+                  className="w-full sm:w-auto min-h-[44px] px-5 py-2.5 rounded-full border border-[#E8E8ED] bg-[#F3F5F8] hover:bg-[#E8E8ED] text-sm font-bold text-[#1E2024] cursor-pointer transition-colors"
+                >
+                  Voltar
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => {
+                    triggerHaptic('selection');
+                    closeModal();
+                  }}
+                  className="w-full sm:w-auto min-h-[44px] px-5 py-2.5 rounded-full border border-[#E8E8ED] bg-[#FFFFFF] hover:bg-[#F3F5F8] text-sm font-bold text-[#1E2024] cursor-pointer transition-colors"
+                >
+                  Cancelar
+                </button>
+              )}
 
-            {!editingSubmittedRequest && (
+              {!editingSubmittedRequest && modalStep === 4 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    triggerHaptic('selection');
+                    handleSaveDraft();
+                  }}
+                  className="w-full sm:w-auto min-h-[44px] px-5 py-2.5 rounded-full border border-[#E8E8ED] bg-[#F3F5F8] hover:bg-[#E8E8ED] text-sm font-bold text-[#1E2024] cursor-pointer transition-all"
+                >
+                  {editingDraftId ? 'Guardar alterações' : 'Guardar rascunho'}
+                </button>
+              )}
+            </div>
+
+            {modalStep < 4 ? (
               <button
                 type="button"
-                onClick={handleSaveDraft}
-                className="w-full sm:w-auto min-h-[44px] px-5 py-2.5 rounded-full border border-[#E1E3E8] bg-[#F3F5F8] hover:brightness-95 text-sm font-bold text-[#1F1F1F] cursor-pointer transition-all"
+                onClick={handleNextModalStep}
+                className="w-full sm:w-auto min-h-[44px] px-6 py-2.5 rounded-full bg-[#E05A4F] hover:bg-[#C94237] text-[#FFFFFF] text-sm font-bold inline-flex items-center justify-center gap-2 cursor-pointer transition-all active:scale-[0.98]"
               >
-                {editingDraftId ? 'Guardar alterações' : 'Guardar rascunho'}
+                <span>Continuar</span>
+              </button>
+            ) : (
+              <button
+                type="submit"
+                form="quick-service-modal-form"
+                disabled={isSubmitting}
+                className="w-full sm:w-auto min-h-[44px] px-6 py-2.5 rounded-full bg-[#E05A4F] hover:bg-[#C94237] text-[#FFFFFF] text-sm font-bold inline-flex items-center justify-center gap-2 cursor-pointer transition-all disabled:opacity-60 active:scale-[0.98]"
+              >
+                {isSubmitting ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                    <span>{editingSubmittedRequest ? 'A guardar...' : 'A enviar...'}</span>
+                  </>
+                ) : (
+                  <>
+                    <Send className="w-4 h-4" />
+                    <span>
+                      {editingSubmittedRequest ? 'Guardar alterações no pedido' : 'Enviar pedido'}
+                    </span>
+                  </>
+                )}
               </button>
             )}
-
-            <button
-              type="submit"
-              form="quick-service-modal-form"
-              disabled={isSubmitting}
-              className="w-full sm:w-auto min-h-[44px] px-5 py-2.5 rounded-full bg-[#E05A4F] hover:brightness-95 text-white text-sm font-bold inline-flex items-center justify-center gap-2 cursor-pointer transition-all disabled:opacity-60"
-            >
-              {isSubmitting ? (
-                <>
-                  <Loader2 className="w-4 h-4 animate-spin" />
-                  <span>{editingSubmittedRequest ? 'A guardar...' : 'A enviar...'}</span>
-                </>
-              ) : (
-                <>
-                  <Send className="w-4 h-4" />
-                  <span>
-                    {editingSubmittedRequest ? 'Guardar alterações no pedido' : 'Enviar pedido'}
-                  </span>
-                </>
-              )}
-            </button>
           </div>
         }
       >
-        <form id="quick-service-modal-form" onSubmit={handleSubmitOfficial} noValidate className="space-y-3.5">
-                {formError && (
-                  <div
-                    role="alert"
-                    className="p-3 rounded-[16px] border border-[#E05A4F]/25 bg-[#E05A4F]/10 text-[#E05A4F] text-sm font-semibold"
-                  >
-                    {formError}
+        <form id="quick-service-modal-form" onSubmit={handleSubmitOfficial} noValidate className="space-y-4">
+          {/* Top 4-Step Wizard Progress Bar */}
+          <div className="space-y-2">
+            <div className="flex items-center justify-between gap-2 text-xs">
+              <span className="font-bold text-[#1E2024]">
+                {modalStep === 1
+                  ? '1. Requerente & Contacto'
+                  : modalStep === 2
+                  ? '2. Filiação & Identificação'
+                  : modalStep === 3
+                  ? '3. Dados do Documento'
+                  : '4. Revisão & Submissão'}
+              </span>
+              <span className="font-medium text-[#6E6E73]">Passo {modalStep} de 4</span>
+            </div>
+            <div className="h-1 w-full bg-[#E8E8ED] rounded-full overflow-hidden">
+              <div
+                className="h-full bg-[#E05A4F] transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
+                style={{ transform: `scaleX(${modalStep / 4})`, transformOrigin: 'left' }}
+              />
+            </div>
+          </div>
+
+          {formError && (
+            <div
+              role="alert"
+              className="p-3 rounded-[14px] border border-[#E05A4F]/25 bg-[#FDECEB] text-[#C94237] text-sm font-semibold"
+            >
+              {formError}
+            </div>
+          )}
+
+          <div
+            key={`quick-service-step-${modalStep}`}
+            className={modalStepDirection === 'back' ? 'sigre-step-enter-back' : 'sigre-step-enter'}
+          >
+            {/* PASSO 1: REQUERENTE & CONTACTO */}
+            {modalStep === 1 && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                <div className="sm:col-span-2 flex flex-col gap-1.5">
+                  <label htmlFor="field-requester" className="text-sm font-bold text-[#1E2024]">
+                    {activeService.type === 'GUIA_COLOCACAO'
+                      ? 'Nome completo do professor'
+                      : activeService.category === 'funcionarios'
+                      ? 'Nome completo do funcionário'
+                      : 'Nome completo'}
+                  </label>
+                  <input
+                    id="field-requester"
+                    type="text"
+                    required
+                    value={requester}
+                    onChange={(e) => setRequester(e.target.value)}
+                    placeholder="Ex.: Paulino Bango"
+                    className="w-full min-h-[48px] px-3.5 py-2.5 rounded-[14px] border border-[#E8E8ED] bg-[#FFFFFF] text-[15px] text-[#1E2024] placeholder:text-[#6E6E73] outline-none focus:border-2 focus:border-[#E05A4F]"
+                  />
+                </div>
+
+                {activeService.category === 'funcionarios' && (
+                  <div className="sm:col-span-2 flex flex-col gap-1.5">
+                    <label htmlFor="field-tratamento" className="text-sm font-bold text-[#1E2024]">
+                      Género / Tratamento oficial
+                    </label>
+                    <select
+                      id="field-tratamento"
+                      value={tratamento}
+                      onChange={(e) => setTratamento(e.target.value as 'Senhor' | 'Senhora')}
+                      className="w-full min-h-[48px] px-3.5 py-2.5 rounded-[14px] border border-[#E8E8ED] bg-[#FFFFFF] text-[15px] text-[#1E2024] outline-none focus:border-2 focus:border-[#E05A4F]"
+                    >
+                      <option value="Senhor">Masculino (o Senhor)</option>
+                      <option value="Senhora">Feminino (a Senhora)</option>
+                    </select>
                   </div>
                 )}
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                  {/* Common Identification & Contact Fields */}
-                  <div className="sm:col-span-2 flex flex-col gap-1.5">
-                    <label htmlFor="field-requester" className="text-sm font-bold text-[#1F1F1F]">
-                      {activeService.type === 'GUIA_COLOCACAO'
-                        ? 'Nome completo do professor'
-                        : activeService.category === 'funcionarios'
-                        ? 'Nome completo do funcionário'
-                        : 'Nome completo'}
-                    </label>
-                    <input
-                      id="field-requester"
-                      type="text"
-                      required
-                      value={requester}
-                      onChange={(e) => setRequester(e.target.value)}
-                      placeholder="Ex.: Paulino Bango"
-                      className="w-full min-h-[52px] px-3.5 py-2.5 rounded-[10px] border border-[#C4C7C5] bg-[#FFFFFF] focus:bg-white text-[16px] text-[#1F1F1F] outline-none focus:border-2 focus:border-[#E05A4F]"
-                    />
-                  </div>
+                <div className="flex flex-col gap-1.5">
+                  <label htmlFor="field-phone" className="text-sm font-bold text-[#1E2024]">
+                    Contacto telefónico (WhatsApp)
+                  </label>
+                  <input
+                    id="field-phone"
+                    type="tel"
+                    required
+                    value={phone}
+                    onChange={(e) => setPhone(autoStandardizeAngolaPhoneOnChange(e.target.value, phone))}
+                    onBlur={() => setPhone((prev) => normalizeAngolaPhoneInput(prev))}
+                    placeholder="+244 9XX XXX XXX"
+                    className="w-full min-h-[48px] px-3.5 py-2.5 rounded-[14px] border border-[#E8E8ED] bg-[#FFFFFF] text-[15px] text-[#1E2024] placeholder:text-[#6E6E73] outline-none focus:border-2 focus:border-[#E05A4F]"
+                  />
+                  <AngolaPhoneLiveGuide
+                    value={phone}
+                    required
+                    onApplyFormatted={(formatted) => setPhone(formatted)}
+                  />
+                </div>
 
-                  {activeService.category === 'funcionarios' && (
-                    <div className="sm:col-span-2 flex flex-col gap-1.5">
-                      <label
-                        htmlFor="field-tratamento"
-                        className="text-sm font-bold text-[#1F1F1F]"
-                      >
-                        Género / Tratamento oficial</label>
-                      <select
-                        id="field-tratamento"
-                        value={tratamento}
-                        onChange={(e) =>
-                          setTratamento(e.target.value as 'Senhor' | 'Senhora')
-                        }
-                        className="w-full min-h-[52px] px-3.5 py-2.5 rounded-[10px] border border-[#C4C7C5] bg-[#FFFFFF] focus:bg-white text-[16px] text-[#1F1F1F] outline-none focus:border-2 focus:border-[#E05A4F]"
-                      >
-                        <option value="Senhor">Masculino (o Senhor)</option>
-                        <option value="Senhora">Feminino (a Senhora)</option>
-                      </select>
+                <div className="flex flex-col gap-1.5">
+                  <label htmlFor="field-email" className="text-sm font-bold text-[#1E2024]">
+                    E-mail (opcional)
+                  </label>
+                  <input
+                    id="field-email"
+                    type="email"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    onBlur={() => setEmail((prev) => normalizeEmailInput(prev))}
+                    placeholder="exemplo@dominio.ao"
+                    className="w-full min-h-[48px] px-3.5 py-2.5 rounded-[14px] border border-[#E8E8ED] bg-[#FFFFFF] text-[15px] text-[#1E2024] placeholder:text-[#6E6E73] outline-none focus:border-2 focus:border-[#E05A4F]"
+                  />
+                  <EmailLiveGuide
+                    value={email}
+                    onApplySuggestion={(nextEmail) => setEmail(nextEmail)}
+                  />
+                </div>
+              </div>
+            )}
+
+            {/* PASSO 2: FILIAÇÃO & IDENTIFICAÇÃO */}
+            {modalStep === 2 && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                {(activeService.type === 'DECLARACAO_EFECTIVIDADE' ||
+                  activeService.type === 'DECLARACAO_SERVICO') && (
+                  <>
+                    <div className="flex flex-col gap-1.5">
+                      <label htmlFor="field-pai" className="text-sm font-bold text-[#1E2024]">
+                        Nome do pai
+                      </label>
+                      <input
+                        id="field-pai"
+                        type="text"
+                        required={activeService.type === 'DECLARACAO_EFECTIVIDADE'}
+                        value={pai}
+                        onChange={(e) => setPai(e.target.value)}
+                        placeholder="Ex.: António Bango"
+                        className="w-full min-h-[48px] px-3.5 py-2.5 rounded-[14px] border border-[#E8E8ED] bg-[#FFFFFF] text-[15px] text-[#1E2024] placeholder:text-[#6E6E73] outline-none focus:border-2 focus:border-[#E05A4F]"
+                      />
                     </div>
-                  )}
 
-                  <div className="flex flex-col gap-1.5">
-                    <label htmlFor="field-phone" className="text-sm font-bold text-[#1F1F1F]">
-                      Contacto telefónico (WhatsApp)</label>
-                    <input
-                      id="field-phone"
-                      type="tel"
-                      required
-                      value={phone}
-                      onChange={(e) => setPhone(autoStandardizeAngolaPhoneOnChange(e.target.value, phone))}
-                      onBlur={() => setPhone((prev) => normalizeAngolaPhoneInput(prev))}
-                      placeholder="+244 9XX XXX XXX"
-                      className="w-full min-h-[52px] px-3.5 py-2.5 rounded-[10px] border border-[#C4C7C5] bg-[#FFFFFF] focus:bg-white text-[16px] text-[#1F1F1F] outline-none focus:border-2 focus:border-[#E05A4F]"
-                    />
-                    <AngolaPhoneLiveGuide
-                      value={phone}
-                      required
-                      onApplyFormatted={(formatted) => setPhone(formatted)}
-                    />
-                  </div>
+                    <div className="flex flex-col gap-1.5">
+                      <label htmlFor="field-mae" className="text-sm font-bold text-[#1E2024]">
+                        Nome da mãe
+                      </label>
+                      <input
+                        id="field-mae"
+                        type="text"
+                        required
+                        value={mae}
+                        onChange={(e) => setMae(e.target.value)}
+                        placeholder="Ex.: Isabel Francisco"
+                        className="w-full min-h-[48px] px-3.5 py-2.5 rounded-[14px] border border-[#E8E8ED] bg-[#FFFFFF] text-[15px] text-[#1E2024] placeholder:text-[#6E6E73] outline-none focus:border-2 focus:border-[#E05A4F]"
+                      />
+                    </div>
 
-                  <div className="flex flex-col gap-1.5">
-                    <label htmlFor="field-email" className="text-sm font-bold text-[#1F1F1F]">
-                      E-mail (opcional)
-                    </label>
-                    <input
-                      id="field-email"
-                      type="email"
-                      value={email}
-                      onChange={(e) => setEmail(e.target.value)}
-                      onBlur={() => setEmail((prev) => normalizeEmailInput(prev))}
-                      placeholder="exemplo@dominio.ao"
-                      className="w-full min-h-[52px] px-3.5 py-2.5 rounded-[10px] border border-[#C4C7C5] bg-[#FFFFFF] focus:bg-white text-[16px] text-[#1F1F1F] outline-none focus:border-2 focus:border-[#E05A4F]"
-                    />
-                    <EmailLiveGuide
-                      value={email}
-                      onApplySuggestion={(nextEmail) => setEmail(nextEmail)}
-                    />
-                  </div>
+                    <div className="flex flex-col gap-1.5">
+                      <label htmlFor="field-nascimento" className="text-sm font-bold text-[#1E2024]">
+                        Data de nascimento
+                      </label>
+                      <SigreDatePicker
+                        id="field-nascimento"
+                        value={nascimento}
+                        onChange={(val) => setNascimento(val)}
+                        className="w-full min-h-[48px] px-3.5 py-2.5 rounded-[14px] border border-[#E8E8ED] bg-[#FFFFFF] text-[15px] text-[#1E2024] outline-none focus:border-2 focus:border-[#E05A4F]"
+                      />
+                    </div>
 
-                  {/* ===========================================================
-                      1. DECLARAÇÃO DE EFECTIVIDADE & 2. DECLARAÇÃO DE SERVIÇO
-                      (Exact parity with DeclaracaoEfectividadePage & DeclaracaoServicoSection)
-                      =========================================================== */}
-                  {(activeService.type === 'DECLARACAO_EFECTIVIDADE' ||
-                    activeService.type === 'DECLARACAO_SERVICO') && (
-                    <>
-                      <div className="sm:col-span-2 pt-2 pb-1 border-b border-[#E1E3E8]">
-                        <span className="text-xs font-bold text-[#5F6368]">
-                          1. Identificação Pessoal e Filiação
-                        </span>
-                      </div>
+                    <div className="flex flex-col gap-1.5">
+                      <label htmlFor="field-naturalidade" className="text-sm font-bold text-[#1E2024]">
+                        Naturalidade
+                      </label>
+                      <input
+                        id="field-naturalidade"
+                        type="text"
+                        required
+                        value={naturalidade}
+                        onChange={(e) => setNaturalidade(e.target.value)}
+                        placeholder="Ex.: Malanje / Quêssua"
+                        className="w-full min-h-[48px] px-3.5 py-2.5 rounded-[14px] border border-[#E8E8ED] bg-[#FFFFFF] text-[15px] text-[#1E2024] placeholder:text-[#6E6E73] outline-none focus:border-2 focus:border-[#E05A4F]"
+                      />
+                    </div>
 
-                      <div className="flex flex-col gap-1.5">
-                        <label htmlFor="field-pai" className="text-sm font-semibold text-[#1F1F1F]">
-                          Nome do pai
-                        </label>
-                        <input
-                          id="field-pai"
-                          type="text"
-                          required={activeService.type === 'DECLARACAO_EFECTIVIDADE'}
-                          value={pai}
-                          onChange={(e) => setPai(e.target.value)}
-                          placeholder="Ex.: António Bango"
-                          className="w-full min-h-[52px] px-3.5 py-2.5 rounded-[10px] border border-[#C4C7C5] bg-[#FFFFFF] focus:bg-white text-[16px] text-[#1F1F1F] outline-none focus:border-2 focus:border-[#E05A4F]"
-                        />
-                      </div>
+                    <div className="sm:col-span-2 flex flex-col gap-1.5">
+                      <label htmlFor="field-provNat" className="text-sm font-bold text-[#1E2024]">
+                        Província de naturalidade
+                      </label>
+                      <SigreLocationSelect
+                        id="field-provNat"
+                        kind="provincia"
+                        value={provNat}
+                        onChange={(val) => setProvNat(normalizeProvinceName(val))}
+                        aria-label="Província de naturalidade"
+                      />
+                    </div>
 
-                      <div className="flex flex-col gap-1.5">
-                        <label htmlFor="field-mae" className="text-sm font-bold text-[#1F1F1F]">
-                          Nome da mãe</label>
-                        <input
-                          id="field-mae"
-                          type="text"
-                          required
-                          value={mae}
-                          onChange={(e) => setMae(e.target.value)}
-                          placeholder="Ex.: Isabel Francisco"
-                          className="w-full min-h-[52px] px-3.5 py-2.5 rounded-[10px] border border-[#C4C7C5] bg-[#FFFFFF] focus:bg-white text-[16px] text-[#1F1F1F] outline-none focus:border-2 focus:border-[#E05A4F]"
-                        />
-                      </div>
+                    <div className="flex flex-col gap-1.5">
+                      <label htmlFor="field-employee-bi" className="text-sm font-bold text-[#1E2024]">
+                        Bilhete de Identidade n.º
+                      </label>
+                      <input
+                        id="field-employee-bi"
+                        type="text"
+                        required
+                        value={employeeBi}
+                        onChange={(e) => setEmployeeBi(e.target.value.toUpperCase())}
+                        placeholder="Ex.: 005417082ME010"
+                        className="w-full min-h-[48px] px-3.5 py-2.5 rounded-[14px] border border-[#E8E8ED] bg-[#FFFFFF] text-[15px] text-[#1E2024] placeholder:text-[#6E6E73] outline-none focus:border-2 focus:border-[#E05A4F]"
+                      />
+                    </div>
 
-                      <div className="flex flex-col gap-1.5">
-                        <label
-                          htmlFor="field-nascimento"
-                          className="text-sm font-bold text-[#1F1F1F]"
-                        >
-                          Data de nascimento</label>
-                        <SigreDatePicker
-                          id="field-nascimento"
-                          value={nascimento}
-                          onChange={(val) => setNascimento(val)}
-                          className="w-full min-h-[52px] px-3.5 py-2.5 rounded-[10px] border border-[#C4C7C5] bg-[#FFFFFF] focus:bg-white text-[16px] text-[#1F1F1F] outline-none focus:border-2 focus:border-[#E05A4F]"
-                        />
-                      </div>
+                    <div className="flex flex-col gap-1.5">
+                      <label htmlFor="field-bi-emissao" className="text-sm font-bold text-[#1E2024]">
+                        Data de emissão do B.I.
+                      </label>
+                      <SigreDatePicker
+                        id="field-bi-emissao"
+                        value={biEmissao}
+                        onChange={(val) => setBiEmissao(val)}
+                        className="w-full min-h-[48px] px-3.5 py-2.5 rounded-[14px] border border-[#E8E8ED] bg-[#FFFFFF] text-[15px] text-[#1E2024] outline-none focus:border-2 focus:border-[#E05A4F]"
+                      />
+                    </div>
 
-                      <div className="flex flex-col gap-1.5">
-                        <label
-                          htmlFor="field-naturalidade"
-                          className="text-sm font-bold text-[#1F1F1F]"
-                        >
-                          Naturalidade</label>
-                        <input
-                          id="field-naturalidade"
-                          type="text"
-                          required
-                          value={naturalidade}
-                          onChange={(e) => setNaturalidade(e.target.value)}
-                          placeholder="Ex.: Malanje / Quêssua"
-                          className="w-full min-h-[52px] px-3.5 py-2.5 rounded-[10px] border border-[#C4C7C5] bg-[#FFFFFF] focus:bg-white text-[16px] text-[#1F1F1F] outline-none focus:border-2 focus:border-[#E05A4F]"
-                        />
-                      </div>
+                    <div className="flex flex-col gap-1.5">
+                      <label htmlFor="field-employee-agente" className="text-sm font-bold text-[#1E2024]">
+                        Número de Agente
+                      </label>
+                      <input
+                        id="field-employee-agente"
+                        type="text"
+                        required
+                        value={employeeAgente}
+                        onChange={(e) => setEmployeeAgente(e.target.value)}
+                        placeholder="Ex.: 54170829"
+                        className="w-full min-h-[48px] px-3.5 py-2.5 rounded-[14px] border border-[#E8E8ED] bg-[#FFFFFF] text-[15px] text-[#1E2024] placeholder:text-[#6E6E73] outline-none focus:border-2 focus:border-[#E05A4F]"
+                      />
+                    </div>
 
-                      <div className="sm:col-span-2 flex flex-col gap-1.5">
-                        <label
-                          htmlFor="field-provNat"
-                          className="text-sm font-bold text-[#1F1F1F]"
-                        >
-                          Província de naturalidade</label>
-                        <SigreLocationSelect
-                          id="field-provNat"
-                          kind="provincia"
-                          value={provNat}
-                          onChange={(val) => setProvNat(normalizeProvinceName(val))}
-                          aria-label="Província de naturalidade"
-                        />
-                      </div>
+                    <div className="flex flex-col gap-1.5">
+                      <label htmlFor="field-funcao" className="text-sm font-bold text-[#1E2024]">
+                        {activeService.type === 'DECLARACAO_SERVICO' ? 'Profissão / Função' : 'Funções exercidas'}
+                      </label>
+                      <input
+                        id="field-funcao"
+                        type="text"
+                        required
+                        value={funcao}
+                        onChange={(e) => setFuncao(e.target.value)}
+                        placeholder={
+                          activeService.type === 'DECLARACAO_SERVICO'
+                            ? 'Ex.: Professor do Ensino Primário'
+                            : 'Ex.: Docente'
+                        }
+                        className="w-full min-h-[48px] px-3.5 py-2.5 rounded-[14px] border border-[#E8E8ED] bg-[#FFFFFF] text-[15px] text-[#1E2024] placeholder:text-[#6E6E73] outline-none focus:border-2 focus:border-[#E05A4F]"
+                      />
+                    </div>
 
-                      <div className="sm:col-span-2 pt-2 pb-1 border-b border-[#E1E3E8]">
-                        <span className="text-xs font-bold text-[#5F6368]">
-                          2. Bilhete de Identidade e Enquadramento Profissional
-                        </span>
-                      </div>
+                    <div className="flex flex-col gap-1.5">
+                      <label htmlFor="field-employee-category" className="text-sm font-bold text-[#1E2024]">
+                        Categoria profissional
+                      </label>
+                      <input
+                        id="field-employee-category"
+                        type="text"
+                        required
+                        value={employeeCategory}
+                        onChange={(e) => setEmployeeCategory(e.target.value)}
+                        placeholder={
+                          activeService.type === 'DECLARACAO_SERVICO' ? 'Ex.: P.E.P.E.S do 11º' : 'Ex.: P.E.P.E.S.'
+                        }
+                        className="w-full min-h-[48px] px-3.5 py-2.5 rounded-[14px] border border-[#E8E8ED] bg-[#FFFFFF] text-[15px] text-[#1E2024] placeholder:text-[#6E6E73] outline-none focus:border-2 focus:border-[#E05A4F]"
+                      />
+                    </div>
 
-                      <div className="flex flex-col gap-1.5">
-                        <label
-                          htmlFor="field-employee-bi"
-                          className="text-sm font-bold text-[#1F1F1F]"
-                        >
-                          Bilhete de Identidade n.º</label>
-                        <input
-                          id="field-employee-bi"
-                          type="text"
-                          required
-                          value={employeeBi}
-                          onChange={(e) => setEmployeeBi(e.target.value.toUpperCase())}
-                          placeholder="Ex.: 005417082ME010"
-                          className="w-full min-h-[52px] px-3.5 py-2.5 rounded-[10px] border border-[#C4C7C5] bg-[#FFFFFF] focus:bg-white text-[16px] text-[#1F1F1F] outline-none focus:border-2 focus:border-[#E05A4F]"
-                        />
-                      </div>
+                    <div className="flex flex-col gap-1.5">
+                      <label htmlFor="field-grau" className="text-sm font-bold text-[#1E2024]">
+                        Grau
+                      </label>
+                      <input
+                        id="field-grau"
+                        type="text"
+                        required
+                        value={grau}
+                        onChange={(e) => setGrau(e.target.value)}
+                        placeholder="Ex.: 11.º Grau"
+                        className="w-full min-h-[48px] px-3.5 py-2.5 rounded-[14px] border border-[#E8E8ED] bg-[#FFFFFF] text-[15px] text-[#1E2024] placeholder:text-[#6E6E73] outline-none focus:border-2 focus:border-[#E05A4F]"
+                      />
+                    </div>
 
-                      <div className="flex flex-col gap-1.5">
-                        <label
-                          htmlFor="field-bi-emissao"
-                          className="text-sm font-bold text-[#1F1F1F]"
-                        >
-                          Data de emissão do B.I.</label>
-                        <SigreDatePicker
-                          id="field-bi-emissao"
-                          value={biEmissao}
-                          onChange={(val) => setBiEmissao(val)}
-                          className="w-full min-h-[52px] px-3.5 py-2.5 rounded-[10px] border border-[#C4C7C5] bg-[#FFFFFF] focus:bg-white text-[16px] text-[#1F1F1F] outline-none focus:border-2 focus:border-[#E05A4F]"
-                        />
-                      </div>
+                    <div className="flex flex-col gap-1.5">
+                      <label htmlFor="field-sector" className="text-sm font-bold text-[#1E2024]">
+                        Sector
+                      </label>
+                      <input
+                        id="field-sector"
+                        type="text"
+                        value={sector}
+                        onChange={(e) => setSector(e.target.value)}
+                        placeholder="Educação"
+                        className="w-full min-h-[48px] px-3.5 py-2.5 rounded-[14px] border border-[#E8E8ED] bg-[#FFFFFF] text-[15px] text-[#1E2024] placeholder:text-[#6E6E73] outline-none focus:border-2 focus:border-[#E05A4F]"
+                      />
+                    </div>
 
-                      <div className="flex flex-col gap-1.5">
-                        <label
-                          htmlFor="field-employee-agente"
-                          className="text-sm font-bold text-[#1F1F1F]"
-                        >
-                          Número de Agente</label>
-                        <input
-                          id="field-employee-agente"
-                          type="text"
-                          required
-                          value={employeeAgente}
-                          onChange={(e) => setEmployeeAgente(e.target.value)}
-                          placeholder="Ex.: 54170829"
-                          className="w-full min-h-[52px] px-3.5 py-2.5 rounded-[10px] border border-[#C4C7C5] bg-[#FFFFFF] focus:bg-white text-[16px] text-[#1F1F1F] outline-none focus:border-2 focus:border-[#E05A4F]"
-                        />
-                      </div>
+                    <div className="flex flex-col gap-1.5">
+                      <label htmlFor="field-municipio" className="text-sm font-bold text-[#1E2024]">
+                        Município de colocação
+                      </label>
+                      <SigreLocationSelect
+                        id="field-municipio"
+                        kind="municipio"
+                        province="Malanje"
+                        value={municipio || 'Quêssua'}
+                        onChange={(val) => setMunicipio(normalizeMunicipioName(val, 'Malanje'))}
+                        aria-label="Município de colocação"
+                      />
+                    </div>
 
-                      <div className="flex flex-col gap-1.5">
-                        <label
-                          htmlFor="field-funcao"
-                          className="text-sm font-bold text-[#1F1F1F]"
-                        >
-                          {activeService.type === 'DECLARACAO_SERVICO'
-                            ? 'Profissão / Função'
-                            : 'Funções exercidas'}
-                        </label>
-                        <input
-                          id="field-funcao"
-                          type="text"
-                          required
-                          value={funcao}
-                          onChange={(e) => setFuncao(e.target.value)}
-                          placeholder={
-                            activeService.type === 'DECLARACAO_SERVICO'
-                              ? 'Ex.: Professor do Ensino Primário'
-                              : 'Ex.: Docente'
-                          }
-                          className="w-full min-h-[52px] px-3.5 py-2.5 rounded-[10px] border border-[#C4C7C5] bg-[#FFFFFF] focus:bg-white text-[16px] text-[#1F1F1F] outline-none focus:border-2 focus:border-[#E05A4F]"
-                        />
-                      </div>
+                    <div className="sm:col-span-2 flex flex-col gap-1.5">
+                      <label htmlFor="field-workplace" className="text-sm font-bold text-[#1E2024]">
+                        Escola ou Complexo Escolar de colocação
+                      </label>
+                      <input
+                        id="field-workplace"
+                        list="quessua-schools-datalist"
+                        type="text"
+                        required
+                        value={workplace}
+                        onChange={(e) => setWorkplace(e.target.value)}
+                        placeholder="Ex.: Escola Primária n.º 166 – Comuna Sede do Quêssua"
+                        className="w-full min-h-[48px] px-3.5 py-2.5 rounded-[14px] border border-[#E8E8ED] bg-[#FFFFFF] text-[15px] text-[#1E2024] placeholder:text-[#6E6E73] outline-none focus:border-2 focus:border-[#E05A4F]"
+                      />
+                    </div>
+                  </>
+                )}
 
-                      <div className="flex flex-col gap-1.5">
-                        <label
-                          htmlFor="field-employee-category"
-                          className="text-sm font-bold text-[#1F1F1F]"
-                        >
-                          Categoria profissional</label>
-                        <input
-                          id="field-employee-category"
-                          type="text"
-                          required
-                          value={employeeCategory}
-                          onChange={(e) => setEmployeeCategory(e.target.value)}
-                          placeholder={
-                            activeService.type === 'DECLARACAO_SERVICO'
-                              ? 'Ex.: P.E.P.E.S do 11º'
-                              : 'Ex.: P.E.P.E.S.'
-                          }
-                          className="w-full min-h-[52px] px-3.5 py-2.5 rounded-[10px] border border-[#C4C7C5] bg-[#FFFFFF] focus:bg-white text-[16px] text-[#1F1F1F] outline-none focus:border-2 focus:border-[#E05A4F]"
-                        />
-                      </div>
+                {activeService.type === 'GUIA_FERIAS' && (
+                  <>
+                    <div className="flex flex-col gap-1.5">
+                      <label htmlFor="field-ferias-agente" className="text-sm font-bold text-[#1E2024]">
+                        Número de Agente
+                      </label>
+                      <input
+                        id="field-ferias-agente"
+                        type="text"
+                        required
+                        value={employeeAgente}
+                        onChange={(e) => setEmployeeAgente(e.target.value)}
+                        placeholder="Ex.: 08833658"
+                        className="w-full min-h-[48px] px-3.5 py-2.5 rounded-[14px] border border-[#E8E8ED] bg-[#FFFFFF] text-[15px] text-[#1E2024] placeholder:text-[#6E6E73] outline-none focus:border-2 focus:border-[#E05A4F]"
+                      />
+                    </div>
 
-                      <div className="flex flex-col gap-1.5">
-                        <label htmlFor="field-grau" className="text-sm font-bold text-[#1F1F1F]">
-                          Grau</label>
-                        <input
-                          id="field-grau"
-                          type="text"
-                          required
-                          value={grau}
-                          onChange={(e) => setGrau(e.target.value)}
-                          placeholder="Ex.: 11.º Grau"
-                          className="w-full min-h-[52px] px-3.5 py-2.5 rounded-[10px] border border-[#C4C7C5] bg-[#FFFFFF] focus:bg-white text-[16px] text-[#1F1F1F] outline-none focus:border-2 focus:border-[#E05A4F]"
-                        />
-                      </div>
+                    <div className="flex flex-col gap-1.5">
+                      <label htmlFor="field-ferias-cat" className="text-sm font-bold text-[#1E2024]">
+                        Categoria profissional
+                      </label>
+                      <input
+                        id="field-ferias-cat"
+                        type="text"
+                        required
+                        value={employeeCategory}
+                        onChange={(e) => setEmployeeCategory(e.target.value)}
+                        placeholder="Ex.: P.E.P.E.S."
+                        className="w-full min-h-[48px] px-3.5 py-2.5 rounded-[14px] border border-[#E8E8ED] bg-[#FFFFFF] text-[15px] text-[#1E2024] placeholder:text-[#6E6E73] outline-none focus:border-2 focus:border-[#E05A4F]"
+                      />
+                    </div>
 
-                      <div className="flex flex-col gap-1.5">
-                        <label
-                          htmlFor="field-sector"
-                          className="text-sm font-bold text-[#1F1F1F]"
-                        >
-                          Sector
-                        </label>
-                        <input
-                          id="field-sector"
-                          type="text"
-                          value={sector}
-                          onChange={(e) => setSector(e.target.value)}
-                          placeholder="Educação"
-                          className="w-full min-h-[52px] px-3.5 py-2.5 rounded-[10px] border border-[#C4C7C5] bg-[#FFFFFF] focus:bg-white text-[16px] text-[#1F1F1F] outline-none focus:border-2 focus:border-[#E05A4F]"
-                        />
-                      </div>
-
-                      <div className="flex flex-col gap-1.5">
-                        <label
-                          htmlFor="field-municipio"
-                          className="text-sm font-bold text-[#1F1F1F]"
-                        >
-                          Município de colocação</label>
-                        <SigreLocationSelect
-                          id="field-municipio"
-                          kind="municipio"
-                          province="Malanje"
-                          value={municipio || 'Quêssua'}
-                          onChange={(val) => setMunicipio(normalizeMunicipioName(val, 'Malanje'))}
-                          aria-label="Município de colocação"
-                        />
-                      </div>
-
-                      <div className="sm:col-span-2 flex flex-col gap-1.5">
-                        <label
-                          htmlFor="field-workplace"
-                          className="text-sm font-bold text-[#1F1F1F]"
-                        >
-                          Escola ou Complexo Escolar de colocação</label>
-                        <input
-                          id="field-workplace"
-                          list="quessua-schools-datalist"
-                          type="text"
-                          required
-                          value={workplace}
-                          onChange={(e) => setWorkplace(e.target.value)}
-                          placeholder="Ex.: Escola Primária n.º 166 – Comuna Sede do Quêssua"
-                          className="w-full min-h-[52px] px-3.5 py-2.5 rounded-[10px] border border-[#C4C7C5] bg-[#FFFFFF] focus:bg-white text-[16px] text-[#1F1F1F] outline-none focus:border-2 focus:border-[#E05A4F]"
-                        />
-                      </div>
-
-                      {/* Secção Exclusiva de Declaração de Serviço: Conta Bancária e Salário */}
-                      {activeService.type === 'DECLARACAO_SERVICO' && (
-                        <>
-                          <div className="sm:col-span-2 pt-2 pb-1 border-b border-[#E1E3E8]">
-                            <span className="text-xs font-bold text-[#5F6368]">
-                              3. Conta Bancária e Salário Líquido
-                            </span>
-                          </div>
-
-                          <div className="flex flex-col gap-1.5">
-                            <label
-                              htmlFor="field-banco"
-                              className="text-sm font-bold text-[#1F1F1F]"
-                            >
-                              Banco</label>
-                            <select
-                              id="field-banco"
-                              value={banco}
-                              onChange={(e) => setBanco(e.target.value)}
-                              className="w-full min-h-[52px] px-3.5 py-2.5 rounded-[10px] border border-[#C4C7C5] bg-[#FFFFFF] focus:bg-white text-[16px] text-[#1F1F1F] outline-none focus:border-2 focus:border-[#E05A4F]"
-                            >
-                              {ANGOLA_BANCOS_SERVICO.map((b) => (
-                                <option key={b} value={b}>
-                                  {b}
-                                </option>
-                              ))}
-                            </select>
-                          </div>
-
-                          {banco === 'Outro' && (
-                            <div className="flex flex-col gap-1.5">
-                              <label
-                                htmlFor="field-banco-outro"
-                                className="text-sm font-bold text-[#1F1F1F]"
-                              >
-                                Nome do banco (se escolheu Outro)</label>
-                              <input
-                                id="field-banco-outro"
-                                type="text"
-                                required
-                                value={bancoOutro}
-                                onChange={(e) => setBancoOutro(e.target.value)}
-                                placeholder="Ex.: Banco Yetu"
-                                className="w-full min-h-[52px] px-3.5 py-2.5 rounded-[10px] border border-[#C4C7C5] bg-[#FFFFFF] focus:bg-white text-[16px] text-[#1F1F1F] outline-none focus:border-2 focus:border-[#E05A4F]"
-                              />
-                            </div>
-                          )}
-
-                          <div
-                            className={`flex flex-col gap-1.5 ${
-                              banco === 'Outro' ? 'sm:col-span-2' : ''
-                            }`}
-                          >
-                            <label
-                              htmlFor="field-conta"
-                              className="text-sm font-bold text-[#1F1F1F]"
-                            >
-                              Número de conta bancária</label>
-                            <input
-                              id="field-conta"
-                              type="text"
-                              required
-                              value={conta}
-                              onChange={(e) => setConta(e.target.value)}
-                              placeholder="Ex.: 14718193110001"
-                              className="w-full min-h-[52px] px-3.5 py-2.5 rounded-[10px] border border-[#C4C7C5] bg-[#FFFFFF] focus:bg-white text-[16px] text-[#1F1F1F] outline-none focus:border-2 focus:border-[#E05A4F]"
-                            />
-                          </div>
-
-                          <div className="sm:col-span-2 flex flex-col gap-1.5">
-                            <label
-                              htmlFor="field-salario"
-                              className="text-sm font-bold text-[#1F1F1F]"
-                            >
-                              Salário líquido mensal (Kz)</label>
-                            <input
-                              id="field-salario"
-                              type="text"
-                              inputMode="decimal"
-                              required
-                              value={salario}
-                              onChange={(e) => setSalario(e.target.value)}
-                              onBlur={() => setSalario((prev) => normalizeSalaryKzInput(prev))}
-                              placeholder="Ex.: 219.000,00"
-                              className="w-full min-h-[52px] px-3.5 py-2.5 rounded-[10px] border border-[#C4C7C5] bg-[#FFFFFF] focus:bg-white text-[16px] text-[#1F1F1F] outline-none focus:border-2 focus:border-[#E05A4F] tabular-nums"
-                            />
-                            <SalaryKzLiveGuide
-                              value={salario}
-                              required
-                              onApplyNormalized={(formatted) => setSalario(formatted)}
-                            />
-                          </div>
-                        </>
-                      )}
-
-                      <div className="sm:col-span-2 pt-2 pb-1 border-b border-[#E1E3E8]">
-                        <span className="text-xs font-bold text-[#5F6368]">
-                          {activeService.type === 'DECLARACAO_SERVICO'
-                            ? '4. Finalidade e Dados da Emissão'
-                            : '3. Finalidade da Declaração e Emissão'}
-                        </span>
-                      </div>
-
-                      <div className="sm:col-span-2 flex flex-col gap-1.5">
-                        <label
-                          htmlFor="field-purpose"
-                          className="text-sm font-bold text-[#1F1F1F]"
-                        >
-                          Finalidade da declaração</label>
-                        <SigreAutoTextarea
-                          id="field-purpose"
-                          minRows={2}
-                          required
-                          value={purpose}
-                          onChange={(e) => setPurpose(e.target.value)}
-                          placeholder={
-                            activeService.type === 'DECLARACAO_SERVICO'
-                              ? 'Ex.: à regularização da conta bancária'
-                              : 'Ex.: Instrução do processo de candidatura ao Concurso Público de Acesso e de Ingresso Interno no Sector da Educação'
-                          }
-                          className="w-full px-3.5 py-2.5 rounded-[10px] border border-[#C4C7C5] bg-[#FFFFFF] focus:bg-white text-[16px] text-[#1F1F1F] outline-none focus:border-2 focus:border-[#E05A4F]"
-                        />
-                        <ServicePurposeSelector
-                          serviceType={activeService.type}
-                          value={purpose}
-                          onSelect={(text) => setPurpose(text)}
-                        />
-                      </div>
-
-                      <div className="flex flex-col gap-1.5">
-                        <label
-                          htmlFor="field-local-emissao"
-                          className="text-sm font-bold text-[#1F1F1F]"
-                        >
-                          Local de emissão
-                        </label>
-                        <input
-                          id="field-local-emissao"
-                          type="text"
-                          value={local}
-                          onChange={(e) => setLocal(e.target.value)}
-                          placeholder="Quêssua"
-                          className="w-full min-h-[52px] px-3.5 py-2.5 rounded-[10px] border border-[#C4C7C5] bg-[#FFFFFF] focus:bg-white text-[16px] text-[#1F1F1F] outline-none focus:border-2 focus:border-[#E05A4F]"
-                        />
-                      </div>
-
-                      <div className="flex flex-col gap-1.5">
-                        <label
-                          htmlFor="field-data-emissao"
-                          className="text-sm font-bold text-[#1F1F1F]"
-                        >
-                          Data de emissão
-                        </label>
-                        <SigreDatePicker
-                          id="field-data-emissao"
-                          value={dataEmissao}
-                          onChange={(val) => setDataEmissao(val)}
-                          className="w-full min-h-[52px] px-3.5 py-2.5 rounded-[10px] border border-[#C4C7C5] bg-[#FFFFFF] focus:bg-white text-[16px] text-[#1F1F1F] outline-none focus:border-2 focus:border-[#E05A4F]"
-                        />
-                      </div>
-                    </>
-                  )}
-
-                  {/* ===========================================================
-                      3. GUIA DE FÉRIAS (Exact parity with GuiaFeriasSection.tsx)
-                      =========================================================== */}
-                  {activeService.type === 'GUIA_FERIAS' && (
-                    <>
-                      <div className="sm:col-span-2 pt-2 pb-1 border-b border-[#E1E3E8]">
-                        <span className="text-xs font-bold text-[#5F6368]">
-                          1. Dados Funcionais e Escola de Colocação
-                        </span>
-                      </div>
-
-                      <div className="flex flex-col gap-1.5">
-                        <label
-                          htmlFor="field-ferias-agente"
-                          className="text-sm font-bold text-[#1F1F1F]"
-                        >
-                          Número de Agente</label>
-                        <input
-                          id="field-ferias-agente"
-                          type="text"
-                          required
-                          value={employeeAgente}
-                          onChange={(e) => setEmployeeAgente(e.target.value)}
-                          placeholder="Ex.: 08833658"
-                          className="w-full min-h-[52px] px-3.5 py-2.5 rounded-[10px] border border-[#C4C7C5] bg-[#FFFFFF] focus:bg-white text-[16px] text-[#1F1F1F] outline-none focus:border-2 focus:border-[#E05A4F]"
-                        />
-                      </div>
-
-                      <div className="flex flex-col gap-1.5">
-                        <label
-                          htmlFor="field-ferias-cat"
-                          className="text-sm font-bold text-[#1F1F1F]"
-                        >
-                          Categoria profissional</label>
-                        <input
-                          id="field-ferias-cat"
-                          type="text"
-                          required
-                          value={employeeCategory}
-                          onChange={(e) => setEmployeeCategory(e.target.value)}
-                          placeholder="Ex.: P.E.P.E.S."
-                          className="w-full min-h-[52px] px-3.5 py-2.5 rounded-[10px] border border-[#C4C7C5] bg-[#FFFFFF] focus:bg-white text-[16px] text-[#1F1F1F] outline-none focus:border-2 focus:border-[#E05A4F]"
-                        />
-                      </div>
-
-                      <div className="flex flex-col gap-1.5">
-                        <label
-                          htmlFor="field-ferias-grau"
-                          className="text-sm font-bold text-[#1F1F1F]"
-                        >
-                          Grau</label>
-                        <select
-                          id="field-ferias-grau"
-                          value={grau}
-                          onChange={(e) => setGrau(e.target.value)}
-                          className="w-full min-h-[52px] px-3.5 py-2.5 rounded-[10px] border border-[#C4C7C5] bg-[#FFFFFF] focus:bg-white text-[16px] text-[#1F1F1F] outline-none focus:border-2 focus:border-[#E05A4F]"
-                        >
-                          {[
-                            '13º Grau',
-                            '12º Grau',
-                            '11º Grau',
-                            '10º Grau',
-                            '9º Grau',
-                            '8º Grau',
-                            '7º Grau',
-                            '6º Grau',
-                          ].map((g) => (
+                    <div className="flex flex-col gap-1.5">
+                      <label htmlFor="field-ferias-grau" className="text-sm font-bold text-[#1E2024]">
+                        Grau
+                      </label>
+                      <select
+                        id="field-ferias-grau"
+                        value={grau}
+                        onChange={(e) => setGrau(e.target.value)}
+                        className="w-full min-h-[48px] px-3.5 py-2.5 rounded-[14px] border border-[#E8E8ED] bg-[#FFFFFF] text-[15px] text-[#1E2024] outline-none focus:border-2 focus:border-[#E05A4F]"
+                      >
+                        {['13º Grau', '12º Grau', '11º Grau', '10º Grau', '9º Grau', '8º Grau', '7º Grau', '6º Grau'].map(
+                          (g) => (
                             <option key={g} value={g}>
                               {g}
                             </option>
-                          ))}
-                        </select>
-                      </div>
+                          )
+                        )}
+                      </select>
+                    </div>
 
-                      <div className="flex flex-col gap-1.5">
-                        <label
-                          htmlFor="field-ferias-funcao"
-                          className="text-sm font-bold text-[#1F1F1F]"
-                        >
-                          Função exercida</label>
-                        <input
-                          id="field-ferias-funcao"
-                          type="text"
-                          required
-                          value={funcao}
-                          onChange={(e) => setFuncao(e.target.value)}
-                          placeholder="Ex.: Docente / Director de Escola"
-                          className="w-full min-h-[52px] px-3.5 py-2.5 rounded-[10px] border border-[#C4C7C5] bg-[#FFFFFF] focus:bg-white text-[16px] text-[#1F1F1F] outline-none focus:border-2 focus:border-[#E05A4F]"
-                        />
-                      </div>
+                    <div className="flex flex-col gap-1.5">
+                      <label htmlFor="field-ferias-funcao" className="text-sm font-bold text-[#1E2024]">
+                        Função exercida
+                      </label>
+                      <input
+                        id="field-ferias-funcao"
+                        type="text"
+                        required
+                        value={funcao}
+                        onChange={(e) => setFuncao(e.target.value)}
+                        placeholder="Ex.: Docente / Director de Escola"
+                        className="w-full min-h-[48px] px-3.5 py-2.5 rounded-[14px] border border-[#E8E8ED] bg-[#FFFFFF] text-[15px] text-[#1E2024] placeholder:text-[#6E6E73] outline-none focus:border-2 focus:border-[#E05A4F]"
+                      />
+                    </div>
 
-                      <div className="flex flex-col gap-1.5">
-                        <label
-                          htmlFor="field-ferias-tipoesc"
-                          className="text-sm font-bold text-[#1F1F1F]"
-                        >
-                          Tipo de escola</label>
-                        <select
-                          id="field-ferias-tipoesc"
-                          value={tipoesc}
-                          onChange={(e) => setTipoesc(e.target.value)}
-                          className="w-full min-h-[52px] px-3.5 py-2.5 rounded-[10px] border border-[#C4C7C5] bg-[#FFFFFF] focus:bg-white text-[16px] text-[#1F1F1F] outline-none focus:border-2 focus:border-[#E05A4F]"
-                        >
-                          <option value="Escola Primária">Escola Primária</option>
-                          <option value="Complexo Escolar">Complexo Escolar</option>
-                          <option value="Colégio">Colégio</option>
-                          <option value="Liceu">Liceu</option>
-                        </select>
-                      </div>
+                    <div className="flex flex-col gap-1.5">
+                      <label htmlFor="field-ferias-tipoesc" className="text-sm font-bold text-[#1E2024]">
+                        Tipo de escola
+                      </label>
+                      <select
+                        id="field-ferias-tipoesc"
+                        value={tipoesc}
+                        onChange={(e) => setTipoesc(e.target.value)}
+                        className="w-full min-h-[48px] px-3.5 py-2.5 rounded-[14px] border border-[#E8E8ED] bg-[#FFFFFF] text-[15px] text-[#1E2024] outline-none focus:border-2 focus:border-[#E05A4F]"
+                      >
+                        <option value="Escola Primária">Escola Primária</option>
+                        <option value="Complexo Escolar">Complexo Escolar</option>
+                        <option value="Colégio">Colégio</option>
+                        <option value="Liceu">Liceu</option>
+                      </select>
+                    </div>
 
-                      <div className="flex flex-col gap-1.5">
-                        <label
-                          htmlFor="field-ferias-nesc"
-                          className="text-sm font-bold text-[#1F1F1F]"
-                        >
-                          N.º da escola</label>
-                        <input
-                          id="field-ferias-nesc"
-                          type="text"
-                          required
-                          value={nesc}
-                          onChange={(e) => setNesc(e.target.value)}
-                          placeholder="Ex.: 166"
-                          className="w-full min-h-[52px] px-3.5 py-2.5 rounded-[10px] border border-[#C4C7C5] bg-[#FFFFFF] focus:bg-white text-[16px] text-[#1F1F1F] outline-none focus:border-2 focus:border-[#E05A4F]"
-                        />
-                      </div>
+                    <div className="flex flex-col gap-1.5">
+                      <label htmlFor="field-ferias-nesc" className="text-sm font-bold text-[#1E2024]">
+                        N.º da escola
+                      </label>
+                      <input
+                        id="field-ferias-nesc"
+                        type="text"
+                        required
+                        value={nesc}
+                        onChange={(e) => setNesc(e.target.value)}
+                        placeholder="Ex.: 166"
+                        className="w-full min-h-[48px] px-3.5 py-2.5 rounded-[14px] border border-[#E8E8ED] bg-[#FFFFFF] text-[15px] text-[#1E2024] placeholder:text-[#6E6E73] outline-none focus:border-2 focus:border-[#E05A4F]"
+                      />
+                    </div>
 
-                      <div className="sm:col-span-2 flex flex-col gap-1.5">
-                        <label
-                          htmlFor="field-ferias-local-escola"
-                          className="text-sm font-bold text-[#1F1F1F]"
-                        >
-                          Localidade da escola</label>
-                        <input
-                          id="field-ferias-local-escola"
-                          type="text"
-                          required
-                          value={localEscola}
-                          onChange={(e) => setLocalEscola(e.target.value)}
-                          placeholder="Ex.: Quêssua"
-                          className="w-full min-h-[52px] px-3.5 py-2.5 rounded-[10px] border border-[#C4C7C5] bg-[#FFFFFF] focus:bg-white text-[16px] text-[#1F1F1F] outline-none focus:border-2 focus:border-[#E05A4F]"
-                        />
-                      </div>
+                    <div className="sm:col-span-2 flex flex-col gap-1.5">
+                      <label htmlFor="field-ferias-local-escola" className="text-sm font-bold text-[#1E2024]">
+                        Localidade da escola
+                      </label>
+                      <input
+                        id="field-ferias-local-escola"
+                        type="text"
+                        required
+                        value={localEscola}
+                        onChange={(e) => setLocalEscola(e.target.value)}
+                        placeholder="Ex.: Quêssua"
+                        className="w-full min-h-[48px] px-3.5 py-2.5 rounded-[14px] border border-[#E8E8ED] bg-[#FFFFFF] text-[15px] text-[#1E2024] placeholder:text-[#6E6E73] outline-none focus:border-2 focus:border-[#E05A4F]"
+                      />
+                    </div>
+                  </>
+                )}
 
-                      <div className="sm:col-span-2 pt-2 pb-1 border-b border-[#E1E3E8]">
-                        <span className="text-xs font-bold text-[#5F6368]">
-                          2. Período de Férias / Licença Disciplinar
-                        </span>
-                      </div>
+                {activeService.type === 'GUIA_COLOCACAO' && (
+                  <>
+                    <div className="flex flex-col gap-1.5">
+                      <label htmlFor="field-coloc-agente" className="text-sm font-bold text-[#1E2024]">
+                        Número de Agente
+                      </label>
+                      <input
+                        id="field-coloc-agente"
+                        type="text"
+                        required
+                        value={employeeAgente}
+                        onChange={(e) => setEmployeeAgente(e.target.value)}
+                        placeholder="Ex.: 9289000"
+                        className="w-full min-h-[48px] px-3.5 py-2.5 rounded-[14px] border border-[#E8E8ED] bg-[#FFFFFF] text-[15px] text-[#1E2024] placeholder:text-[#6E6E73] outline-none focus:border-2 focus:border-[#E05A4F]"
+                      />
+                    </div>
 
-                      <div className="flex flex-col gap-1.5">
-                        <label
-                          htmlFor="field-ferias-tipolic"
-                          className="text-sm font-bold text-[#1F1F1F]"
-                        >
-                          Tipo de licença</label>
-                        <select
-                          id="field-ferias-tipolic"
-                          value={tipolic}
-                          onChange={(e) => setTipolic(e.target.value)}
-                          className="w-full min-h-[52px] px-3.5 py-2.5 rounded-[10px] border border-[#C4C7C5] bg-[#FFFFFF] focus:bg-white text-[16px] text-[#1F1F1F] outline-none focus:border-2 focus:border-[#E05A4F]"
-                        >
-                          <option value="Licença Disciplinar (férias)">
-                            Licença Disciplinar (férias)
-                          </option>
-                          <option value="Licença Registada">Licença Registada</option>
-                          <option value="Licença de Parto">Licença de Parto</option>
-                        </select>
-                      </div>
+                    <div className="flex flex-col gap-1.5">
+                      <label htmlFor="field-coloc-cat" className="text-sm font-bold text-[#1E2024]">
+                        Categoria profissional
+                      </label>
+                      <input
+                        id="field-coloc-cat"
+                        type="text"
+                        required
+                        value={employeeCategory}
+                        onChange={(e) => setEmployeeCategory(e.target.value)}
+                        placeholder="Ex.: P.E.P.E.S."
+                        className="w-full min-h-[48px] px-3.5 py-2.5 rounded-[14px] border border-[#E8E8ED] bg-[#FFFFFF] text-[15px] text-[#1E2024] placeholder:text-[#6E6E73] outline-none focus:border-2 focus:border-[#E05A4F]"
+                      />
+                    </div>
 
-                      <div className="flex flex-col gap-1.5">
-                        <label
-                          htmlFor="field-ferias-ano"
-                          className="text-sm font-bold text-[#1F1F1F]"
-                        >
-                          Ano económico referente</label>
-                        <input
-                          id="field-ferias-ano"
-                          type="number"
-                          required
-                          value={anoFerias}
-                          onChange={(e) => setAnoFerias(e.target.value)}
-                          className="w-full min-h-[52px] px-3.5 py-2.5 rounded-[10px] border border-[#C4C7C5] bg-[#FFFFFF] focus:bg-white text-[16px] text-[#1F1F1F] outline-none focus:border-2 focus:border-[#E05A4F]"
-                        />
-                      </div>
+                    <div className="flex flex-col gap-1.5">
+                      <label htmlFor="field-coloc-grau" className="text-sm font-bold text-[#1E2024]">
+                        Grau
+                      </label>
+                      <input
+                        id="field-coloc-grau"
+                        type="text"
+                        required
+                        value={grau}
+                        onChange={(e) => setGrau(e.target.value)}
+                        placeholder="Ex.: 13º Grau"
+                        className="w-full min-h-[48px] px-3.5 py-2.5 rounded-[14px] border border-[#E8E8ED] bg-[#FFFFFF] text-[15px] text-[#1E2024] placeholder:text-[#6E6E73] outline-none focus:border-2 focus:border-[#E05A4F]"
+                      />
+                    </div>
 
-                      <div className="flex flex-col gap-1.5">
-                        <label
-                          htmlFor="field-ferias-dias"
-                          className="text-sm font-bold text-[#1F1F1F]"
-                        >
-                          Número de dias úteis (1 a 90)</label>
-                        <input
-                          id="field-ferias-dias"
-                          type="number"
-                          min={1}
-                          max={90}
-                          required
-                          value={diasFerias}
-                          onChange={(e) => {
-                            const nextDias = e.target.value;
-                            setDiasFerias(nextDias);
-                            const parsed = parseInt(nextDias, 10);
-                            if (iniFerias && parsed >= 1) {
-                              setFimFerias(calculateFimDate(iniFerias, parsed));
-                            }
-                          }}
-                          className="w-full min-h-[52px] px-3.5 py-2.5 rounded-[10px] border border-[#C4C7C5] bg-[#FFFFFF] focus:bg-white text-[16px] text-[#1F1F1F] outline-none focus:border-2 focus:border-[#E05A4F]"
-                        />
-                        <span className="text-[11px] text-[#5F6368]">
-                          Sábados e domingos não contam na duração.
-                        </span>
-                      </div>
+                    <div className="sm:col-span-2 flex flex-col gap-1.5">
+                      <label htmlFor="field-coloc-escola" className="text-sm font-bold text-[#1E2024]">
+                        Escola de colocação / destino
+                      </label>
+                      <input
+                        id="field-coloc-escola"
+                        list="quessua-schools-datalist"
+                        type="text"
+                        required
+                        value={workplace}
+                        onChange={(e) => setWorkplace(e.target.value)}
+                        placeholder="Ex.: Escola Primária n.º 166 – Comuna Sede do Quêssua"
+                        className="w-full min-h-[48px] px-3.5 py-2.5 rounded-[14px] border border-[#E8E8ED] bg-[#FFFFFF] text-[15px] text-[#1E2024] placeholder:text-[#6E6E73] outline-none focus:border-2 focus:border-[#E05A4F]"
+                      />
+                    </div>
+                  </>
+                )}
 
-                      <div className="flex flex-col gap-1.5">
-                        <label
-                          htmlFor="field-ferias-ini"
-                          className="text-sm font-bold text-[#1F1F1F]"
-                        >
-                          Data de início</label>
-                        <SigreDatePicker
-                          id="field-ferias-ini"
-                          value={iniFerias}
-                          onChange={(nextIni) => {
-                            setIniFerias(nextIni);
-                            const parsed = parseInt(diasFerias, 10);
-                            if (nextIni && parsed >= 1) {
-                              setFimFerias(calculateFimDate(nextIni, parsed));
-                            }
-                          }}
-                          className="w-full min-h-[52px] px-3.5 py-2.5 rounded-[10px] border border-[#C4C7C5] bg-[#FFFFFF] focus:bg-white text-[16px] text-[#1F1F1F] outline-none focus:border-2 focus:border-[#E05A4F]"
-                        />
-                      </div>
+                {activeService.category === 'escolares' && (
+                  <>
+                    <div className="sm:col-span-2 flex flex-col gap-1.5">
+                      <label htmlFor="field-student" className="text-sm font-bold text-[#1E2024]">
+                        Nome do aluno
+                      </label>
+                      <input
+                        id="field-student"
+                        type="text"
+                        required
+                        value={student}
+                        onChange={(e) => setStudent(e.target.value)}
+                        placeholder="Nome completo do aluno"
+                        className="w-full min-h-[48px] px-3.5 py-2.5 rounded-[14px] border border-[#E8E8ED] bg-[#FFFFFF] text-[15px] text-[#1E2024] placeholder:text-[#6E6E73] outline-none focus:border-2 focus:border-[#E05A4F]"
+                      />
+                    </div>
 
-                      <div className="flex flex-col gap-1.5">
-                        <label
-                          htmlFor="field-ferias-fim"
-                          className="text-sm font-bold text-[#1F1F1F]"
-                        >
-                          Data de término / regresso</label>
-                        <SigreDatePicker
-                          id="field-ferias-fim"
-                          value={fimFerias}
-                          onChange={(val) => setFimFerias(val)}
-                          className="w-full min-h-[52px] px-3.5 py-2.5 rounded-[10px] border border-[#C4C7C5] bg-[#FFFFFF] focus:bg-white text-[16px] text-[#1F1F1F] outline-none focus:border-2 focus:border-[#E05A4F]"
-                        />
-                        {(() => {
-                          const bd = getGuiaFeriasDateBreakdown(iniFerias, parseInt(diasFerias, 10));
-                          if (!bd) return null;
-                          return (
-                            <span className="text-[11px] text-[#1F1F1F] font-medium">
-                              {bd.businessDays} dias úteis + {bd.weekendDaysExcluded} sábados/domingos excluídos.
-                            </span>
-                          );
-                        })()}
-                      </div>
+                    <div className="sm:col-span-2 flex flex-col gap-1.5">
+                      <label htmlFor="field-school" className="text-sm font-bold text-[#1E2024]">
+                        {activeService.type === 'GUIA_TRANSFERENCIA' ? 'Escola actual' : 'Escola'}
+                      </label>
+                      <input
+                        id="field-school"
+                        list="quessua-schools-datalist"
+                        type="text"
+                        required
+                        value={school}
+                        onChange={(e) => setSchool(e.target.value)}
+                        placeholder={
+                          activeService.type === 'GUIA_TRANSFERENCIA'
+                            ? 'Escola de origem'
+                            : 'Escola onde o aluno está matriculado'
+                        }
+                        className="w-full min-h-[48px] px-3.5 py-2.5 rounded-[14px] border border-[#E8E8ED] bg-[#FFFFFF] text-[15px] text-[#1E2024] placeholder:text-[#6E6E73] outline-none focus:border-2 focus:border-[#E05A4F]"
+                      />
+                    </div>
 
-                      <div className="flex flex-col gap-1.5">
-                        <label
-                          htmlFor="field-ferias-data-emissao"
-                          className="text-sm font-bold text-[#1F1F1F]"
-                        >
-                          Data de emissão
-                        </label>
-                        <SigreDatePicker
-                          id="field-ferias-data-emissao"
-                          value={dataEmissao}
-                          onChange={(val) => setDataEmissao(val)}
-                          className="w-full min-h-[52px] px-3.5 py-2.5 rounded-[10px] border border-[#C4C7C5] bg-[#FFFFFF] focus:bg-white text-[16px] text-[#1F1F1F] outline-none focus:border-2 focus:border-[#E05A4F]"
-                        />
-                      </div>
-                    </>
-                  )}
+                    <div className="sm:col-span-2 flex flex-col gap-1.5">
+                      <label htmlFor="field-student-bi" className="text-sm font-bold text-[#1E2024]">
+                        N.º de Matrícula ou B.I. do Aluno (opcional)
+                      </label>
+                      <input
+                        id="field-student-bi"
+                        type="text"
+                        value={studentBiOrProcesso}
+                        onChange={(e) => setStudentBiOrProcesso(e.target.value)}
+                        placeholder="Ex.: MAT-2026-1001 ou n.º do Bilhete"
+                        className="w-full min-h-[48px] px-3.5 py-2.5 rounded-[14px] border border-[#E8E8ED] bg-[#FFFFFF] text-[15px] text-[#1E2024] placeholder:text-[#6E6E73] outline-none focus:border-2 focus:border-[#E05A4F]"
+                      />
+                    </div>
 
-                  {/* ===========================================================
-                      4. GUIA DE COLOCAÇÃO (Exact parity with GuiaColocacaoSection.tsx)
-                      =========================================================== */}
-                  {activeService.type === 'GUIA_COLOCACAO' && (
-                    <>
-                      <div className="sm:col-span-2 pt-2 pb-1 border-b border-[#E1E3E8]">
-                        <span className="text-xs font-bold text-[#5F6368]">
-                          1. Dados do Docente e Escola de Colocação
-                        </span>
-                      </div>
-
-                      <div className="flex flex-col gap-1.5">
-                        <label
-                          htmlFor="field-coloc-agente"
-                          className="text-sm font-bold text-[#1F1F1F]"
-                        >
-                          Número de Agente</label>
-                        <input
-                          id="field-coloc-agente"
-                          type="text"
-                          required
-                          value={employeeAgente}
-                          onChange={(e) => setEmployeeAgente(e.target.value)}
-                          placeholder="Ex.: 9289000"
-                          className="w-full min-h-[52px] px-3.5 py-2.5 rounded-[10px] border border-[#C4C7C5] bg-[#FFFFFF] focus:bg-white text-[16px] text-[#1F1F1F] outline-none focus:border-2 focus:border-[#E05A4F]"
-                        />
-                      </div>
-
-                      <div className="flex flex-col gap-1.5">
-                        <label
-                          htmlFor="field-coloc-cat"
-                          className="text-sm font-bold text-[#1F1F1F]"
-                        >
-                          Categoria profissional</label>
-                        <input
-                          id="field-coloc-cat"
-                          type="text"
-                          required
-                          value={employeeCategory}
-                          onChange={(e) => setEmployeeCategory(e.target.value)}
-                          placeholder="Ex.: P.E.P.E.S."
-                          className="w-full min-h-[52px] px-3.5 py-2.5 rounded-[10px] border border-[#C4C7C5] bg-[#FFFFFF] focus:bg-white text-[16px] text-[#1F1F1F] outline-none focus:border-2 focus:border-[#E05A4F]"
-                        />
-                      </div>
-
-                      <div className="flex flex-col gap-1.5">
-                        <label
-                          htmlFor="field-coloc-grau"
-                          className="text-sm font-bold text-[#1F1F1F]"
-                        >
-                          Grau</label>
-                        <input
-                          id="field-coloc-grau"
-                          type="text"
-                          required
-                          value={grau}
-                          onChange={(e) => setGrau(e.target.value)}
-                          placeholder="Ex.: 13º Grau"
-                          className="w-full min-h-[52px] px-3.5 py-2.5 rounded-[10px] border border-[#C4C7C5] bg-[#FFFFFF] focus:bg-white text-[16px] text-[#1F1F1F] outline-none focus:border-2 focus:border-[#E05A4F]"
-                        />
-                      </div>
-
-                      <div className="flex flex-col gap-1.5">
-                        <label
-                          htmlFor="field-coloc-data-emissao"
-                          className="text-sm font-bold text-[#1F1F1F]"
-                        >
-                          Data de emissão
-                        </label>
-                        <SigreDatePicker
-                          id="field-coloc-data-emissao"
-                          value={dataEmissao}
-                          onChange={(val) => setDataEmissao(val)}
-                          className="w-full min-h-[52px] px-3.5 py-2.5 rounded-[10px] border border-[#C4C7C5] bg-[#FFFFFF] focus:bg-white text-[16px] text-[#1F1F1F] outline-none focus:border-2 focus:border-[#E05A4F]"
-                        />
-                      </div>
-
-                      <div className="sm:col-span-2 flex flex-col gap-1.5">
-                        <label
-                          htmlFor="field-coloc-escola"
-                          className="text-sm font-bold text-[#1F1F1F]"
-                        >
-                          Escola de colocação / destino</label>
-                        <input
-                          id="field-coloc-escola"
-                          list="quessua-schools-datalist"
-                          type="text"
-                          required
-                          value={workplace}
-                          onChange={(e) => setWorkplace(e.target.value)}
-                          placeholder="Ex.: Escola Primária n.º 166 – Comuna Sede do Quêssua"
-                          className="w-full min-h-[52px] px-3.5 py-2.5 rounded-[10px] border border-[#C4C7C5] bg-[#FFFFFF] focus:bg-white text-[16px] text-[#1F1F1F] outline-none focus:border-2 focus:border-[#E05A4F]"
-                        />
-                      </div>
-                    </>
-                  )}
-
-                  {/* Escolares Specific Fields */}
-                  {activeService.category === 'escolares' && (
-                    <>
-                      <div className="sm:col-span-2 flex flex-col gap-1.5">
-                        <label htmlFor="field-student" className="text-sm font-bold text-[#1F1F1F]">
-                          Nome do aluno</label>
-                        <input
-                          id="field-student"
-                          type="text"
-                          required
-                          value={student}
-                          onChange={(e) => setStudent(e.target.value)}
-                          placeholder="Nome completo do aluno"
-                          className="w-full min-h-[52px] px-3.5 py-2.5 rounded-[10px] border border-[#C4C7C5] bg-[#FFFFFF] focus:bg-white text-[16px] text-[#1F1F1F] outline-none focus:border-2 focus:border-[#E05A4F]"
-                        />
-                      </div>
-
-                      <div className="sm:col-span-2 flex flex-col gap-1.5">
-                        <label htmlFor="field-school" className="text-sm font-bold text-[#1F1F1F]">
-                          {activeService.type === 'GUIA_TRANSFERENCIA' ? 'Escola actual' : 'Escola'}
-                        </label>
-                        <input
-                          id="field-school"
-                          list="quessua-schools-datalist"
-                          type="text"
-                          required
-                          value={school}
-                          onChange={(e) => setSchool(e.target.value)}
-                          placeholder={
-                            activeService.type === 'GUIA_TRANSFERENCIA'
-                              ? 'Escola de origem'
-                              : 'Escola onde o aluno está matriculado'
-                          }
-                          className="w-full min-h-[52px] px-3.5 py-2.5 rounded-[10px] border border-[#C4C7C5] bg-[#FFFFFF] focus:bg-white text-[16px] text-[#1F1F1F] outline-none focus:border-2 focus:border-[#E05A4F]"
-                        />
-                      </div>
-
-                      <div className="sm:col-span-2 flex flex-col gap-1.5">
-                        <label htmlFor="field-student-bi" className="text-sm font-bold text-[#1F1F1F]">
-                          N.º de Matrícula ou B.I. do Aluno (opcional)
-                        </label>
-                        <input
-                          id="field-student-bi"
-                          type="text"
-                          value={studentBiOrProcesso}
-                          onChange={(e) => setStudentBiOrProcesso(e.target.value)}
-                          placeholder="Ex.: MAT-2026-1001 ou n.º do Bilhete"
-                          className="w-full min-h-[52px] px-3.5 py-2.5 rounded-[10px] border border-[#C4C7C5] bg-[#FFFFFF] focus:bg-white text-[16px] text-[#1F1F1F] outline-none focus:border-2 focus:border-[#E05A4F]"
-                        />
-                      </div>
-
-                      {modalEnrollmentCheck && (
-                        <div
-                          className={`sm:col-span-2 p-3.5 rounded-[16px] border text-xs flex items-start gap-2.5 ${
-                            modalEnrollmentCheck.isEnrolled
-                              ? 'bg-[#F3F5F8] border-[#E1E3E8] text-[#1F1F1F]'
-                              : 'bg-[#E05A4F]/10 border-[#E05A4F]/25 text-[#E05A4F]'
-                          }`}
-                        >
-                          {modalEnrollmentCheck.isEnrolled ? (
-                            <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5 text-[#1F1F1F]" />
-                          ) : (
-                            <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-[#E05A4F]" />
-                          )}
-                          <div>
-                            <div className="font-bold">
-                              {modalEnrollmentCheck.isEnrolled
-                                ? `Matrícula confirmada nesta escola: ${modalEnrollmentCheck.classe} (${modalEnrollmentCheck.turma}, ${modalEnrollmentCheck.turno})`
-                                : 'Aluno não consta como matriculado nesta escola'}
-                            </div>
-                            <div className="mt-0.5 text-[11px] opacity-90 flex flex-wrap gap-x-3 gap-y-0.5">
-                              {modalEnrollmentCheck.isEnrolled ? (
-                                <>
-                                  <span>Aluno: {modalEnrollmentCheck.matchedName}</span>
-                                  <span>N.º Matrícula: {modalEnrollmentCheck.codigoMatricula}</span>
-                                </>
-                              ) : (
-                                <span>{modalEnrollmentCheck.reason}</span>
-                              )}
-                            </div>
+                    {modalEnrollmentCheck && (
+                      <div
+                        className={`sm:col-span-2 p-3.5 rounded-[14px] border text-xs flex items-start gap-2.5 ${
+                          modalEnrollmentCheck.isEnrolled
+                            ? 'bg-[#F3F5F8] border-[#E8E8ED] text-[#1E2024]'
+                            : 'bg-[#FDECEB] border-[#E05A4F]/25 text-[#C94237]'
+                        }`}
+                      >
+                        {modalEnrollmentCheck.isEnrolled ? (
+                          <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5 text-[#1E2024]" />
+                        ) : (
+                          <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-[#E05A4F]" />
+                        )}
+                        <div>
+                          <div className="font-bold">
+                            {modalEnrollmentCheck.isEnrolled
+                              ? `Matrícula confirmada nesta escola: ${modalEnrollmentCheck.classe} (${modalEnrollmentCheck.turma}, ${modalEnrollmentCheck.turno})`
+                              : 'Aluno não consta como matriculado nesta escola'}
+                          </div>
+                          <div className="mt-0.5 text-[11px] opacity-90 flex flex-wrap gap-x-3 gap-y-0.5">
+                            {modalEnrollmentCheck.isEnrolled ? (
+                              <>
+                                <span>Aluno: {modalEnrollmentCheck.matchedName}</span>
+                                <span>N.º Matrícula: {modalEnrollmentCheck.codigoMatricula}</span>
+                              </>
+                            ) : (
+                              <span>{modalEnrollmentCheck.reason}</span>
+                            )}
                           </div>
                         </div>
-                      )}
-
-                      <div className="flex flex-col gap-1.5">
-                        <label htmlFor="field-classe" className="text-sm font-bold text-[#1F1F1F]">
-                          Classe
-                        </label>
-                        <select
-                          id="field-classe"
-                          value={studentClasse}
-                          onChange={(e) => setStudentClasse(e.target.value)}
-                          className="w-full min-h-[52px] px-3.5 py-2.5 rounded-[10px] border border-[#C4C7C5] bg-[#FFFFFF] focus:bg-white text-[16px] text-[#1F1F1F] outline-none focus:border-2 focus:border-[#E05A4F]"
-                        >
-                          {[
-                            '1ª Classe',
-                            '2ª Classe',
-                            '3ª Classe',
-                            '4ª Classe',
-                            '5ª Classe',
-                            '6ª Classe',
-                            '7ª Classe',
-                            '8ª Classe',
-                            '9ª Classe',
-                            '10ª Classe',
-                            '11ª Classe',
-                            '12ª Classe',
-                          ].map((c) => (
-                            <option key={c} value={c}>
-                              {c}
-                            </option>
-                          ))}
-                        </select>
                       </div>
+                    )}
+                  </>
+                )}
+              </div>
+            )}
 
+            {/* PASSO 3: DADOS ESPECÍFICOS DO DOCUMENTO */}
+            {modalStep === 3 && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                {activeService.type === 'DECLARACAO_SERVICO' && (
+                  <>
+                    <div className="flex flex-col gap-1.5">
+                      <label htmlFor="field-banco" className="text-sm font-bold text-[#1E2024]">
+                        Banco
+                      </label>
+                      <select
+                        id="field-banco"
+                        value={banco}
+                        onChange={(e) => setBanco(e.target.value)}
+                        className="w-full min-h-[48px] px-3.5 py-2.5 rounded-[14px] border border-[#E8E8ED] bg-[#FFFFFF] text-[15px] text-[#1E2024] outline-none focus:border-2 focus:border-[#E05A4F]"
+                      >
+                        {ANGOLA_BANCOS_SERVICO.map((b) => (
+                          <option key={b} value={b}>
+                            {b}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    {banco === 'Outro' && (
                       <div className="flex flex-col gap-1.5">
-                        <label htmlFor="field-turma" className="text-sm font-bold text-[#1F1F1F]">
-                          Turma
+                        <label htmlFor="field-banco-outro" className="text-sm font-bold text-[#1E2024]">
+                          Nome do banco (se escolheu Outro)
                         </label>
                         <input
-                          id="field-turma"
+                          id="field-banco-outro"
                           type="text"
-                          value={studentTurma}
-                          onChange={(e) => setStudentTurma(e.target.value)}
-                          placeholder="Ex.: Turma A"
-                          className="w-full min-h-[52px] px-3.5 py-2.5 rounded-[10px] border border-[#C4C7C5] bg-[#FFFFFF] focus:bg-white text-[16px] text-[#1F1F1F] outline-none focus:border-2 focus:border-[#E05A4F]"
+                          required
+                          value={bancoOutro}
+                          onChange={(e) => setBancoOutro(e.target.value)}
+                          placeholder="Ex.: Banco Yetu"
+                          className="w-full min-h-[48px] px-3.5 py-2.5 rounded-[14px] border border-[#E8E8ED] bg-[#FFFFFF] text-[15px] text-[#1E2024] placeholder:text-[#6E6E73] outline-none focus:border-2 focus:border-[#E05A4F]"
                         />
                       </div>
+                    )}
 
-                      {activeService.type === 'BOLETIM_NOTAS' && (
-                        <div className="sm:col-span-2 flex flex-col gap-1.5">
-                          <label htmlFor="field-term" className="text-sm font-bold text-[#1F1F1F]">
-                            Trimestre
-                          </label>
-                          <select
-                            id="field-term"
-                            required
-                            value={term}
-                            onChange={(e) => setTerm(e.target.value)}
-                            className="w-full min-h-[52px] px-3.5 py-2.5 rounded-[10px] border border-[#C4C7C5] bg-[#FFFFFF] focus:bg-white text-[16px] text-[#1F1F1F] outline-none focus:border-2 focus:border-[#E05A4F]"
-                          >
-                            <option value="1.º Trimestre">1.º Trimestre</option>
-                            <option value="2.º Trimestre">2.º Trimestre</option>
-                            <option value="3.º Trimestre">3.º Trimestre</option>
-                            <option value="Pauta Final (Anual)">Pauta Final (Anual)</option>
-                          </select>
-                        </div>
-                      )}
+                    <div className={`flex flex-col gap-1.5 ${banco === 'Outro' ? 'sm:col-span-2' : ''}`}>
+                      <label htmlFor="field-conta" className="text-sm font-bold text-[#1E2024]">
+                        Número de conta bancária
+                      </label>
+                      <input
+                        id="field-conta"
+                        type="text"
+                        required
+                        value={conta}
+                        onChange={(e) => setConta(e.target.value)}
+                        placeholder="Ex.: 14718193110001"
+                        className="w-full min-h-[48px] px-3.5 py-2.5 rounded-[14px] border border-[#E8E8ED] bg-[#FFFFFF] text-[15px] text-[#1E2024] placeholder:text-[#6E6E73] outline-none focus:border-2 focus:border-[#E05A4F]"
+                      />
+                    </div>
 
-                      {activeService.type === 'DECLARACAO_MATRICULA' && (
-                        <div className="sm:col-span-2 flex flex-col gap-1.5">
-                          <label htmlFor="field-year" className="text-sm font-bold text-[#1F1F1F]">
-                            Ano lectivo
-                          </label>
-                          <input
-                            id="field-year"
-                            type="text"
-                            required
-                            value={year}
-                            onChange={(e) => setYear(e.target.value)}
-                            placeholder="Ex.: 2026"
-                            className="w-full min-h-[52px] px-3.5 py-2.5 rounded-[10px] border border-[#C4C7C5] bg-[#FFFFFF] focus:bg-white text-[16px] text-[#1F1F1F] outline-none focus:border-2 focus:border-[#E05A4F]"
-                          />
-                        </div>
-                      )}
+                    <div className="sm:col-span-2 flex flex-col gap-1.5">
+                      <label htmlFor="field-salario" className="text-sm font-bold text-[#1E2024]">
+                        Salário líquido mensal (Kz)
+                      </label>
+                      <input
+                        id="field-salario"
+                        type="text"
+                        inputMode="decimal"
+                        required
+                        value={salario}
+                        onChange={(e) => setSalario(e.target.value)}
+                        onBlur={() => setSalario((prev) => normalizeSalaryKzInput(prev))}
+                        placeholder="Ex.: 219.000,00"
+                        className="w-full min-h-[48px] px-3.5 py-2.5 rounded-[14px] border border-[#E8E8ED] bg-[#FFFFFF] text-[15px] text-[#1E2024] placeholder:text-[#6E6E73] outline-none focus:border-2 focus:border-[#E05A4F] tabular-nums"
+                      />
+                      <SalaryKzLiveGuide
+                        value={salario}
+                        required
+                        onApplyNormalized={(formatted) => setSalario(formatted)}
+                      />
+                    </div>
+                  </>
+                )}
 
-                      {activeService.type === 'GUIA_TRANSFERENCIA' && (
-                        <div className="sm:col-span-2 flex flex-col gap-1.5">
-                          <label
-                            htmlFor="field-destination-school"
-                            className="text-sm font-bold text-[#1F1F1F]"
-                          >
-                            Escola pretendida
-                          </label>
-                          <input
-                            id="field-destination-school"
-                            list="quessua-schools-datalist"
-                            type="text"
-                            required
-                            value={destinationSchool}
-                            onChange={(e) => setDestinationSchool(e.target.value)}
-                            placeholder="Escola de destino"
-                            className="w-full min-h-[52px] px-3.5 py-2.5 rounded-[10px] border border-[#C4C7C5] bg-[#FFFFFF] focus:bg-white text-[16px] text-[#1F1F1F] outline-none focus:border-2 focus:border-[#E05A4F]"
-                          />
-                        </div>
-                      )}
-                    </>
-                  )}
+                {(activeService.type === 'DECLARACAO_EFECTIVIDADE' ||
+                  activeService.type === 'DECLARACAO_SERVICO') && (
+                  <>
+                    <div className="sm:col-span-2 flex flex-col gap-1.5">
+                      <label htmlFor="field-purpose" className="text-sm font-bold text-[#1E2024]">
+                        Finalidade da declaração
+                      </label>
+                      <SigreAutoTextarea
+                        id="field-purpose"
+                        minRows={2}
+                        required
+                        value={purpose}
+                        onChange={(e) => setPurpose(e.target.value)}
+                        placeholder={
+                          activeService.type === 'DECLARACAO_SERVICO'
+                            ? 'Ex.: à regularização da conta bancária'
+                            : 'Ex.: Instrução do processo de candidatura ao Concurso Público de Acesso e de Ingresso Interno no Sector da Educação'
+                        }
+                        className="w-full px-3.5 py-2.5 rounded-[14px] border border-[#E8E8ED] bg-[#FFFFFF] text-[15px] text-[#1E2024] placeholder:text-[#6E6E73] outline-none focus:border-2 focus:border-[#E05A4F]"
+                      />
+                      <ServicePurposeSelector
+                        serviceType={activeService.type}
+                        value={purpose}
+                        onSelect={(text) => setPurpose(text)}
+                      />
+                    </div>
 
-                  {/* Notes */}
-                  <div className="sm:col-span-2 flex flex-col gap-1.5">
-                    <label htmlFor="field-notes" className="text-sm font-bold text-[#1F1F1F]">
-                      Observações (opcional)
-                    </label>
-                    <SigreAutoTextarea
-                      id="field-notes"
-                      minRows={3}
-                      value={notes}
-                      onChange={(e) => setNotes(e.target.value)}
-                      placeholder="Informação adicional relevante para o pedido"
-                      className="w-full px-3.5 py-2.5 rounded-[10px] border border-[#C4C7C5] bg-[#FFFFFF] focus:bg-white text-[16px] text-[#1F1F1F] outline-none focus:border-2 focus:border-[#E05A4F]"
-                    />
+                    <div className="flex flex-col gap-1.5">
+                      <label htmlFor="field-local-emissao" className="text-sm font-bold text-[#1E2024]">
+                        Local de emissão
+                      </label>
+                      <input
+                        id="field-local-emissao"
+                        type="text"
+                        value={local}
+                        onChange={(e) => setLocal(e.target.value)}
+                        placeholder="Quêssua"
+                        className="w-full min-h-[48px] px-3.5 py-2.5 rounded-[14px] border border-[#E8E8ED] bg-[#FFFFFF] text-[15px] text-[#1E2024] placeholder:text-[#6E6E73] outline-none focus:border-2 focus:border-[#E05A4F]"
+                      />
+                    </div>
+
+                    <div className="flex flex-col gap-1.5">
+                      <label htmlFor="field-data-emissao" className="text-sm font-bold text-[#1E2024]">
+                        Data de emissão
+                      </label>
+                      <SigreDatePicker
+                        id="field-data-emissao"
+                        value={dataEmissao}
+                        onChange={(val) => setDataEmissao(val)}
+                        className="w-full min-h-[48px] px-3.5 py-2.5 rounded-[14px] border border-[#E8E8ED] bg-[#FFFFFF] text-[15px] text-[#1E2024] outline-none focus:border-2 focus:border-[#E05A4F]"
+                      />
+                    </div>
+                  </>
+                )}
+
+                {activeService.type === 'GUIA_FERIAS' && (
+                  <>
+                    <div className="flex flex-col gap-1.5">
+                      <label htmlFor="field-ferias-tipolic" className="text-sm font-bold text-[#1E2024]">
+                        Tipo de licença
+                      </label>
+                      <select
+                        id="field-ferias-tipolic"
+                        value={tipolic}
+                        onChange={(e) => setTipolic(e.target.value)}
+                        className="w-full min-h-[48px] px-3.5 py-2.5 rounded-[14px] border border-[#E8E8ED] bg-[#FFFFFF] text-[15px] text-[#1E2024] outline-none focus:border-2 focus:border-[#E05A4F]"
+                      >
+                        <option value="Licença Disciplinar (férias)">Licença Disciplinar (férias)</option>
+                        <option value="Licença Registada">Licença Registada</option>
+                        <option value="Licença de Parto">Licença de Parto</option>
+                      </select>
+                    </div>
+
+                    <div className="flex flex-col gap-1.5">
+                      <label htmlFor="field-ferias-ano" className="text-sm font-bold text-[#1E2024]">
+                        Ano económico referente
+                      </label>
+                      <input
+                        id="field-ferias-ano"
+                        type="number"
+                        required
+                        value={anoFerias}
+                        onChange={(e) => setAnoFerias(e.target.value)}
+                        className="w-full min-h-[48px] px-3.5 py-2.5 rounded-[14px] border border-[#E8E8ED] bg-[#FFFFFF] text-[15px] text-[#1E2024] outline-none focus:border-2 focus:border-[#E05A4F]"
+                      />
+                    </div>
+
+                    <div className="flex flex-col gap-1.5">
+                      <label htmlFor="field-ferias-dias" className="text-sm font-bold text-[#1E2024]">
+                        Número de dias úteis (1 a 90)
+                      </label>
+                      <input
+                        id="field-ferias-dias"
+                        type="number"
+                        min={1}
+                        max={90}
+                        required
+                        value={diasFerias}
+                        onChange={(e) => {
+                          const nextDias = e.target.value;
+                          setDiasFerias(nextDias);
+                          const parsed = parseInt(nextDias, 10);
+                          if (iniFerias && parsed >= 1) {
+                            setFimFerias(calculateFimDate(iniFerias, parsed));
+                          }
+                        }}
+                        className="w-full min-h-[48px] px-3.5 py-2.5 rounded-[14px] border border-[#E8E8ED] bg-[#FFFFFF] text-[15px] text-[#1E2024] outline-none focus:border-2 focus:border-[#E05A4F]"
+                      />
+                      <span className="text-[11px] text-[#6E6E73]">
+                        Sábados e domingos não contam na duração.
+                      </span>
+                    </div>
+
+                    <div className="flex flex-col gap-1.5">
+                      <label htmlFor="field-ferias-ini" className="text-sm font-bold text-[#1E2024]">
+                        Data de início
+                      </label>
+                      <SigreDatePicker
+                        id="field-ferias-ini"
+                        value={iniFerias}
+                        onChange={(nextIni) => {
+                          setIniFerias(nextIni);
+                          const parsed = parseInt(diasFerias, 10);
+                          if (nextIni && parsed >= 1) {
+                            setFimFerias(calculateFimDate(nextIni, parsed));
+                          }
+                        }}
+                        className="w-full min-h-[48px] px-3.5 py-2.5 rounded-[14px] border border-[#E8E8ED] bg-[#FFFFFF] text-[15px] text-[#1E2024] outline-none focus:border-2 focus:border-[#E05A4F]"
+                      />
+                    </div>
+
+                    <div className="flex flex-col gap-1.5">
+                      <label htmlFor="field-ferias-fim" className="text-sm font-bold text-[#1E2024]">
+                        Data de término / regresso
+                      </label>
+                      <SigreDatePicker
+                        id="field-ferias-fim"
+                        value={fimFerias}
+                        onChange={(val) => setFimFerias(val)}
+                        className="w-full min-h-[48px] px-3.5 py-2.5 rounded-[14px] border border-[#E8E8ED] bg-[#FFFFFF] text-[15px] text-[#1E2024] outline-none focus:border-2 focus:border-[#E05A4F]"
+                      />
+                      {(() => {
+                        const bd = getGuiaFeriasDateBreakdown(iniFerias, parseInt(diasFerias, 10));
+                        if (!bd) return null;
+                        return (
+                          <span className="text-[11px] text-[#1E2024] font-medium">
+                            {bd.businessDays} dias úteis + {bd.weekendDaysExcluded} sábados/domingos excluídos.
+                          </span>
+                        );
+                      })()}
+                    </div>
+
+                    <div className="flex flex-col gap-1.5">
+                      <label htmlFor="field-ferias-data-emissao" className="text-sm font-bold text-[#1E2024]">
+                        Data de emissão
+                      </label>
+                      <SigreDatePicker
+                        id="field-ferias-data-emissao"
+                        value={dataEmissao}
+                        onChange={(val) => setDataEmissao(val)}
+                        className="w-full min-h-[48px] px-3.5 py-2.5 rounded-[14px] border border-[#E8E8ED] bg-[#FFFFFF] text-[15px] text-[#1E2024] outline-none focus:border-2 focus:border-[#E05A4F]"
+                      />
+                    </div>
+                  </>
+                )}
+
+                {activeService.type === 'GUIA_COLOCACAO' && (
+                  <>
+                    <div className="flex flex-col gap-1.5">
+                      <label htmlFor="field-coloc-data-emissao" className="text-sm font-bold text-[#1E2024]">
+                        Data de emissão
+                      </label>
+                      <SigreDatePicker
+                        id="field-coloc-data-emissao"
+                        value={dataEmissao}
+                        onChange={(val) => setDataEmissao(val)}
+                        className="w-full min-h-[48px] px-3.5 py-2.5 rounded-[14px] border border-[#E8E8ED] bg-[#FFFFFF] text-[15px] text-[#1E2024] outline-none focus:border-2 focus:border-[#E05A4F]"
+                      />
+                    </div>
+                    <div className="sm:col-span-2 flex flex-col gap-1.5">
+                      <label htmlFor="field-coloc-purpose" className="text-sm font-bold text-[#1E2024]">
+                        Finalidade / enquadramento (opcional)
+                      </label>
+                      <input
+                        id="field-coloc-purpose"
+                        type="text"
+                        value={purpose}
+                        onChange={(e) => setPurpose(e.target.value)}
+                        placeholder="Ex.: Colocação no quadro docente municipal"
+                        className="w-full min-h-[48px] px-3.5 py-2.5 rounded-[14px] border border-[#E8E8ED] bg-[#FFFFFF] text-[15px] text-[#1E2024] placeholder:text-[#6E6E73] outline-none focus:border-2 focus:border-[#E05A4F]"
+                      />
+                    </div>
+                  </>
+                )}
+
+                {activeService.category === 'escolares' && (
+                  <>
+                    <div className="flex flex-col gap-1.5">
+                      <label htmlFor="field-classe" className="text-sm font-bold text-[#1E2024]">
+                        Classe
+                      </label>
+                      <select
+                        id="field-classe"
+                        value={studentClasse}
+                        onChange={(e) => setStudentClasse(e.target.value)}
+                        className="w-full min-h-[48px] px-3.5 py-2.5 rounded-[14px] border border-[#E8E8ED] bg-[#FFFFFF] text-[15px] text-[#1E2024] outline-none focus:border-2 focus:border-[#E05A4F]"
+                      >
+                        {[
+                          '1ª Classe',
+                          '2ª Classe',
+                          '3ª Classe',
+                          '4ª Classe',
+                          '5ª Classe',
+                          '6ª Classe',
+                          '7ª Classe',
+                          '8ª Classe',
+                          '9ª Classe',
+                          '10ª Classe',
+                          '11ª Classe',
+                          '12ª Classe',
+                        ].map((c) => (
+                          <option key={c} value={c}>
+                            {c}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div className="flex flex-col gap-1.5">
+                      <label htmlFor="field-turma" className="text-sm font-bold text-[#1E2024]">
+                        Turma
+                      </label>
+                      <input
+                        id="field-turma"
+                        type="text"
+                        value={studentTurma}
+                        onChange={(e) => setStudentTurma(e.target.value)}
+                        placeholder="Ex.: Turma A"
+                        className="w-full min-h-[48px] px-3.5 py-2.5 rounded-[14px] border border-[#E8E8ED] bg-[#FFFFFF] text-[15px] text-[#1E2024] placeholder:text-[#6E6E73] outline-none focus:border-2 focus:border-[#E05A4F]"
+                      />
+                    </div>
+
+                    {activeService.type === 'BOLETIM_NOTAS' && (
+                      <div className="sm:col-span-2 flex flex-col gap-1.5">
+                        <label htmlFor="field-term" className="text-sm font-bold text-[#1E2024]">
+                          Trimestre
+                        </label>
+                        <select
+                          id="field-term"
+                          required
+                          value={term}
+                          onChange={(e) => setTerm(e.target.value)}
+                          className="w-full min-h-[48px] px-3.5 py-2.5 rounded-[14px] border border-[#E8E8ED] bg-[#FFFFFF] text-[15px] text-[#1E2024] outline-none focus:border-2 focus:border-[#E05A4F]"
+                        >
+                          <option value="1.º Trimestre">1.º Trimestre</option>
+                          <option value="2.º Trimestre">2.º Trimestre</option>
+                          <option value="3.º Trimestre">3.º Trimestre</option>
+                          <option value="Pauta Final (Anual)">Pauta Final (Anual)</option>
+                        </select>
+                      </div>
+                    )}
+
+                    {activeService.type === 'DECLARACAO_MATRICULA' && (
+                      <div className="sm:col-span-2 flex flex-col gap-1.5">
+                        <label htmlFor="field-year" className="text-sm font-bold text-[#1E2024]">
+                          Ano lectivo
+                        </label>
+                        <input
+                          id="field-year"
+                          type="text"
+                          required
+                          value={year}
+                          onChange={(e) => setYear(e.target.value)}
+                          placeholder="Ex.: 2026"
+                          className="w-full min-h-[48px] px-3.5 py-2.5 rounded-[14px] border border-[#E8E8ED] bg-[#FFFFFF] text-[15px] text-[#1E2024] placeholder:text-[#6E6E73] outline-none focus:border-2 focus:border-[#E05A4F]"
+                        />
+                      </div>
+                    )}
+
+                    {activeService.type === 'GUIA_TRANSFERENCIA' && (
+                      <div className="sm:col-span-2 flex flex-col gap-1.5">
+                        <label htmlFor="field-destination-school" className="text-sm font-bold text-[#1E2024]">
+                          Escola pretendida
+                        </label>
+                        <input
+                          id="field-destination-school"
+                          list="quessua-schools-datalist"
+                          type="text"
+                          required
+                          value={destinationSchool}
+                          onChange={(e) => setDestinationSchool(e.target.value)}
+                          placeholder="Escola de destino"
+                          className="w-full min-h-[48px] px-3.5 py-2.5 rounded-[14px] border border-[#E8E8ED] bg-[#FFFFFF] text-[15px] text-[#1E2024] placeholder:text-[#6E6E73] outline-none focus:border-2 focus:border-[#E05A4F]"
+                        />
+                      </div>
+                    )}
+                  </>
+                )}
+              </div>
+            )}
+
+            {/* PASSO 4: REVISÃO & SUBMISSÃO */}
+            {modalStep === 4 && (
+              <div className="space-y-4">
+                <div className="rounded-[18px] border border-[#E8E8ED] bg-[#F3F5F8] p-4 space-y-2.5">
+                  <div className="flex items-center justify-between gap-2 pb-2 border-b border-[#E8E8ED]">
+                    <span className="text-xs font-bold uppercase tracking-wider text-[#6E6E73]">
+                      Revisão do pedido
+                    </span>
+                    <span className="text-xs font-bold text-[#1E2024]">{activeService.destination}</span>
                   </div>
+                  <dl className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-2.5 text-xs">
+                    <div>
+                      <dt className="text-[#6E6E73]">Requerente</dt>
+                      <dd className="font-bold text-[#1E2024] mt-0.5">{requester || '—'}</dd>
+                    </div>
+                    <div>
+                      <dt className="text-[#6E6E73]">Contacto</dt>
+                      <dd className="font-bold text-[#1E2024] mt-0.5">{phone || '—'}</dd>
+                    </div>
+                    {email && (
+                      <div className="sm:col-span-2">
+                        <dt className="text-[#6E6E73]">E-mail</dt>
+                        <dd className="font-bold text-[#1E2024] mt-0.5">{email}</dd>
+                      </div>
+                    )}
+                    {activeService.category === 'funcionarios' ? (
+                      <>
+                        <div>
+                          <dt className="text-[#6E6E73]">N.º Agente / B.I.</dt>
+                          <dd className="font-bold text-[#1E2024] mt-0.5">
+                            {[employeeAgente, employeeBi].filter(Boolean).join(' · ') || '—'}
+                          </dd>
+                        </div>
+                        <div>
+                          <dt className="text-[#6E6E73]">Unidade</dt>
+                          <dd className="font-bold text-[#1E2024] mt-0.5">
+                            {workplace || `${tipoesc} N.º ${nesc}${localEscola ? ` · ${localEscola}` : ''}`}
+                          </dd>
+                        </div>
+                        <div>
+                          <dt className="text-[#6E6E73]">Função / Categoria / Grau</dt>
+                          <dd className="font-bold text-[#1E2024] mt-0.5">
+                            {[funcao, employeeCategory, grau].filter(Boolean).join(' · ') || '—'}
+                          </dd>
+                        </div>
+                        {(activeService.type === 'DECLARACAO_EFECTIVIDADE' ||
+                          activeService.type === 'DECLARACAO_SERVICO') && (
+                          <div>
+                            <dt className="text-[#6E6E73]">Filiação & Naturalidade</dt>
+                            <dd className="font-bold text-[#1E2024] mt-0.5">
+                              {[pai ? `Pai: ${pai}` : '', mae ? `Mãe: ${mae}` : '', naturalidade, provNat]
+                                .filter(Boolean)
+                                .join(' · ') || '—'}
+                            </dd>
+                          </div>
+                        )}
+                        {activeService.type === 'DECLARACAO_SERVICO' && (
+                          <div className="sm:col-span-2">
+                            <dt className="text-[#6E6E73]">Banco & Salário</dt>
+                            <dd className="font-bold text-[#1E2024] mt-0.5">
+                              {`${banco === 'Outro' ? bancoOutro : banco} · ${conta || '—'} · ${salario || '—'}`}
+                            </dd>
+                          </div>
+                        )}
+                        {activeService.type === 'GUIA_FERIAS' && (
+                          <div className="sm:col-span-2">
+                            <dt className="text-[#6E6E73]">Licença & Período ({anoFerias})</dt>
+                            <dd className="font-bold text-[#1E2024] mt-0.5">
+                              {`${tipolic} · ${iniFerias} até ${fimFerias} (${diasFerias} dias úteis)`}
+                            </dd>
+                          </div>
+                        )}
+                        {purpose && (
+                          <div className="sm:col-span-2">
+                            <dt className="text-[#6E6E73]">Finalidade</dt>
+                            <dd className="font-bold text-[#1E2024] mt-0.5">{purpose}</dd>
+                          </div>
+                        )}
+                      </>
+                    ) : (
+                      <>
+                        <div>
+                          <dt className="text-[#6E6E73]">Aluno</dt>
+                          <dd className="font-bold text-[#1E2024] mt-0.5">
+                            {[student, studentBiOrProcesso].filter(Boolean).join(' · ') || '—'}
+                          </dd>
+                        </div>
+                        <div>
+                          <dt className="text-[#6E6E73]">Escola / Classe</dt>
+                          <dd className="font-bold text-[#1E2024] mt-0.5">
+                            {`${school || '—'} · ${studentClasse} (${studentTurma})`}
+                          </dd>
+                        </div>
+                        {activeService.type === 'BOLETIM_NOTAS' && (
+                          <div>
+                            <dt className="text-[#6E6E73]">Trimestre</dt>
+                            <dd className="font-bold text-[#1E2024] mt-0.5">{term || '—'}</dd>
+                          </div>
+                        )}
+                        {activeService.type === 'DECLARACAO_MATRICULA' && (
+                          <div>
+                            <dt className="text-[#6E6E73]">Ano lectivo</dt>
+                            <dd className="font-bold text-[#1E2024] mt-0.5">{year || '—'}</dd>
+                          </div>
+                        )}
+                        {activeService.type === 'GUIA_TRANSFERENCIA' && (
+                          <div className="sm:col-span-2">
+                            <dt className="text-[#6E6E73]">Escola de destino</dt>
+                            <dd className="font-bold text-[#1E2024] mt-0.5">{destinationSchool || '—'}</dd>
+                          </div>
+                        )}
+                        {purpose && (
+                          <div className="sm:col-span-2">
+                            <dt className="text-[#6E6E73]">Finalidade</dt>
+                            <dd className="font-bold text-[#1E2024] mt-0.5">{purpose}</dd>
+                          </div>
+                        )}
+                      </>
+                    )}
+                  </dl>
                 </div>
 
-                <datalist id="quessua-schools-datalist">
-                  {safeArray(schools).map((sc) => (
-                    <option key={sc.id} value={sc.name} />
-                  ))}
-                </datalist>
+                <div className="flex flex-col gap-1.5">
+                  <label htmlFor="field-notes" className="text-sm font-bold text-[#1E2024]">
+                    Observações (opcional)
+                  </label>
+                  <SigreAutoTextarea
+                    id="field-notes"
+                    minRows={3}
+                    value={notes}
+                    onChange={(e) => setNotes(e.target.value)}
+                    placeholder="Informação adicional relevante para o pedido"
+                    className="w-full px-3.5 py-2.5 rounded-[14px] border border-[#E8E8ED] bg-[#FFFFFF] text-[15px] text-[#1E2024] placeholder:text-[#6E6E73] outline-none focus:border-2 focus:border-[#E05A4F]"
+                  />
+                </div>
+              </div>
+            )}
+          </div>
+
+          <datalist id="quessua-schools-datalist">
+            {safeArray(schools).map((sc) => (
+              <option key={sc.id} value={sc.name} />
+            ))}
+          </datalist>
         </form>
       </ModalShell>
-
-      {/* =====================================================================
-          TOAST NOTIFICATION
-          ===================================================================== */}
-      {toastMessage && (
-        <div
-          role="status"
-          aria-live="polite"
-          className="fixed left-3 right-3 sm:left-auto sm:right-5 bottom-[88px] sm:bottom-5 z-[160] sm:max-w-[360px] px-4 py-3 rounded-[20px] bg-[#E05A4F] text-white text-sm font-bold shadow-[var(--shadow-soft-modal)] animate-in fade-in slide-in-from-bottom-2 duration-150"
-        >
-          {toastMessage}
-        </div>
-      )}
     </div>
   );
 };

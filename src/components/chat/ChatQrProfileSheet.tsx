@@ -1,19 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import {
-  ArrowLeft,
-  Bell,
-  Building2,
-  Camera,
-  Check,
-  ChevronRight,
-  Loader2,
-  QrCode,
-  RotateCcw,
-  Share2,
-  ShieldCheck,
-  Volume2,
-  X,
-} from 'lucide-react';
+import { SigreIcon } from '../ui/SigreIcon';
+import { useSaveFeedback } from '../ui/SaveFeedbackProvider';
 import type { ChatActorProfile } from '../../utils/chatHierarchy';
 import { getActorCargoLabel } from '../../utils/chatHierarchy';
 import {
@@ -96,12 +83,13 @@ export const ChatQrProfileSheet: React.FC<ChatQrProfileSheetProps> = ({
   initialView = 'me',
   onClose,
   actor,
-  isNativeApp = false,
+  isNativeApp: _isNativeApp = false,
   chatPrefs,
   onUpdateChatPrefs,
   onPresenceToggle,
   onAvatarUpdated,
 }) => {
+  const { notifyError, notifySuccess } = useSaveFeedback();
   const [view, setView] = useState<ChatProfileSheetView>(initialView);
   const [onlineVisible, setOnlineVisible] = useState<boolean>(() => getOnlineStatusVisibility());
   const [qrSeed, setQrSeed] = useState<string>(() => getChatQrSeed(actor.id));
@@ -131,11 +119,11 @@ export const ChatQrProfileSheet: React.FC<ChatQrProfileSheetProps> = ({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [isOpen, onClose]);
 
-  const accentHex = isNativeApp ? '#E05A4F' : '#f75142';
-  const accentBg = isNativeApp ? 'bg-[#E05A4F]' : 'bg-[#f75142]';
-  const accentBgHover = isNativeApp ? 'hover:bg-[#cf4c41]' : 'hover:bg-[#e04335]';
-  const accentText = isNativeApp ? 'text-[#E05A4F]' : 'text-[#f75142]';
-  const accentSoftBg = isNativeApp ? 'bg-[#E05A4F]/10' : 'bg-[#f75142]/10';
+  const accentHex = '#E05A4F';
+  const accentBg = 'bg-[#E05A4F]';
+  const accentBgHover = 'hover:bg-[#C94237]';
+  const accentText = 'text-[#E05A4F]';
+  const accentSoftBg = 'bg-[#E05A4F]/10';
 
   const qrPayload = useMemo(
     () => `sigre://chat/contact/${actor.id}?v=${qrSeed}`,
@@ -178,7 +166,6 @@ export const ChatQrProfileSheet: React.FC<ChatQrProfileSheetProps> = ({
         setShareFeedback('Código pronto para partilha');
       }
     } catch {
-      // Utilizador cancelou o diálogo nativo ou browser bloqueou clipboard
       try {
         await navigator.clipboard?.writeText(shareText);
         setShareFeedback('Cartão copiado para partilha');
@@ -205,8 +192,9 @@ export const ChatQrProfileSheet: React.FC<ChatQrProfileSheetProps> = ({
         fileName: `avatar-${actor.id}.jpg`,
       });
       onAvatarUpdated?.(uploaded.mediaUrl);
+      notifySuccess('Fotografia de perfil actualizada.');
     } catch {
-      // Fallback silencioso sem gravar Base64 no localStorage
+      notifyError('Não foi possível actualizar a fotografia agora.');
     } finally {
       setIsUploadingAvatar(false);
     }
@@ -217,38 +205,38 @@ export const ChatQrProfileSheet: React.FC<ChatQrProfileSheetProps> = ({
       role="dialog"
       aria-modal="true"
       aria-label={view === 'me' ? 'Perfil Eu no Bate-Papo SIGRE' : 'Código QR Institucional SIGRE'}
-      className="fixed inset-0 z-[10060] flex items-end sm:items-center justify-center bg-slate-950/55 backdrop-blur-xs p-0 sm:p-4"
+      className="fixed inset-0 z-[10060] flex items-end sm:items-center justify-center bg-[#1E2024]/55 backdrop-blur-xs p-0 sm:p-4"
       onClick={onClose}
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="flex h-[min(92dvh,680px)] sm:h-auto sm:max-h-[90dvh] w-full max-w-md flex-col overflow-hidden rounded-t-3xl sm:rounded-3xl bg-white shadow-2xl border border-slate-200/80"
+        className="flex h-[min(92dvh,680px)] sm:h-auto sm:max-h-[90dvh] w-full max-w-md flex-col overflow-hidden rounded-t-[24px] sm:rounded-[24px] bg-white shadow-[var(--shadow-soft-modal)] border border-[#E8E8ED]"
       >
         {view === 'me' ? (
           /* =====================================================================
            * VISTA 1 — ECRÃ "EU" (PERFIL DO CHAT)
            * ===================================================================== */
           <>
-            <div className="flex items-center justify-between px-4 py-3.5 border-b border-slate-100">
+            <div className="flex items-center justify-between px-4 py-3.5 border-b border-[#E8E8ED]">
               <div className="flex items-center gap-2.5">
                 <button
                   type="button"
                   onClick={onClose}
                   aria-label="Voltar ao Bate-Papo"
-                  className="flex h-9 w-9 items-center justify-center rounded-full bg-[#F3F5F8] text-slate-700 hover:bg-slate-200/80 transition-colors"
+                  className="flex h-9 w-9 items-center justify-center rounded-full bg-[#F3F5F8] text-[#383B42] hover:bg-[#E8E8ED] active:scale-[0.97] transition-all"
                 >
-                  <ArrowLeft className="h-4.5 w-4.5" />
+                  <SigreIcon name="arrow_back" size={18} />
                 </button>
-                <h3 className="text-base font-bold text-slate-950">Eu</h3>
+                <h3 className="text-base font-bold text-[#1E2024]">Eu</h3>
               </div>
 
               <button
                 type="button"
                 onClick={() => setView('qr')}
                 aria-label="Abrir Código QR"
-                className="flex h-9 w-9 items-center justify-center rounded-full bg-[#F3F5F8] text-slate-700 hover:bg-slate-200/80 transition-colors"
+                className="flex h-9 w-9 items-center justify-center rounded-full bg-[#F3F5F8] text-[#383B42] hover:bg-[#E8E8ED] active:scale-[0.97] transition-all"
               >
-                <QrCode className="h-4.5 w-4.5" />
+                <SigreIcon name="qr_code_2" size={18} />
               </button>
             </div>
 
@@ -261,11 +249,11 @@ export const ChatQrProfileSheet: React.FC<ChatQrProfileSheetProps> = ({
                       src={actor.avatarUrl}
                       alt={actor.name}
                       referrerPolicy="no-referrer"
-                      className="h-[88px] w-[88px] rounded-full object-cover border-2 border-slate-100 shadow-xs"
+                      className="h-[88px] w-[88px] rounded-full object-cover border-2 border-[#E8E8ED] shadow-[var(--shadow-soft-pill)]"
                     />
                   ) : (
                     <div
-                      className={`flex h-[88px] w-[88px] items-center justify-center rounded-full ${accentBg} text-2xl font-bold text-white shadow-xs`}
+                      className={`flex h-[88px] w-[88px] items-center justify-center rounded-full ${accentBg} text-2xl font-bold text-white shadow-[var(--shadow-soft-pill)]`}
                     >
                       {getInitials(actor.name)}
                     </div>
@@ -283,46 +271,46 @@ export const ChatQrProfileSheet: React.FC<ChatQrProfileSheetProps> = ({
                     onClick={() => fileInputRef.current?.click()}
                     disabled={isUploadingAvatar}
                     aria-label="Alterar fotografia de perfil"
-                    className="absolute bottom-0 right-0 flex h-8 w-8 items-center justify-center rounded-full bg-white text-slate-700 shadow-md border border-slate-200 hover:bg-[#F3F5F8] transition-colors disabled:opacity-60"
+                    className="absolute bottom-0 right-0 flex h-8 w-8 items-center justify-center rounded-full bg-white text-[#383B42] shadow-[var(--shadow-soft-card)] border border-[#E8E8ED] hover:bg-[#F3F5F8] active:scale-[0.97] transition-all disabled:opacity-60"
                   >
                     {isUploadingAvatar ? (
-                      <Loader2 className="h-4 w-4 animate-spin" />
+                      <SigreIcon name="progress_activity" size={16} spinning />
                     ) : (
-                      <Camera className="h-4 w-4" />
+                      <SigreIcon name="photo_camera" size={16} />
                     )}
                   </button>
                 </div>
 
-                <h4 className="mt-3.5 text-lg font-bold tracking-tight text-slate-950">
+                <h4 className="mt-3.5 text-lg font-bold tracking-tight text-[#1E2024]">
                   {actor.name}
                 </h4>
-                <p className="mt-0.5 text-xs font-medium text-slate-500">{cargoLabel}</p>
+                <p className="mt-0.5 text-xs font-medium text-[#6E6E73]">{cargoLabel}</p>
               </div>
 
               {/* Grupo: A tua conta */}
               <div className="space-y-1.5">
-                <p className="px-1 text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                <p className="px-1 text-[11px] font-bold uppercase tracking-wider text-[#6E6E73]">
                   A tua conta
                 </p>
-                <div className="divide-y divide-slate-100 rounded-2xl bg-[#F3F5F8]/70 border border-slate-200/60">
+                <div className="divide-y divide-[#E8E8ED] rounded-[16px] bg-[#F3F5F8] border border-[#E8E8ED]">
                   <div className="flex items-center gap-3 px-3.5 py-3">
                     <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full ${accentSoftBg} ${accentText}`}>
-                      <ShieldCheck className="h-4 w-4" />
+                      <SigreIcon name="verified_user" size={16} />
                     </span>
                     <div className="min-w-0 flex-1">
-                      <p className="text-[11px] font-medium text-slate-500">Hierarquia SIGRE</p>
-                      <p className="truncate text-sm font-semibold text-slate-900">{cargoLabel}</p>
+                      <p className="text-[11px] font-medium text-[#6E6E73]">Hierarquia SIGRE</p>
+                      <p className="truncate text-sm font-semibold text-[#1E2024]">{cargoLabel}</p>
                     </div>
                   </div>
 
                   {actor.schoolName && (
                     <div className="flex items-center gap-3 px-3.5 py-3">
-                      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white text-slate-600 border border-slate-200/70">
-                        <Building2 className="h-4 w-4" />
+                      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white text-[#383B42] border border-[#E8E8ED]">
+                        <SigreIcon name="apartment" size={16} />
                       </span>
                       <div className="min-w-0 flex-1">
-                        <p className="text-[11px] font-medium text-slate-500">Unidade / Escola</p>
-                        <p className="truncate text-sm font-semibold text-slate-900">
+                        <p className="text-[11px] font-medium text-[#6E6E73]">Unidade / Escola</p>
+                        <p className="truncate text-sm font-semibold text-[#1E2024]">
                           {actor.schoolName}
                         </p>
                       </div>
@@ -333,22 +321,22 @@ export const ChatQrProfileSheet: React.FC<ChatQrProfileSheetProps> = ({
 
               {/* Grupo: Preferências & Presença */}
               <div className="space-y-1.5">
-                <p className="px-1 text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                <p className="px-1 text-[11px] font-bold uppercase tracking-wider text-[#6E6E73]">
                   Presença &amp; Definições
                 </p>
-                <div className="divide-y divide-slate-100 rounded-2xl bg-[#F3F5F8]/70 border border-slate-200/60">
+                <div className="divide-y divide-[#E8E8ED] rounded-[16px] bg-[#F3F5F8] border border-[#E8E8ED]">
                   {/* Estado online */}
                   <div className="flex items-center justify-between gap-3 px-3.5 py-3">
                     <div className="flex items-center gap-3 min-w-0">
                       <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white border border-[#E8E8ED]">
                         <span
-                          className={`h-3 w-3 rounded-full ${
-                            onlineVisible ? 'bg-[#f75142]' : 'bg-[#E8E8ED]'
+                          className={`h-3 w-3 rounded-full ring-2 ring-white ${
+                            onlineVisible ? 'bg-[#1E2024]' : 'bg-[#E8E8ED]'
                           }`}
                         />
                       </span>
                       <div className="min-w-0">
-                        <p className="text-sm font-semibold text-[#232529]">Estado online</p>
+                        <p className="text-sm font-semibold text-[#1E2024]">Estado online</p>
                         <p className="text-xs text-[#6E6E73]">
                           {onlineVisible ? 'Ativado' : 'Desativado'}
                         </p>
@@ -362,11 +350,11 @@ export const ChatQrProfileSheet: React.FC<ChatQrProfileSheetProps> = ({
                       aria-label="Alternar estado online"
                       onClick={handleToggleOnline}
                       className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors ${
-                        onlineVisible ? 'bg-[#f75142]' : 'bg-[#E8E8ED]'
+                        onlineVisible ? 'bg-[#E05A4F]' : 'bg-[#E8E8ED]'
                       }`}
                     >
                       <span
-                        className={`inline-block h-4.5 w-4.5 transform rounded-full bg-white shadow-xs transition-transform ${
+                        className={`inline-block h-4.5 w-4.5 transform rounded-full bg-white shadow-[var(--shadow-soft-pill)] transition-transform ${
                           onlineVisible ? 'translate-x-5.5' : 'translate-x-1'
                         }`}
                       />
@@ -376,12 +364,12 @@ export const ChatQrProfileSheet: React.FC<ChatQrProfileSheetProps> = ({
                   {/* Notificações */}
                   <div className="flex items-center justify-between gap-3 px-3.5 py-3">
                     <div className="flex items-center gap-3 min-w-0">
-                      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white text-slate-600 border border-slate-200/70">
-                        <Bell className="h-4 w-4" />
+                      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white text-[#383B42] border border-[#E8E8ED]">
+                        <SigreIcon name="notifications" size={16} />
                       </span>
                       <div className="min-w-0">
-                        <p className="text-sm font-semibold text-slate-900">Notificações</p>
-                        <p className="text-xs text-slate-500">
+                        <p className="text-sm font-semibold text-[#1E2024]">Notificações</p>
+                        <p className="text-xs text-[#6E6E73]">
                           {chatPrefs.notificationsEnabled ? 'Ativadas' : 'Silenciadas'}
                         </p>
                       </div>
@@ -399,11 +387,11 @@ export const ChatQrProfileSheet: React.FC<ChatQrProfileSheetProps> = ({
                         })
                       }
                       className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors ${
-                        chatPrefs.notificationsEnabled ? accentBg : 'bg-slate-300'
+                        chatPrefs.notificationsEnabled ? accentBg : 'bg-[#E8E8ED]'
                       }`}
                     >
                       <span
-                        className={`inline-block h-4.5 w-4.5 transform rounded-full bg-white shadow-xs transition-transform ${
+                        className={`inline-block h-4.5 w-4.5 transform rounded-full bg-white shadow-[var(--shadow-soft-pill)] transition-transform ${
                           chatPrefs.notificationsEnabled ? 'translate-x-5.5' : 'translate-x-1'
                         }`}
                       />
@@ -413,12 +401,12 @@ export const ChatQrProfileSheet: React.FC<ChatQrProfileSheetProps> = ({
                   {/* Sons */}
                   <div className="flex items-center justify-between gap-3 px-3.5 py-3">
                     <div className="flex items-center gap-3 min-w-0">
-                      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white text-slate-600 border border-slate-200/70">
-                        <Volume2 className="h-4 w-4" />
+                      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white text-[#383B42] border border-[#E8E8ED]">
+                        <SigreIcon name="volume_up" size={16} />
                       </span>
                       <div className="min-w-0">
-                        <p className="text-sm font-semibold text-slate-900">Sons do bate-papo</p>
-                        <p className="text-xs text-slate-500">
+                        <p className="text-sm font-semibold text-[#1E2024]">Sons do bate-papo</p>
+                        <p className="text-xs text-[#6E6E73]">
                           {chatPrefs.soundEnabled ? 'Ativados' : 'Desativados'}
                         </p>
                       </div>
@@ -436,11 +424,11 @@ export const ChatQrProfileSheet: React.FC<ChatQrProfileSheetProps> = ({
                         })
                       }
                       className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors ${
-                        chatPrefs.soundEnabled ? accentBg : 'bg-slate-300'
+                        chatPrefs.soundEnabled ? accentBg : 'bg-[#E8E8ED]'
                       }`}
                     >
                       <span
-                        className={`inline-block h-4.5 w-4.5 transform rounded-full bg-white shadow-xs transition-transform ${
+                        className={`inline-block h-4.5 w-4.5 transform rounded-full bg-white shadow-[var(--shadow-soft-pill)] transition-transform ${
                           chatPrefs.soundEnabled ? 'translate-x-5.5' : 'translate-x-1'
                         }`}
                       />
@@ -451,20 +439,18 @@ export const ChatQrProfileSheet: React.FC<ChatQrProfileSheetProps> = ({
                   <button
                     type="button"
                     onClick={() => setView('qr')}
-                    className="flex w-full items-center justify-between gap-3 px-3.5 py-3 text-left hover:bg-slate-200/40 transition-colors"
+                    className="flex w-full items-center justify-between gap-3 px-3.5 py-3 text-left hover:bg-[#E8E8ED]/50 transition-colors"
                   >
                     <div className="flex items-center gap-3 min-w-0">
-                      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white text-slate-700 border border-slate-200/70">
-                        <QrCode className="h-4 w-4" />
+                      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white text-[#383B42] border border-[#E8E8ED]">
+                        <SigreIcon name="qr_code_2" size={16} />
                       </span>
                       <div className="min-w-0">
-                        <p className="text-sm font-semibold text-slate-900">Código QR</p>
-                        <p className="text-xs text-slate-500">
-                          Partilhar contacto institucional SIGRE
-                        </p>
+                        <p className="text-sm font-semibold text-[#1E2024]">Código QR</p>
+                        <p className="text-xs text-[#6E6E73]">Partilhar contacto SIGRE</p>
                       </div>
                     </div>
-                    <ChevronRight className="h-4 w-4 shrink-0 text-slate-400" />
+                    <SigreIcon name="chevron_right" size={16} className="shrink-0 text-[#6E6E73]" />
                   </button>
                 </div>
               </div>
@@ -475,53 +461,53 @@ export const ChatQrProfileSheet: React.FC<ChatQrProfileSheetProps> = ({
            * VISTA 2 — TELA DEDICADA DE CÓDIGO QR
            * ===================================================================== */
           <>
-            <div className="flex items-center justify-between px-4 py-3.5 border-b border-slate-100">
+            <div className="flex items-center justify-between px-4 py-3.5 border-b border-[#E8E8ED]">
               <button
                 type="button"
                 onClick={onClose}
                 aria-label="Fechar Código QR"
-                className="flex h-9 w-9 items-center justify-center rounded-full bg-[#F3F5F8] text-slate-700 hover:bg-slate-200/80 transition-colors"
+                className="flex h-9 w-9 items-center justify-center rounded-full bg-[#F3F5F8] text-[#383B42] hover:bg-[#E8E8ED] active:scale-[0.97] transition-all"
               >
-                <X className="h-4.5 w-4.5" />
+                <SigreIcon name="close" size={18} />
               </button>
 
-              <h3 className="text-base font-bold text-slate-950">Código QR</h3>
+              <h3 className="text-base font-bold text-[#1E2024]">Código QR</h3>
 
               <button
                 type="button"
                 onClick={() => setView('me')}
-                className="rounded-full bg-[#F3F5F8] px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-200/80 transition-colors"
+                className="rounded-full bg-[#F3F5F8] px-3 py-1.5 text-xs font-semibold text-[#383B42] hover:bg-[#E8E8ED] active:scale-[0.97] transition-all"
               >
                 Perfil
               </button>
             </div>
 
-            <div className="flex-1 overflow-y-auto px-5 py-6 flex flex-col items-center bg-[#FAFAFC]">
-              {/* Cartão central institucional */}
-              <div className="w-full rounded-3xl bg-white p-6 shadow-sm border border-slate-200/80 flex flex-col items-center text-center">
+            <div className="flex-1 overflow-y-auto px-5 py-6 flex flex-col items-center bg-[#F3F5F8]">
+              {/* Cartão central institucional (r_outer = 24px, p-5 -> moldura interna r_inner = 14px) */}
+              <div className="w-full rounded-[24px] bg-white p-5 shadow-[var(--shadow-soft-card)] border border-[#E8E8ED] flex flex-col items-center text-center">
                 {actor.avatarUrl ? (
                   <img
                     src={actor.avatarUrl}
                     alt={actor.name}
                     referrerPolicy="no-referrer"
-                    className="h-14 w-14 rounded-full object-cover border-2 border-white shadow-xs"
+                    className="h-14 w-14 rounded-full object-cover border-2 border-white shadow-[var(--shadow-soft-pill)]"
                   />
                 ) : (
                   <div
-                    className={`flex h-14 w-14 items-center justify-center rounded-full ${accentBg} text-base font-bold text-white shadow-xs`}
+                    className={`flex h-14 w-14 items-center justify-center rounded-full ${accentBg} text-base font-bold text-white shadow-[var(--shadow-soft-pill)]`}
                   >
                     {getInitials(actor.name)}
                   </div>
                 )}
 
-                <h4 className="mt-2.5 text-base font-bold text-slate-950">{actor.name}</h4>
-                <p className="mt-0.5 text-xs font-medium text-slate-500">
+                <h4 className="mt-2.5 text-base font-bold text-[#1E2024]">{actor.name}</h4>
+                <p className="mt-0.5 text-xs font-medium text-[#6E6E73]">
                   {cargoLabel}
                   {actor.schoolName ? `, ${actor.schoolName}` : ''}
                 </p>
 
                 {/* Matriz QR 21×21 com BrandFlameIcon oficial em coral no centro */}
-                <div className="relative mt-5 rounded-3xl bg-white p-3.5 border border-slate-200/90 shadow-xs">
+                <div className="relative mt-5 rounded-[14px] bg-white p-3.5 border border-[#E8E8ED] shadow-[var(--shadow-soft-pill)]">
                   <svg
                     viewBox="0 0 21 21"
                     className="h-48 w-48"
@@ -539,7 +525,7 @@ export const ChatQrProfileSheet: React.FC<ChatQrProfileSheetProps> = ({
                             width={0.84}
                             height={0.84}
                             rx={0.22}
-                            fill="#232529"
+                            fill="#1E2024"
                           />
                         ) : null
                       )
@@ -548,7 +534,7 @@ export const ChatQrProfileSheet: React.FC<ChatQrProfileSheetProps> = ({
 
                   {/* Emblema oficial SIGRE centrado */}
                   <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
-                    <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-white shadow-md border border-slate-100">
+                    <div className="flex h-12 w-12 items-center justify-center rounded-[12px] bg-white shadow-[var(--shadow-soft-card)] border border-[#E8E8ED]">
                       <BrandFlameIcon size={28} flameColor={accentHex} />
                     </div>
                   </div>
@@ -558,25 +544,24 @@ export const ChatQrProfileSheet: React.FC<ChatQrProfileSheetProps> = ({
                 <button
                   type="button"
                   onClick={handleResetQr}
-                  className="mt-4 inline-flex items-center gap-1.5 rounded-full bg-[#F3F5F8] px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-200/80 active:scale-[0.98] transition-all"
+                  className="mt-4 inline-flex items-center gap-1.5 rounded-full bg-[#F3F5F8] px-4 py-2 text-xs font-semibold text-[#383B42] hover:bg-[#E8E8ED] active:scale-[0.98] transition-all"
                 >
                   {qrResetFeedback ? (
                     <>
-                      <Check className="h-3.5 w-3.5 text-[#f75142]" />
-                      <span className="text-[#232529]">Código QR reposto</span>
+                      <SigreIcon name="check" size={14} className="text-[#E05A4F]" />
+                      <span className="text-[#1E2024]">Código QR reposto</span>
                     </>
                   ) : (
                     <>
-                      <RotateCcw className="h-3.5 w-3.5" />
+                      <SigreIcon name="refresh" size={14} />
                       <span>Repor código QR</span>
                     </>
                   )}
                 </button>
               </div>
 
-              <p className="mt-3.5 text-center text-[11px] leading-relaxed text-slate-500 max-w-xs">
-                Colegas autorizados pela hierarquia do SIGRE podem utilizar este código para iniciar
-                uma conversa directa consigo.
+              <p className="mt-3.5 text-center text-[11px] leading-relaxed text-[#6E6E73] max-w-xs">
+                Colegas autorizados podem ler este código para conversar.
               </p>
 
               {/* Botão de largura total Partilhar */}
@@ -584,16 +569,16 @@ export const ChatQrProfileSheet: React.FC<ChatQrProfileSheetProps> = ({
                 <button
                   type="button"
                   onClick={handleShareCard}
-                  className={`flex w-full h-12 items-center justify-center gap-2 rounded-full ${accentBg} ${accentBgHover} text-sm font-semibold text-white shadow-sm active:scale-[0.99] transition-all`}
+                  className={`flex w-full h-12 items-center justify-center gap-2 rounded-full ${accentBg} ${accentBgHover} text-sm font-semibold text-white shadow-[var(--shadow-soft-cta)] active:scale-[0.99] transition-all`}
                 >
                   {shareFeedback ? (
                     <>
-                      <Check className="h-4 w-4" />
+                      <SigreIcon name="check" size={16} />
                       <span>{shareFeedback}</span>
                     </>
                   ) : (
                     <>
-                      <Share2 className="h-4 w-4" />
+                      <SigreIcon name="share" size={16} />
                       <span>Partilhar</span>
                     </>
                   )}
@@ -606,3 +591,4 @@ export const ChatQrProfileSheet: React.FC<ChatQrProfileSheetProps> = ({
     </div>
   );
 };
+

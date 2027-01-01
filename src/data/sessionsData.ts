@@ -1,4 +1,4 @@
-import type { SessionProfile, NotificationItem } from '../types';
+import type { SessionProfile } from '../types';
 
 export const sessionsData: Record<string, SessionProfile> = {
   admin: {
@@ -16,13 +16,7 @@ export const sessionsData: Record<string, SessionProfile> = {
         title: 'Nº Alunos',
         value: '0',
         icon: 'users',
-        description: 'Total de matrículas activas em toda a rede municipal de Quêssua.',
-        details: [
-          'Aguardando novos registos de alunos na rede',
-          'Registo biométrico e de certidão disponível',
-          'Frequência global em tempo real',
-        ],
-        actionText: 'Ver mais',
+        actionText: 'Abrir registo de alunos',
         isClickable: true,
       },
       {
@@ -30,24 +24,15 @@ export const sessionsData: Record<string, SessionProfile> = {
         title: 'Nº Turmas',
         value: '0',
         icon: 'home',
-        description: 'Total de turmas activas nas unidades escolares da rede.',
-        details: [
-          'Turmas a serem configuradas pelas escolas',
-          'Distribuição por turnos Manhã e Tarde',
-        ],
-        isClickable: false,
+        actionText: 'Ver mapa de turmas',
+        isClickable: true,
       },
       {
         id: 'admin-escolas',
         title: 'Escolas',
         value: '0',
         icon: 'home',
-        description: 'Total de instituições de ensino registadas no município de Quêssua.',
-        details: [
-          'Registe as unidades escolares municipais',
-          'Gestão de infraestrutura e localização',
-        ],
-        actionText: 'Ver mais',
+        actionText: 'Gerir unidades escolares',
         isClickable: true,
       },
       {
@@ -55,12 +40,7 @@ export const sessionsData: Record<string, SessionProfile> = {
         title: 'Professores',
         value: '0',
         icon: 'user',
-        description: 'Corpo docente registado e actuante na rede de Quêssua.',
-        details: [
-          'Docentes em regência de classe',
-          'Homologação e aprovação de novas inscrições',
-        ],
-        actionText: 'Ver mais',
+        actionText: 'Abrir quadro docente',
         isClickable: true,
       },
       {
@@ -68,12 +48,7 @@ export const sessionsData: Record<string, SessionProfile> = {
         title: 'Desempenho das escolas',
         value: '0%',
         icon: 'home',
-        description: 'Índice de aproveitamento pedagógico médio na rede.',
-        details: [
-          'Cálculo automático conforme lançamento de pautas',
-          'Monitorização contínua da Direcção Municipal',
-        ],
-        actionText: 'Ver mais',
+        actionText: 'Ver estatísticas da rede',
         isClickable: true,
       },
       {
@@ -81,11 +56,8 @@ export const sessionsData: Record<string, SessionProfile> = {
         title: 'Escolas em Alerta',
         value: '0%',
         icon: 'home',
-        description: 'Percentual de unidades que demandam reforço pedagógico.',
-        details: [
-          'Alertas gerados a partir do aproveitamento escolar',
-        ],
-        isClickable: false,
+        actionText: 'Ver escolas em atraso',
+        isClickable: true,
       },
     ],
     settings: {
@@ -127,12 +99,7 @@ export const sessionsData: Record<string, SessionProfile> = {
         title: 'Nº Alunos',
         value: '0',
         icon: 'users',
-        description: 'Estudantes matriculados na unidade escolar.',
-        details: [
-          'Inicie o registo de matrículas da escola',
-          'Controlo de frequência e documentação discente',
-        ],
-        actionText: 'Ver mais',
+        actionText: 'Abrir lista de alunos',
         isClickable: true,
       },
       {
@@ -140,22 +107,15 @@ export const sessionsData: Record<string, SessionProfile> = {
         title: 'Nº Turmas',
         value: '0',
         icon: 'home',
-        description: 'Total de turmas activas regulares na unidade escolar.',
-        details: [
-          'Distribuição por classes e turnos',
-        ],
-        isClickable: false,
+        actionText: 'Abrir turmas e classes',
+        isClickable: true,
       },
       {
         id: 'diretor-salas',
         title: 'Salas',
         value: '0',
         icon: 'home',
-        description: 'Salas de aula físicas e laboratórios na unidade.',
-        details: [
-          'Salas regulares activas nos turnos Manhã e Tarde',
-        ],
-        actionText: 'Ver mais',
+        actionText: 'Gerir salas de aula',
         isClickable: true,
       },
       {
@@ -163,11 +123,7 @@ export const sessionsData: Record<string, SessionProfile> = {
         title: 'Professores',
         value: '0',
         icon: 'user',
-        description: 'Docentes lotados na unidade escolar.',
-        details: [
-          'Corpo docente atribuído às turmas',
-        ],
-        actionText: 'Ver mais',
+        actionText: 'Abrir corpo docente',
         isClickable: true,
       },
       {
@@ -175,11 +131,7 @@ export const sessionsData: Record<string, SessionProfile> = {
         title: 'Desempenho da escola',
         value: '0%',
         icon: 'home',
-        description: 'Aproveitamento geral dos alunos da escola.',
-        details: [
-          'Consolidação de médias e pautas trimestrais',
-        ],
-        actionText: 'Ver mais',
+        actionText: 'Ver aproveitamento da escola',
         isClickable: true,
       },
     ],
@@ -221,12 +173,7 @@ export const sessionsData: Record<string, SessionProfile> = {
         title: 'Nº Alunos',
         value: '0',
         icon: 'users',
-        description: 'Estudantes matriculados na sua turma de regência.',
-        details: [
-          'Lance os alunos na lista da turma',
-          'Controlo diário de presenças e faltas',
-        ],
-        actionText: 'Ver mais',
+        actionText: 'Abrir lista da turma',
         isClickable: true,
       },
       {
@@ -234,22 +181,15 @@ export const sessionsData: Record<string, SessionProfile> = {
         title: 'Nº Turmas',
         value: '0',
         icon: 'home',
-        description: 'Total de turmas sob sua regência.',
-        details: [
-          'Aguardando atribuição de turma pela Direcção',
-        ],
-        isClickable: false,
+        actionText: 'Ver turmas atribuídas',
+        isClickable: true,
       },
       {
         id: 'prof-minha-turma',
         title: 'Minha Turma',
         value: '---',
         icon: 'home',
-        description: 'Turma de regência atribuída neste ano lectivo.',
-        details: [
-          'Horário e disciplinas a serem leccionadas',
-        ],
-        actionText: 'Ver mais',
+        actionText: 'Continuar lançamento',
         isClickable: true,
       },
       {
@@ -257,11 +197,7 @@ export const sessionsData: Record<string, SessionProfile> = {
         title: 'Desempenho dos Alunos',
         value: '0%',
         icon: 'users',
-        description: 'Média de aproveitamento da turma.',
-        details: [
-          'Calculado automaticamente a partir das avaliações e pautas',
-        ],
-        actionText: 'Ver mais',
+        actionText: 'Ver desempenho da turma',
         isClickable: true,
       },
       {
@@ -269,11 +205,8 @@ export const sessionsData: Record<string, SessionProfile> = {
         title: 'Alunos em Reforço',
         value: '0',
         icon: 'users',
-        description: 'Estudantes que necessitam de tutoria ou recuperação.',
-        details: [
-          'Planos de recuperação pedagógica individualizados',
-        ],
-        isClickable: false,
+        actionText: 'Acompanhar alunos em reforço',
+        isClickable: true,
       },
     ],
     settings: {

@@ -57,6 +57,7 @@ import { CargoReadOnlyBanner } from '../../common/CargoReadOnlyBanner';
 import {
   ModalShell,
   ActionProgressButton,
+  ConfirmDestructiveAction,
   StatusPill,
 } from '../../ui/SigrePrimitives';
 import { SmoothCollapse } from '../../ui/SmoothCollapse';
@@ -65,16 +66,30 @@ import {
   showGlobalSaveSpinner,
   hideGlobalSaveSpinner,
   showGlobalSaveToast,
+  showGlobalFeedback,
+  useSaveFeedback,
 } from '../../ui/SaveFeedbackProvider';
 import {
   consumePendingMiniPautaDeepLink,
   formatWorkflowDateTime,
   getMiniPautaWorkflow,
   getWorkflowStatusMeta,
+  recordPautaFinalAuditHistory,
   syncMiniPautaWorkflowsFromSupabase,
   transitionMiniPautaWorkflow,
   type MiniPautaWorkflowStatus,
 } from '../../../services/miniPautaWorkflowService';
+import {
+  InstitutionalSealModal,
+  generateSigreAuthenticityCode,
+  type InstitutionalSealMetric,
+} from '../../common/InstitutionalSealCard';
+import {
+  startActionProgress,
+  updateActionProgress,
+  finishActionProgress,
+  failActionProgress,
+} from '../../../utils/actionProgress';
 import { MobileFilterChips } from '../../mobile-native/MobileFilterChips';
 
 const PAUTA_CLASS_OPTIONS: ReadonlyArray<{ id: string; label: string }> = [
@@ -165,9 +180,18 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = React.memo(
 
   const [filterRegime] = useState<'all' | 'monodocente' | 'monodocencia_coadjuvada' | 'pluridocente'>('all');
   const [searchQuery, setSearchQuery] = useState<string>('');
-  const [toastBanner, setToastBanner] = useState<string | null>(null);
+  const { showToast: showQuickNotification } = useSaveFeedback();
   const [homologatedTurmas, setHomologatedTurmas] = useState<Record<string, boolean>>({});
   const [isHomologating, setIsHomologating] = useState(false);
+  const [isHomologationReviewOpen, setIsHomologationReviewOpen] = useState(false);
+  const [isReopenPautaModalOpen, setIsReopenPautaModalOpen] = useState(false);
+  const [homologationSealData, setHomologationSealData] = useState<{
+    title: string;
+    subtitle: string;
+    metrics: InstitutionalSealMetric[];
+    authenticityCode: string;
+    timestampIso: string;
+  } | null>(null);
   const canLaunchGrades = canDirectorOrSubdirectorLaunchGrades(currentUser);
   const canManagePautasWorkflow = hasSchoolCargoCapability(currentUser, 'canApprovePautas');
   const pautaCargoLabel = currentUser
@@ -633,16 +657,32 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = React.memo(
     isQualScale,
   ]);
 
-  const showQuickNotification = (msg: string) => {
-    setToastBanner(msg);
-    setTimeout(() => {
-      setToastBanner(null);
-    }, 4500);
-  };
-
   const handleGeneratePdf = async (targetPeriodo: 'I' | 'II' | 'III' | 'FINAL') => {
     setSelectedPeriodo(targetPeriodo);
+    const turmaDisplay = `${consolidated?.classe || selectedClasse} ${consolidated?.turma || selectedTurma}`.trim();
+    const totalAlunos = safeConsolidatedStudents.length;
+    const taskId = startActionProgress({
+      label: `Pauta Oficial A4 — ${turmaDisplay}`,
+      detail: `A auditar notas, faltas e critérios de transição da ${turmaDisplay}...`,
+      category: 'pdf',
+      initialProgress: 25,
+      autoAdvance: false,
+    });
+
     try {
+      await new Promise((resolve) => setTimeout(resolve, 120));
+      updateActionProgress(
+        taskId,
+        60,
+        `A calcular médias finais e situações pedagógicas de ${totalAlunos} alunos...`
+      );
+      await new Promise((resolve) => setTimeout(resolve, 120));
+      updateActionProgress(
+        taskId,
+        90,
+        'A diagramar folha oficial A4 com insígnia e assinatura da Direcção...'
+      );
+
       await exportConsolidatedPautaToPDF({
         consolidated,
         periodo: targetPeriodo,
@@ -650,6 +690,8 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = React.memo(
         directorName: resolvedDirectorName,
         subDirectorName: resolvedSubDirectorName,
       });
+
+      finishActionProgress(taskId, 'Pauta Oficial A4 concluída e pronta.');
 
       const discLabel = isSingleDisciplineSelected
         ? `Disciplina: ${selectedDisciplinaFilter}`
@@ -662,9 +704,10 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = React.memo(
           : `Pauta Final do ${targetPeriodo}º Trimestre`;
 
       showQuickNotification(
-        `${perLabel} (${discLabel}, ${consolidated?.classe || selectedClasse} - ${consolidated?.turma || selectedTurma}) gerada em PDF!`
+        `${perLabel} (${discLabel}, ${turmaDisplay}) gerada em PDF!`
       );
     } catch (err: any) {
+      failActionProgress(taskId, 'Não foi possível concluir a folha oficial A4.');
       showGlobalSaveToast('error', err?.message || 'Erro ao gerar PDF da pauta.');
     }
   };
@@ -674,6 +717,252 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = React.memo(
     : `${selectedClasse}::${selectedTurma}`;
 
   const isCurrentTurmaHomologated = Boolean(homologatedTurmas[currentHomologationKey]);
+
+  const homologationDisciplineAudit = useMemo(() => {
+    const required = safeConsolidatedDisciplinas;
+    const ready: string[] = [];
+    const missing: string[] = [];
+
+    required.forEach((disc) => {
+      const hasAnyScore = safeConsolidatedStudents.some((stu) => {
+        const entry = stu?.byDiscipline?.[disc];
+        if (!entry) return false;
+        if (selectedPeriodo === 'I') return Number(entry.t1?.mt ?? 0) > 0 || Boolean(entry.t1?.qualitativa);
+        if (selectedPeriodo === 'II') return Number(entry.t2?.mt ?? 0) > 0 || Boolean(entry.t2?.qualitativa);
+        if (selectedPeriodo === 'III') return Number(entry.t3?.mt ?? 0) > 0 || Boolean(entry.t3?.qualitativa);
+        return (
+          Number(entry.mfd ?? 0) > 0 ||
+          Number(entry.t1?.mt ?? 0) > 0 ||
+          Number(entry.t2?.mt ?? 0) > 0 ||
+          Number(entry.t3?.mt ?? 0) > 0
+        );
+      });
+      if (hasAnyScore) ready.push(disc);
+      else missing.push(disc);
+    });
+
+    return {
+      required,
+      ready,
+      missing,
+      allReady: required.length > 0 && missing.length === 0,
+    };
+  }, [safeConsolidatedDisciplinas, safeConsolidatedStudents, selectedPeriodo]);
+
+  const executeConfirmHomologation = async () => {
+    setIsHomologating(true);
+    try {
+      const timestampIso = new Date().toISOString();
+      const targetSchool =
+        effectiveSchoolName || schoolName || currentUser?.schoolName || 'Unidade Escolar';
+      const pautaFinalId = buildPautaFinalId(
+        targetSchool,
+        selectedClasse,
+        selectedTurma,
+        consolidated.anoLectivo || '2026/2027',
+        activeRegimePedagogico
+      );
+      const directorSigner =
+        `${currentUser?.firstName || ''} ${currentUser?.lastName || ''}`.trim() ||
+        resolvedDirectorName ||
+        currentUser?.email ||
+        'Director Escolar';
+
+      const res = await savePautaFinalToSupabase({
+        id: pautaFinalId,
+        schoolId: currentUser?.schoolId,
+        schoolName: targetSchool,
+        classe: selectedClasse,
+        turma: selectedTurma,
+        periodo: consolidated.turno || undefined,
+        anoLectivo: consolidated.anoLectivo || '2026/2027',
+        regimePedagogico: activeRegimePedagogico || undefined,
+        regime_pedagogico: activeRegimePedagogico || undefined,
+        nivelEnsino:
+          activeRegimePedagogico === 'MONODOCENCIA_ASSISTIDA'
+            ? 'primario_monodocencia_assistida'
+            : activeRegimePedagogico === 'REGIME_REGULAR'
+              ? 'primario_regular'
+              : undefined,
+        status: 'homologada',
+        homologadaPor: directorSigner,
+        homologadaEm: timestampIso,
+        stats: turmaMetrics,
+      });
+      if (!res.ok) {
+        console.warn('[DirectorPautasPage] Falha ao gravar homologação:', res.error);
+        showQuickNotification(
+          'Não foi possível confirmar a homologação no servidor central agora — os seus dados locais permanecem seguros.'
+        );
+        return;
+      }
+
+      if (res.offline || res.queued) {
+        setIsHomologationReviewOpen(false);
+        setWorkflowTick((v) => v + 1);
+        showGlobalFeedback({
+          variant: 'offline',
+          title: 'Homologação guardada na fila offline',
+          description:
+            'Sem ligação agora — o selo oficial definitivo e o código verificável serão emitidos automaticamente assim que a ligação voltar.',
+        });
+        return;
+      }
+
+      const authenticityCode = generateSigreAuthenticityCode({
+        classe: selectedClasse,
+        turma: selectedTurma,
+        periodo: selectedPeriodo,
+        schoolName: targetSchool,
+        timestampIso,
+      });
+
+      await recordPautaFinalAuditHistory({
+        pautaFinalId,
+        schoolId: currentUser?.schoolId,
+        schoolName: targetSchool,
+        classe: selectedClasse,
+        turma: selectedTurma,
+        anoLectivo: consolidated.anoLectivo || '2026/2027',
+        periodo: selectedPeriodo,
+        action: 'homologar',
+        user: currentUser,
+        authenticityCode,
+      });
+
+      const key = currentHomologationKey;
+      setHomologatedTurmas((prev) => ({ ...prev, [key]: true }));
+      setWorkflowTick((v) => v + 1);
+      setIsHomologationReviewOpen(false);
+
+      const regLabelSuffix = activeRegimePedagogico
+        ? ` (${getRegimePedagogicoShortLabel(activeRegimePedagogico)})`
+        : '';
+
+      setHomologationSealData({
+        title: `Pauta Final da ${selectedClasse} ${selectedTurma}${regLabelSuffix} Homologada Oficialmente`,
+        subtitle: `Documento selado e protegido pela Direcção Escolar (${homologationDisciplineAudit.ready.length}/${homologationDisciplineAudit.required.length} disciplinas conferidas).`,
+        authenticityCode,
+        timestampIso,
+        metrics: [
+          { label: 'Total de Alunos', value: turmaMetrics.total, tone: 'neutral' },
+          { label: 'Média Geral', value: turmaMetrics.mediaTurma, tone: 'neutral' },
+          { label: 'Aprovados', value: turmaMetrics.aprovados, tone: 'success' },
+          {
+            label: 'Reprovados',
+            value: turmaMetrics.reprovados,
+            tone: turmaMetrics.reprovados > 0 ? 'danger' : 'neutral',
+          },
+        ],
+      });
+    } finally {
+      setIsHomologating(false);
+    }
+  };
+
+  const executeReopenHomologatedPauta = async (reason?: string) => {
+    const cleanReason = String(reason || '').trim();
+    if (cleanReason.length < 6) {
+      showGlobalSaveToast(
+        'warning',
+        'Informe um motivo claro para reabrir uma pauta oficialmente homologada.'
+      );
+      return;
+    }
+    setIsHomologating(true);
+    try {
+      const targetSchool =
+        effectiveSchoolName || schoolName || currentUser?.schoolName || 'Unidade Escolar';
+      const pautaFinalId = buildPautaFinalId(
+        targetSchool,
+        selectedClasse,
+        selectedTurma,
+        consolidated.anoLectivo || '2026/2027',
+        activeRegimePedagogico
+      );
+      const res = await savePautaFinalToSupabase({
+        id: pautaFinalId,
+        schoolId: currentUser?.schoolId,
+        schoolName: targetSchool,
+        classe: selectedClasse,
+        turma: selectedTurma,
+        periodo: consolidated.turno || undefined,
+        anoLectivo: consolidated.anoLectivo || '2026/2027',
+        regimePedagogico: activeRegimePedagogico || undefined,
+        regime_pedagogico: activeRegimePedagogico || undefined,
+        nivelEnsino:
+          activeRegimePedagogico === 'MONODOCENCIA_ASSISTIDA'
+            ? 'primario_monodocencia_assistida'
+            : activeRegimePedagogico === 'REGIME_REGULAR'
+              ? 'primario_regular'
+              : undefined,
+        status: 'pendente',
+        homologadaPor: undefined,
+        homologadaEm: undefined,
+        stats: turmaMetrics,
+      });
+      if (!res.ok) {
+        console.warn('[DirectorPautasPage] Falha ao reabrir pauta homologada:', res.error);
+        showQuickNotification(
+          'Não foi possível reabrir a pauta no servidor central agora — tente novamente em instantes.'
+        );
+        return;
+      }
+
+      await recordPautaFinalAuditHistory({
+        pautaFinalId,
+        schoolId: currentUser?.schoolId,
+        schoolName: targetSchool,
+        classe: selectedClasse,
+        turma: selectedTurma,
+        anoLectivo: consolidated.anoLectivo || '2026/2027',
+        periodo: selectedPeriodo,
+        action: 'reabrir',
+        user: currentUser,
+        motivo: cleanReason,
+      });
+
+      const key = currentHomologationKey;
+      setHomologatedTurmas((prev) => ({ ...prev, [key]: false }));
+      setWorkflowTick((v) => v + 1);
+      setPautaFinalHistoryOpen(true);
+      const regLabelSuffix = activeRegimePedagogico
+        ? ` (${getRegimePedagogicoShortLabel(activeRegimePedagogico)})`
+        : '';
+      showQuickNotification(
+        `Pauta de ${selectedClasse}, ${selectedTurma}${regLabelSuffix} reaberta para correcção. Motivo registado no histórico oficial.`
+      );
+    } finally {
+      setIsHomologating(false);
+    }
+  };
+
+  const [pautaFinalHistoryOpen, setPautaFinalHistoryOpen] = useState(false);
+
+  const currentPautaFinalAuditHistory = useMemo(() => {
+    const targetSchool =
+      effectiveSchoolName || schoolName || currentUser?.schoolName || 'Unidade Escolar';
+    const pautaFinalId = buildPautaFinalId(
+      targetSchool,
+      selectedClasse,
+      selectedTurma,
+      consolidated.anoLectivo || '2026/2027',
+      activeRegimePedagogico
+    );
+    const trim: 'I' | 'II' | 'III' = selectedPeriodo === 'FINAL' ? 'III' : selectedPeriodo;
+    const wf = getMiniPautaWorkflow(`pauta_final::${pautaFinalId}`, trim);
+    return safeArray(wf?.historico);
+  }, [
+    effectiveSchoolName,
+    schoolName,
+    currentUser?.schoolName,
+    selectedClasse,
+    selectedTurma,
+    consolidated.anoLectivo,
+    activeRegimePedagogico,
+    selectedPeriodo,
+    workflowTick,
+  ]);
 
   const activeResponsibleTeacher = isSingleDisciplineSelected
     ? consolidated?.teachersByDiscipline?.[selectedDisciplinaFilter] ||
@@ -685,7 +974,7 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = React.memo(
     : consolidated?.responsibleTeacherName || 'Sem docente atribuído';
 
   return (
-    <div id="director-pautas-page" className="w-full min-h-screen bg-[#FFFFFF] md:bg-[#FFFFFF] print:bg-white">
+    <div id="director-pautas-page" className="w-full min-h-screen bg-[var(--sigre-bg)] print:bg-white">
       <Hero
         onOpenGetStarted={onOpenGetStarted}
         isLoggedIn={isLoggedIn}
@@ -693,21 +982,6 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = React.memo(
       />
 
       <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-5">
-        {/* Toast feedback banner */}
-        {toastBanner && (
-          <div className="bg-[#E05A4F] text-white px-4 py-3 rounded-[20px] shadow-[var(--shadow-soft-card)] flex items-center justify-between gap-3 animate-in fade-in duration-200">
-            <div className="flex items-center gap-2.5 text-xs sm:text-sm font-semibold">
-              <CheckCircle2 className="w-4 h-4 text-white shrink-0" />
-              <span>{toastBanner}</span>
-            </div>
-            <button
-              onClick={() => setToastBanner(null)}
-              className="text-white/85 hover:text-white p-1 cursor-pointer"
-            >
-              <X className="w-4 h-4" />
-            </button>
-          </div>
-        )}
 
         {/* SECTION 1: REVISÃO, DEVOLUÇÃO E APROVAÇÃO DE MINI-PAUTAS (DIRECTOR & SUBDIRECTOR) */}
         {(() => {
@@ -804,11 +1078,11 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = React.memo(
           return (
             <section
               key={workflowTick}
-              className="bg-white rounded-[20px] md:rounded-[28px] border border-[#E1E3E8] md:border-0 md:shadow-[var(--shadow-soft-card)] md:ring-1 md:ring-[#232529]/[0.04] p-4 sm:p-6 space-y-4 print:hidden"
+              className="bg-white rounded-[20px] md:rounded-[28px] border border-[var(--sigre-border)] md:border-0 md:shadow-[var(--shadow-soft-card)] md:ring-1 md:ring-[var(--sigre-ink)]/[0.04] p-4 sm:p-6 space-y-4 print:hidden"
             >
               <div className="flex flex-col md:flex-row md:flex-wrap md:items-center justify-between gap-3">
                 <div className="flex flex-wrap items-center gap-2.5">
-                  <h2 className="text-[15px] sm:text-base font-bold text-[#1F1F1F] md:text-[#232529]">
+                  <h2 className="text-[15px] sm:text-base font-bold text-[var(--sigre-ink)] md:text-[var(--sigre-ink)]">
                     Mini-Pautas em Revisão (<span className="tabular-nums">{reviewItems.length}</span>)
                   </h2>
                   {selectedTurmaItems.length > 0 && (
@@ -834,7 +1108,7 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = React.memo(
                 </div>
 
                 {/* Filtros por Estado Desktop */}
-                <div className="hidden md:flex flex-wrap items-center gap-1 bg-[#F3F5F8] p-1 rounded-full">
+                <div className="hidden md:flex flex-wrap items-center gap-1 bg-[var(--sigre-bg)] p-1 rounded-full">
                   {(
                     [
                       { key: 'all', label: 'Todas', count: countsByStatus.all },
@@ -850,8 +1124,8 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = React.memo(
                       onClick={() => setWorkflowFilter(tab.key)}
                       className={`px-3 py-1 rounded-full text-[11px] font-semibold transition-all cursor-pointer tabular-nums ${
                         workflowFilter === tab.key
-                          ? 'bg-white text-[#232529] shadow-xs'
-                          : 'text-[#6E6E73] hover:text-[#232529]'
+                          ? 'bg-white text-[var(--sigre-ink)] shadow-xs'
+                          : 'text-[var(--sigre-muted)] hover:text-[var(--sigre-ink)]'
                       }`}
                     >
                       {tab.label} ({tab.count})
@@ -904,22 +1178,22 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = React.memo(
                           }}
                           className={`px-3.5 py-2 rounded-[18px] text-left transition-all cursor-pointer flex items-center gap-2.5 ${
                             isSelected
-                              ? 'bg-[#E05A4F] text-white shadow-[0_6px_16px_-4px_rgba(247,81,66,0.28)]'
-                              : 'bg-[#F3F5F8] hover:bg-[#E8E8ED] text-[#232529]'
+                              ? 'bg-[var(--sigre-accent)] text-white shadow-[0_6px_16px_-4px_rgba(224, 90, 79,0.28)]'
+                              : 'bg-[var(--sigre-bg)] hover:bg-[var(--sigre-border)] text-[var(--sigre-ink)]'
                           }`}
                         >
                           <div>
                             <div className="text-xs font-semibold leading-tight">
                               {card.classe}, {card.turma}
                               {card.regime56 && (
-                                <span className={`ml-1.5 text-[10px] font-bold ${isSelected ? 'text-white/90' : 'text-[#6E6E73]'}`}>
+                                <span className={`ml-1.5 text-[10px] font-bold ${isSelected ? 'text-white/90' : 'text-[var(--sigre-muted)]'}`}>
                                  , {card.regime56 === 'MONODOCENCIA_ASSISTIDA' ? 'Assistida' : 'Regular'}
                                 </span>
                               )}
                             </div>
                             <div
                               className={`text-[11px] leading-tight mt-0.5 ${
-                                isSelected ? 'text-white/90' : 'text-[#6E6E73]'
+                                isSelected ? 'text-white/90' : 'text-[var(--sigre-muted)]'
                               }`}
                             >
                               {card.teachers.length}{' '}
@@ -935,7 +1209,7 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = React.memo(
 
               {/* Lista de Mini-Pautas com Aprovar / Devolver / Reabrir */}
               {filteredReviewItems.length === 0 ? (
-                <div className="rounded-[16px] md:rounded-[20px] bg-[#F3F5F8] md:bg-[#F8F9FA] px-4 py-3 text-[13px] md:text-xs text-[#5F6368] md:text-[#6E6E73]">
+                <div className="rounded-[16px] md:rounded-[20px] bg-[var(--sigre-bg)] md:bg-[var(--sigre-bg)] px-4 py-3 text-[13px] md:text-xs text-[var(--sigre-muted)] md:text-[var(--sigre-muted)]">
                   Sem mini-pautas neste filtro.
                 </div>
               ) : (
@@ -953,19 +1227,19 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = React.memo(
                     return (
                       <div
                         key={itemKey}
-                        className="rounded-[16px] md:rounded-[20px] bg-[#FFFFFF] md:bg-[#F8F9FA] border border-[#E1E3E8] md:border-0 md:ring-1 md:ring-[#E8E8ED] p-4 space-y-2.5"
+                        className="rounded-[16px] md:rounded-[20px] bg-[var(--sigre-bg)] p-4 space-y-2.5"
                       >
                         <div className="flex items-start justify-between gap-2">
                           <div className="min-w-0">
                             <div className="flex flex-wrap items-center gap-2">
-                              <span className="text-[15px] md:text-xs sm:text-sm font-bold text-[#1F1F1F] md:text-[#232529] truncate">
+                              <span className="text-[15px] md:text-xs sm:text-sm font-bold text-[var(--sigre-ink)] md:text-[var(--sigre-ink)] truncate">
                                 {mp.disciplina}
                               </span>
                               <StatusPill variant={meta.tone === 'danger' || meta.tone === 'warning' ? 'coral' : 'neutral'}>
                                 {estado === 'reenviada' ? `${meta.label} v${versao}` : meta.label}
                               </StatusPill>
                             </div>
-                            <p className="text-[12px] md:text-[11px] text-[#5F6368] md:text-[#6E6E73] mt-0.5">
+                            <p className="text-[12px] md:text-[11px] text-[var(--sigre-muted)] md:text-[var(--sigre-muted)] mt-0.5">
                               {normalizeClasseName(mp.classe)}, {normalizeTurmaName(mp.turma)}
                               {(() => {
                                 const mpReg56 = inferRecordRegime56(mp);
@@ -985,22 +1259,22 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = React.memo(
                               setSelectedDisciplinaFilter(mp.disciplina);
                               setSelectedPeriodo(trim);
                             }}
-                            className="min-h-[36px] md:min-h-0 md:h-7 px-3.5 md:px-3 rounded-full bg-white hover:bg-[#F3F5F8] text-[#1F1F1F] md:text-[#232529] border border-[#C4C7C5] md:border-0 md:ring-1 md:ring-[#E8E8ED] text-[12.5px] md:text-[11px] font-semibold cursor-pointer shrink-0"
+                            className="min-h-[36px] md:min-h-0 md:h-7 px-3.5 md:px-3 rounded-full bg-white hover:bg-[var(--sigre-bg)] text-[var(--sigre-ink)] md:text-[var(--sigre-ink)] border border-[var(--sigre-border)] md:border-0 md:ring-1 md:ring-[var(--sigre-border)] text-[12.5px] md:text-[11px] font-semibold cursor-pointer shrink-0"
                           >
                             Ver
                           </button>
                         </div>
 
                         {wf?.ultimaRespostaProfessor && estado === 'reenviada' && (
-                          <div className="rounded-[12px] bg-[#F3F5F8] md:bg-white px-3 py-2 text-[12px] md:text-[11px] text-[#1F1F1F] md:text-[#383B42] md:ring-1 md:ring-[#E8E8ED]">
-                            <strong className="text-[#1F1F1F] md:text-[#232529]">Correcção do docente:</strong>{' '}
+                          <div className="rounded-[12px] bg-[var(--sigre-bg)] md:bg-white px-3 py-2 text-[12px] md:text-[11px] text-[var(--sigre-ink)] md:text-[var(--sigre-ink-secondary)] md:ring-1 md:ring-[var(--sigre-border)]">
+                            <strong className="text-[var(--sigre-ink)] md:text-[var(--sigre-ink)]">Correcção do docente:</strong>{' '}
                             {wf.ultimaRespostaProfessor}
                           </div>
                         )}
 
                         {wf?.ultimoMotivoDevolucao && estado === 'devolvida' && (
-                          <div className="rounded-[12px] bg-[#FDECEB] md:bg-[#E05A4F]/[0.07] px-3 py-2 text-[12px] md:text-[11px] text-[#1F1F1F] md:text-[#232529]">
-                            <strong className="text-[#C94237] md:text-[#E05A4F]">Motivo da devolução:</strong>{' '}
+                          <div className="rounded-[12px] bg-[var(--sigre-accent-soft)] md:bg-[var(--sigre-accent)]/[0.07] px-3 py-2 text-[12px] md:text-[11px] text-[var(--sigre-ink)] md:text-[var(--sigre-ink)]">
+                            <strong className="text-[var(--sigre-accent-hover)] md:text-[var(--sigre-accent)]">Motivo da devolução:</strong>{' '}
                             {wf.ultimoMotivoDevolucao}
                           </div>
                         )}
@@ -1016,7 +1290,7 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = React.memo(
                                   loadingLabel="A aprovar..."
                                   icon="check"
                                   onClick={() => void handleApproveItem(mp, trim)}
-                                  className="max-md:!h-10 max-md:!px-4 max-md:!text-[13px] max-md:bg-[#E05A4F] md:!h-8 md:!px-3.5 md:!text-[11px]"
+                                  className="max-md:!h-10 max-md:!px-4 max-md:!text-[13px] max-md:bg-[var(--sigre-accent)] md:!h-8 md:!px-3.5 md:!text-[11px]"
                                 />
                                 <button
                                   type="button"
@@ -1026,7 +1300,7 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = React.memo(
                                     setActionFlaggedStudents([]);
                                     setActionError(null);
                                   }}
-                                  className="min-h-[40px] md:min-h-0 md:h-8 px-4 md:px-3.5 rounded-full bg-white hover:bg-[#F3F5F8] text-[#E05A4F] md:text-[#E05A4F] border border-[#E05A4F]/40 md:border-0 md:ring-1 md:ring-[#E05A4F]/30 text-[13px] md:text-[11px] font-semibold cursor-pointer"
+                                  className="min-h-[40px] md:min-h-0 md:h-8 px-4 md:px-3.5 rounded-full bg-white hover:bg-[var(--sigre-bg)] text-[var(--sigre-accent)] md:text-[var(--sigre-accent)] border border-[var(--sigre-accent)]/40 md:border-0 md:ring-1 md:ring-[var(--sigre-accent)]/30 text-[13px] md:text-[11px] font-semibold cursor-pointer"
                                 >
                                   Devolver para correcção
                                 </button>
@@ -1041,7 +1315,7 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = React.memo(
                                   setActionFlaggedStudents([]);
                                   setActionError(null);
                                 }}
-                                className="min-h-[40px] md:min-h-0 md:h-8 px-4 md:px-3.5 rounded-full bg-white hover:bg-[#F3F5F8] text-[#1F1F1F] md:text-[#383B42] border border-[#C4C7C5] md:border-0 md:ring-1 md:ring-[#E8E8ED] text-[13px] md:text-[11px] font-semibold cursor-pointer"
+                                className="min-h-[40px] md:min-h-0 md:h-8 px-4 md:px-3.5 rounded-full bg-white hover:bg-[var(--sigre-bg)] text-[var(--sigre-ink)] md:text-[var(--sigre-ink-secondary)] border border-[var(--sigre-border)] md:border-0 md:ring-1 md:ring-[var(--sigre-border)] text-[13px] md:text-[11px] font-semibold cursor-pointer"
                               >
                                 Reabrir
                               </button>
@@ -1052,7 +1326,7 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = React.memo(
                             <button
                               type="button"
                               onClick={() => setExpandedHistoryId(histOpen ? null : itemKey)}
-                              className="min-h-[36px] md:min-h-0 text-[12px] md:text-[11px] font-semibold text-[#5F6368] md:text-[#6E6E73] hover:text-[#1F1F1F] md:hover:text-[#232529] inline-flex items-center gap-1 cursor-pointer"
+                              className="min-h-[36px] md:min-h-0 text-[12px] md:text-[11px] font-semibold text-[var(--sigre-muted)] md:text-[var(--sigre-muted)] hover:text-[var(--sigre-ink)] md:hover:text-[var(--sigre-ink)] inline-flex items-center gap-1 cursor-pointer"
                             >
                               <SigreIcon name="history" size={14} />
                               <span>Histórico ({wf.historico.length})</span>
@@ -1062,10 +1336,10 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = React.memo(
 
                         {Array.isArray(wf?.historico) && wf.historico.length > 0 && (
                           <SmoothCollapse isOpen={histOpen}>
-                            <div className="pt-2 border-t border-[#E1E3E8] md:border-[#E8E8ED] space-y-1.5">
+                            <div className="pt-2 border-t border-[var(--sigre-border)] md:border-[var(--sigre-border)] space-y-1.5">
                               {safeArray(wf.historico).slice(0, 6).map((h, idx) => (
-                                <div key={idx} className="text-[12px] md:text-[11px] text-[#1F1F1F] md:text-[#383B42] bg-[#F3F5F8] md:bg-white rounded-[10px] px-2.5 py-1.5">
-                                  <span className="font-bold text-[#1F1F1F] md:text-[#232529] capitalize">{h?.accao || ''}</span>{' '}
+                                <div key={idx} className="text-[12px] md:text-[11px] text-[var(--sigre-ink)] md:text-[var(--sigre-ink-secondary)] bg-[var(--sigre-bg)] md:bg-white rounded-[10px] px-2.5 py-1.5">
+                                  <span className="font-bold text-[var(--sigre-ink)] md:text-[var(--sigre-ink)] capitalize">{h?.accao || ''}</span>{' '}
                                   por {h?.autorNome || 'Utilizador'} ({h?.autorCargo || 'SIGRE'}) em {formatWorkflowDateTime(h?.timestamp)}
                                   {h?.motivo ? ` — ${h.motivo}` : ''}
                                 </div>
@@ -1092,11 +1366,11 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = React.memo(
         )}
 
         {/* SECTION 2: CONSULTA E EMISSÃO DE PAUTA */}
-        <section className="bg-white rounded-[20px] md:rounded-[28px] border border-[#E1E3E8] md:border-0 md:shadow-[var(--shadow-soft-card)] md:ring-1 md:ring-[#232529]/[0.04] p-4 sm:p-6 space-y-5 print:border-0 print:shadow-none print:ring-0 print:p-0">
+        <section className="bg-white rounded-[20px] md:rounded-[28px] border border-[var(--sigre-border)] md:border-0 md:shadow-[var(--shadow-soft-card)] md:ring-1 md:ring-[var(--sigre-ink)]/[0.04] p-4 sm:p-6 space-y-5 print:border-0 print:shadow-none print:ring-0 print:p-0">
           {/* Mobile Context Bar & Slideable Chips (< 768px) */}
-          <div className="md:hidden print:hidden space-y-3 pb-4 border-b border-[#E1E3E8]">
+          <div className="md:hidden print:hidden space-y-3 pb-4 border-b border-[var(--sigre-border)]">
             <div>
-              <span className="block text-[11px] font-semibold uppercase tracking-wide text-[#5F6368] mb-1.5">
+              <span className="block text-[11px] font-semibold uppercase tracking-wide text-[var(--sigre-muted)] mb-1.5">
                 Classe
               </span>
               <MobileFilterChips
@@ -1115,7 +1389,7 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = React.memo(
             </div>
 
             <div>
-              <span className="block text-[11px] font-semibold uppercase tracking-wide text-[#5F6368] mb-1.5">
+              <span className="block text-[11px] font-semibold uppercase tracking-wide text-[var(--sigre-muted)] mb-1.5">
                 Turma
               </span>
               <MobileFilterChips
@@ -1133,7 +1407,7 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = React.memo(
 
             {isFifthOrSixthClass(selectedClasse) && (
               <div>
-                <span className="block text-[11px] font-semibold uppercase tracking-wide text-[#5F6368] mb-1.5">
+                <span className="block text-[11px] font-semibold uppercase tracking-wide text-[var(--sigre-muted)] mb-1.5">
                   Regime ({selectedClasse})
                 </span>
                 <MobileFilterChips
@@ -1148,7 +1422,7 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = React.memo(
             )}
 
             <div>
-              <span className="block text-[11px] font-semibold uppercase tracking-wide text-[#5F6368] mb-1.5">
+              <span className="block text-[11px] font-semibold uppercase tracking-wide text-[var(--sigre-muted)] mb-1.5">
                 Disciplina
               </span>
               <MobileFilterChips
@@ -1162,7 +1436,7 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = React.memo(
             </div>
 
             <div>
-              <span className="block text-[11px] font-semibold uppercase tracking-wide text-[#5F6368] mb-1.5">
+              <span className="block text-[11px] font-semibold uppercase tracking-wide text-[var(--sigre-muted)] mb-1.5">
                 Período
               </span>
               <MobileFilterChips
@@ -1178,20 +1452,20 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = React.memo(
             </div>
 
             <div className="relative">
-              <Search className="w-4 h-4 text-[#5F6368] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <Search className="w-4 h-4 text-[var(--sigre-muted)] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Pesquisar aluno por nome ou código..."
-                className="w-full h-11 pl-10 pr-9 rounded-[12px] border border-[#C4C7C5] bg-[#FFFFFF] text-[16px] text-[#1F1F1F] placeholder:text-[#5F6368] outline-none focus:border-2 focus:border-[#E05A4F]"
+                className="w-full h-11 pl-10 pr-9 rounded-[12px] border border-[var(--sigre-border)] bg-[var(--sigre-surface)] text-[16px] text-[var(--sigre-ink)] placeholder:text-[var(--sigre-muted)] outline-none focus:border-2 focus:border-[var(--sigre-accent)]"
               />
               {searchQuery && (
                 <button
                   type="button"
                   onClick={() => setSearchQuery('')}
                   aria-label="Limpar pesquisa"
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#5F6368] p-1 cursor-pointer"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[var(--sigre-muted)] p-1 cursor-pointer"
                 >
                   <X className="w-4 h-4" />
                 </button>
@@ -1203,94 +1477,47 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = React.memo(
                 <button
                   type="button"
                   onClick={() => setIsGradeLaunchOpen(true)}
-                  className="w-full min-h-[48px] inline-flex items-center justify-center gap-2 bg-[#E05A4F] text-white text-[14.5px] font-semibold px-4 rounded-full cursor-pointer"
+                  className="w-full min-h-[48px] inline-flex items-center justify-center gap-2 bg-[var(--sigre-accent)] text-white text-[14.5px] font-semibold px-4 rounded-full cursor-pointer"
                 >
                   <Edit3 className="w-4 h-4 shrink-0" />
                   <span>Lançar Notas</span>
                 </button>
               )}
               <div className="grid grid-cols-1 gap-2">
-                {canLaunchGrades && (
+                {canLaunchGrades && !isCurrentTurmaHomologated && (
                   <button
                     type="button"
                     disabled={isHomologating}
-                    onClick={async () => {
-                      setIsHomologating(true);
-                      try {
-                        const nextStatus = isCurrentTurmaHomologated ? 'pendente' : 'homologada';
-                        const res = await savePautaFinalToSupabase({
-                          id: buildPautaFinalId(
-                            effectiveSchoolName || schoolName || currentUser?.schoolName || 'escola',
-                            selectedClasse,
-                            selectedTurma,
-                            consolidated.anoLectivo || '2026/2027',
-                            activeRegimePedagogico
-                          ),
-                          schoolId: currentUser?.schoolId,
-                          schoolName: effectiveSchoolName || schoolName || currentUser?.schoolName || undefined,
-                          classe: selectedClasse,
-                          turma: selectedTurma,
-                          periodo: consolidated.turno || undefined,
-                          anoLectivo: consolidated.anoLectivo || '2026/2027',
-                          regimePedagogico: activeRegimePedagogico || undefined,
-                          regime_pedagogico: activeRegimePedagogico || undefined,
-                          nivelEnsino:
-                            activeRegimePedagogico === 'MONODOCENCIA_ASSISTIDA'
-                              ? 'primario_monodocencia_assistida'
-                              : activeRegimePedagogico === 'REGIME_REGULAR'
-                                ? 'primario_regular'
-                                : undefined,
-                          status: nextStatus,
-                          homologadaPor:
-                            nextStatus === 'homologada'
-                              ? `${currentUser?.firstName || ''} ${currentUser?.lastName || ''}`.trim() || currentUser?.email || 'Director'
-                              : undefined,
-                          homologadaEm: nextStatus === 'homologada' ? new Date().toISOString() : undefined,
-                          stats: turmaMetrics,
-                        });
-                        if (!res.ok) {
-                          showQuickNotification(res.error || 'Erro ao gravar homologação no Supabase.');
-                          return;
-                        }
-                        const key = currentHomologationKey;
-                        setHomologatedTurmas((prev) => ({
-                          ...prev,
-                          [key]: nextStatus === 'homologada',
-                        }));
-                        const regLabelSuffix = activeRegimePedagogico
-                          ? ` (${getRegimePedagogicoShortLabel(activeRegimePedagogico)})`
-                          : '';
-                        showQuickNotification(
-                          nextStatus === 'homologada'
-                            ? `Pauta Final de ${selectedClasse}, ${selectedTurma}${regLabelSuffix} homologada no Supabase!`
-                            : `Homologação de ${selectedClasse}, ${selectedTurma}${regLabelSuffix} reaberta no Supabase.`
-                        );
-                      } finally {
-                        setIsHomologating(false);
-                      }
-                    }}
-                    className={`w-full min-h-[46px] inline-flex items-center justify-center gap-2 text-[14px] font-semibold px-4 rounded-full cursor-pointer disabled:opacity-60 ${
-                      isCurrentTurmaHomologated
-                        ? 'bg-[#FDECEB] text-[#C94237] border border-[#E05A4F]/40'
-                        : 'bg-[#FFFFFF] text-[#1F1F1F] border border-[#C4C7C5]'
-                    }`}
+                    onClick={() => setIsHomologationReviewOpen(true)}
+                    className="w-full min-h-[46px] inline-flex items-center justify-center gap-2 text-[14px] font-semibold px-4 rounded-full cursor-pointer disabled:opacity-60 bg-[var(--sigre-surface)] text-[var(--sigre-ink)] border border-[var(--sigre-border)] hover:bg-[var(--sigre-bg)]"
                   >
-                    <CheckCircle2 className="w-4 h-4 shrink-0" />
-                    <span>
-                      {isHomologating
-                        ? 'A gravar...'
-                        : isCurrentTurmaHomologated
-                        ? 'Pauta Homologada'
-                        : 'Homologar Pauta'}
-                    </span>
+                    <SigreIcon name="verified" size={18} className="text-[var(--sigre-accent)]" />
+                    <span>{isHomologating ? 'A homologar...' : 'Homologar Pauta'}</span>
                   </button>
+                )}
+                {canLaunchGrades && isCurrentTurmaHomologated && (
+                  <div className="flex flex-col gap-2">
+                    <div className="w-full min-h-[40px] inline-flex items-center justify-center gap-2 px-4 rounded-full bg-[#1E2024] text-[#FFFFFF] text-[13px] font-semibold">
+                      <SigreIcon name="verified" size={16} filled />
+                      <span>Pauta Homologada</span>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={isHomologating}
+                      onClick={() => setIsReopenPautaModalOpen(true)}
+                      className="w-full min-h-[44px] inline-flex items-center justify-center gap-2 text-[13.5px] font-semibold px-4 rounded-full cursor-pointer disabled:opacity-60 bg-[var(--sigre-surface)] text-[var(--sigre-danger)] border border-[var(--sigre-danger)]/30 hover:bg-[var(--sigre-danger-soft)]"
+                    >
+                      <SigreIcon name="lock_open" size={16} />
+                      <span>Reabrir Pauta</span>
+                    </button>
+                  </div>
                 )}
                 <button
                   type="button"
                   onClick={() => handleGeneratePdf(selectedPeriodo)}
-                  className="w-full min-h-[46px] inline-flex items-center justify-center gap-2 bg-[#FFFFFF] border border-[#C4C7C5] text-[#1F1F1F] text-[14px] font-semibold px-4 rounded-full cursor-pointer"
+                  className="w-full min-h-[46px] inline-flex items-center justify-center gap-2 bg-[var(--sigre-surface)] border border-[var(--sigre-border)] text-[var(--sigre-ink)] text-[14px] font-semibold px-4 rounded-full cursor-pointer"
                 >
-                  <FileDown className="w-4 h-4 text-[#E05A4F] shrink-0" />
+                  <FileDown className="w-4 h-4 text-[var(--sigre-accent)] shrink-0" />
                   <span>
                     Baixar{' '}
                     {selectedPeriodo === 'FINAL'
@@ -1306,11 +1533,11 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = React.memo(
           </div>
 
           {/* Barra Única de Filtros e Acção (Desktop >= 768px) */}
-          <div className="hidden md:flex print:hidden flex-col lg:flex-row lg:items-end justify-between gap-4 pb-4 border-b border-[#E8E8ED]">
+          <div className="hidden md:flex print:hidden flex-col lg:flex-row lg:items-end justify-between gap-4 pb-4 border-b border-[var(--sigre-border)]">
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 flex-1">
               {/* Classe */}
               <div>
-                <label htmlFor="director-pauta-select-classe" className="block text-[11.5px] font-semibold text-[#6E6E73] mb-1.5">
+                <label htmlFor="director-pauta-select-classe" className="block text-[11.5px] font-semibold text-[var(--sigre-muted)] mb-1.5">
                   Classe
                 </label>
                 <select
@@ -1325,7 +1552,7 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = React.memo(
                     setSelectedClasse(classe);
                     setManualRegime56(regime);
                   }}
-                  className="w-full bg-[#F3F5F8] border-0 rounded-[14px] px-3 py-2.5 text-xs font-semibold text-[#232529] focus:bg-white focus:ring-2 focus:ring-[#E05A4F]/25 outline-none cursor-pointer transition-colors"
+                  className="w-full bg-[var(--sigre-bg)] border-0 rounded-[14px] px-3 py-2.5 text-xs font-semibold text-[var(--sigre-ink)] focus:bg-white focus:ring-2 focus:ring-[var(--sigre-accent)]/25 outline-none cursor-pointer transition-colors"
                 >
                   <optgroup label="Qualitativa — Anexo I (4 Níveis)">
                     <option value="Iniciação">Iniciação</option>
@@ -1363,13 +1590,13 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = React.memo(
 
               {/* Turma */}
               <div>
-                <span id="director-pauta-label-turma" className="block text-[11.5px] font-semibold text-[#6E6E73] mb-1.5">
+                <span id="director-pauta-label-turma" className="block text-[11.5px] font-semibold text-[var(--sigre-muted)] mb-1.5">
                   Turma
                 </span>
                 <div
                   role="group"
                   aria-labelledby="director-pauta-label-turma"
-                  className="flex items-center gap-1 bg-[#F3F5F8] p-1 rounded-full"
+                  className="flex items-center gap-1 bg-[var(--sigre-bg)] p-1 rounded-full"
                 >
                   {SCHOOL_TURMA_LETTERS.map((letter) => {
                     const tName = `Turma ${letter}`;
@@ -1385,8 +1612,8 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = React.memo(
                         }}
                         className={`flex-1 py-1.5 rounded-full text-xs font-semibold transition-all cursor-pointer ${
                           active
-                            ? 'bg-white text-[#232529] shadow-[0_2px_8px_rgba(35,37,41,0.06)]'
-                            : 'text-[#6E6E73] hover:text-[#232529]'
+                            ? 'bg-white text-[var(--sigre-ink)] shadow-[0_2px_8px_rgba(35,37,41,0.06)]'
+                            : 'text-[var(--sigre-muted)] hover:text-[var(--sigre-ink)]'
                         }`}
                       >
                         {letter}
@@ -1398,14 +1625,14 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = React.memo(
 
               {/* Disciplina */}
               <div>
-                <label htmlFor="director-pauta-select-disciplina" className="block text-[11.5px] font-semibold text-[#6E6E73] mb-1.5">
+                <label htmlFor="director-pauta-select-disciplina" className="block text-[11.5px] font-semibold text-[var(--sigre-muted)] mb-1.5">
                   Disciplina
                 </label>
                 <select
                   id="director-pauta-select-disciplina"
                   value={selectedDisciplinaFilter}
                   onChange={(e) => setSelectedDisciplinaFilter(e.target.value)}
-                  className="w-full bg-[#F3F5F8] border-0 rounded-[14px] px-3 py-2.5 text-xs font-semibold text-[#232529] focus:bg-white focus:ring-2 focus:ring-[#E05A4F]/25 outline-none cursor-pointer transition-colors"
+                  className="w-full bg-[var(--sigre-bg)] border-0 rounded-[14px] px-3 py-2.5 text-xs font-semibold text-[var(--sigre-ink)] focus:bg-white focus:ring-2 focus:ring-[var(--sigre-accent)]/25 outline-none cursor-pointer transition-colors"
                 >
                   <option value="TODAS">
                     Todas as Disciplinas ({safeConsolidatedDisciplinas.length})
@@ -1420,7 +1647,7 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = React.memo(
 
               {/* Período */}
               <div>
-                <label htmlFor="director-pauta-select-periodo" className="block text-[11.5px] font-semibold text-[#6E6E73] mb-1.5">
+                <label htmlFor="director-pauta-select-periodo" className="block text-[11.5px] font-semibold text-[var(--sigre-muted)] mb-1.5">
                   Período
                 </label>
                 <select
@@ -1429,7 +1656,7 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = React.memo(
                   onChange={(e) =>
                     setSelectedPeriodo(e.target.value as 'I' | 'II' | 'III' | 'FINAL')
                   }
-                  className="w-full bg-[#F3F5F8] border-0 rounded-[14px] px-3 py-2.5 text-xs font-semibold text-[#232529] focus:bg-white focus:ring-2 focus:ring-[#E05A4F]/25 outline-none cursor-pointer transition-colors"
+                  className="w-full bg-[var(--sigre-bg)] border-0 rounded-[14px] px-3 py-2.5 text-xs font-semibold text-[var(--sigre-ink)] focus:bg-white focus:ring-2 focus:ring-[var(--sigre-accent)]/25 outline-none cursor-pointer transition-colors"
                 >
                   <option value="I">Iº Trimestre</option>
                   <option value="II">IIº Trimestre</option>
@@ -1440,18 +1667,18 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = React.memo(
 
               {/* Pesquisar Aluno */}
               <div>
-                <label htmlFor="director-pauta-search-aluno" className="block text-[11.5px] font-semibold text-[#6E6E73] mb-1.5">
+                <label htmlFor="director-pauta-search-aluno" className="block text-[11.5px] font-semibold text-[var(--sigre-muted)] mb-1.5">
                   Pesquisar Aluno
                 </label>
                 <div className="relative">
-                  <Search className="w-3.5 h-3.5 text-[#6E6E73] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <Search className="w-3.5 h-3.5 text-[var(--sigre-muted)] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                   <input
                     id="director-pauta-search-aluno"
                     type="text"
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
                     placeholder="Nome ou código..."
-                    className="w-full pl-9 pr-7 py-2.5 bg-[#F3F5F8] rounded-[14px] border-0 text-xs text-[#232529] placeholder:text-[#6E6E73] outline-none focus:bg-white focus:ring-2 focus:ring-[#E05A4F]/25 transition-colors"
+                    className="w-full pl-9 pr-7 py-2.5 bg-[var(--sigre-bg)] rounded-[14px] border-0 text-xs text-[var(--sigre-ink)] placeholder:text-[var(--sigre-muted)] outline-none focus:bg-white focus:ring-2 focus:ring-[var(--sigre-accent)]/25 transition-colors"
                   />
                   {searchQuery && (
                     <button
@@ -1459,7 +1686,7 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = React.memo(
                       onClick={() => setSearchQuery('')}
                       aria-label="Limpar pesquisa de aluno"
                       title="Limpar pesquisa"
-                      className="absolute right-2 top-1/2 -translate-y-1/2 text-[#6E6E73] hover:text-[#232529] p-0.5 rounded-full cursor-pointer"
+                      className="absolute right-2 top-1/2 -translate-y-1/2 text-[var(--sigre-muted)] hover:text-[var(--sigre-ink)] p-0.5 rounded-full cursor-pointer"
                     >
                       <X className="w-3.5 h-3.5" />
                     </button>
@@ -1475,93 +1702,46 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = React.memo(
                   id="btn-lancar-notas-pauta-ativa"
                   type="button"
                   onClick={() => setIsGradeLaunchOpen(true)}
-                  className="w-full sm:w-auto min-h-[42px] inline-flex items-center justify-center gap-2 bg-[#E05A4F] hover:brightness-95 text-white text-xs font-semibold px-4 py-2.5 rounded-full transition-all cursor-pointer whitespace-nowrap"
+                  className="w-full sm:w-auto min-h-[42px] inline-flex items-center justify-center gap-2 bg-[var(--sigre-accent)] hover:brightness-95 text-white text-xs font-semibold px-4 py-2.5 rounded-full transition-all cursor-pointer whitespace-nowrap"
                 >
                   <Edit3 className="w-4 h-4 shrink-0" />
                   <span>Lançar Notas</span>
                 </button>
               )}
-              {canLaunchGrades && (
+              {canLaunchGrades && !isCurrentTurmaHomologated && (
                 <button
                   id="btn-homologar-pauta-final"
                   type="button"
                   disabled={isHomologating}
-                  onClick={async () => {
-                    setIsHomologating(true);
-                    try {
-                      const nextStatus = isCurrentTurmaHomologated ? 'pendente' : 'homologada';
-                      const res = await savePautaFinalToSupabase({
-                        id: buildPautaFinalId(
-                          effectiveSchoolName || schoolName || currentUser?.schoolName || 'escola',
-                          selectedClasse,
-                          selectedTurma,
-                          consolidated.anoLectivo || '2026/2027',
-                          activeRegimePedagogico
-                        ),
-                        schoolId: currentUser?.schoolId,
-                        schoolName: effectiveSchoolName || schoolName || currentUser?.schoolName || undefined,
-                        classe: selectedClasse,
-                        turma: selectedTurma,
-                        periodo: consolidated.turno || undefined,
-                        anoLectivo: consolidated.anoLectivo || '2026/2027',
-                        regimePedagogico: activeRegimePedagogico || undefined,
-                        regime_pedagogico: activeRegimePedagogico || undefined,
-                        nivelEnsino:
-                          activeRegimePedagogico === 'MONODOCENCIA_ASSISTIDA'
-                            ? 'primario_monodocencia_assistida'
-                            : activeRegimePedagogico === 'REGIME_REGULAR'
-                              ? 'primario_regular'
-                              : undefined,
-                        status: nextStatus,
-                        homologadaPor:
-                          nextStatus === 'homologada'
-                            ? `${currentUser?.firstName || ''} ${currentUser?.lastName || ''}`.trim() || currentUser?.email || 'Director'
-                            : undefined,
-                        homologadaEm: nextStatus === 'homologada' ? new Date().toISOString() : undefined,
-                        stats: turmaMetrics,
-                      });
-                      if (!res.ok) {
-                        showQuickNotification(res.error || 'Erro ao gravar homologação no Supabase.');
-                        return;
-                      }
-                      const key = currentHomologationKey;
-                      setHomologatedTurmas((prev) => ({
-                        ...prev,
-                        [key]: nextStatus === 'homologada',
-                      }));
-                      const regLabelSuffix = activeRegimePedagogico
-                        ? ` (${getRegimePedagogicoShortLabel(activeRegimePedagogico)})`
-                        : '';
-                      showQuickNotification(
-                        nextStatus === 'homologada'
-                          ? `Pauta Final de ${selectedClasse}, ${selectedTurma}${regLabelSuffix} homologada no Supabase!`
-                          : `Homologação de ${selectedClasse}, ${selectedTurma}${regLabelSuffix} reaberta no Supabase.`
-                      );
-                    } finally {
-                      setIsHomologating(false);
-                    }
-                  }}
-                  className={`w-full sm:w-auto min-h-[42px] inline-flex items-center justify-center gap-2 text-xs font-semibold px-4 py-2.5 rounded-full transition-colors cursor-pointer whitespace-nowrap disabled:opacity-60 ${
-                    isCurrentTurmaHomologated
-                      ? 'bg-[#E05A4F]/12 text-[#E05A4F] ring-1 ring-[#E05A4F]/25 hover:bg-[#E05A4F]/18'
-                      : 'bg-[#F3F5F8] hover:bg-[#E8E8ED] text-[#232529]'
-                  }`}
+                  onClick={() => setIsHomologationReviewOpen(true)}
+                  className="w-full sm:w-auto min-h-[42px] inline-flex items-center justify-center gap-2 text-xs font-semibold px-4 py-2.5 rounded-full transition-colors cursor-pointer whitespace-nowrap disabled:opacity-60 bg-[var(--sigre-bg)] hover:bg-[var(--sigre-border)] text-[var(--sigre-ink)]"
                 >
-                  <CheckCircle2 className="w-4 h-4 shrink-0" />
-                  <span>
-                    {isHomologating
-                      ? 'A gravar...'
-                      : isCurrentTurmaHomologated
-                      ? 'Pauta Homologada'
-                      : 'Homologar Pauta'}
-                  </span>
+                  <SigreIcon name="verified" size={16} className="text-[var(--sigre-accent)]" />
+                  <span>{isHomologating ? 'A homologar...' : 'Homologar Pauta'}</span>
                 </button>
+              )}
+              {canLaunchGrades && isCurrentTurmaHomologated && (
+                <div className="inline-flex items-center gap-2">
+                  <StatusPill tone="success" icon="verified">
+                    Pauta Homologada
+                  </StatusPill>
+                  <button
+                    id="btn-reabrir-pauta-final"
+                    type="button"
+                    disabled={isHomologating}
+                    onClick={() => setIsReopenPautaModalOpen(true)}
+                    className="w-full sm:w-auto min-h-[42px] inline-flex items-center justify-center gap-1.5 text-xs font-semibold px-3.5 py-2.5 rounded-full transition-colors cursor-pointer whitespace-nowrap disabled:opacity-60 bg-[var(--sigre-surface)] border border-[var(--sigre-danger)]/30 text-[var(--sigre-danger)] hover:bg-[var(--sigre-danger-soft)]"
+                  >
+                    <SigreIcon name="lock_open" size={15} />
+                    <span>Reabrir Pauta</span>
+                  </button>
+                </div>
               )}
               <button
                 id="btn-gerar-pauta-final-director"
                 type="button"
                 onClick={() => handleGeneratePdf(selectedPeriodo)}
-                className="w-full sm:w-auto min-h-[42px] inline-flex items-center justify-center gap-2 bg-[#E05A4F] hover:brightness-95 text-white text-xs font-semibold px-4 py-2.5 rounded-full transition-all cursor-pointer whitespace-nowrap"
+                className="w-full sm:w-auto min-h-[42px] inline-flex items-center justify-center gap-2 bg-[var(--sigre-accent)] hover:brightness-95 text-white text-xs font-semibold px-4 py-2.5 rounded-full transition-all cursor-pointer whitespace-nowrap"
               >
                 <FileDown className="w-4 h-4 text-white shrink-0" />
                 <span>
@@ -1577,22 +1757,82 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = React.memo(
             </div>
           </div>
 
+          {/* Histórico Oficial da Pauta Final (Homologações e Motivos de Reabertura) */}
+          {currentPautaFinalAuditHistory.length > 0 && (
+            <section
+              id="director-pauta-final-audit-history"
+              aria-label="Histórico Oficial da Pauta Final"
+              className="print:hidden rounded-[18px] bg-[var(--sigre-bg)] border border-[var(--sigre-border)] px-4 py-3 space-y-2"
+            >
+              <button
+                type="button"
+                onClick={() => setPautaFinalHistoryOpen((prev) => !prev)}
+                aria-expanded={pautaFinalHistoryOpen}
+                className="w-full flex items-center justify-between gap-2 text-left cursor-pointer"
+              >
+                <span className="inline-flex items-center gap-2 text-xs font-bold text-[var(--sigre-ink)]">
+                  <SigreIcon name="history" size={16} className="text-[var(--sigre-accent)]" />
+                  <span>
+                    Histórico Oficial da Pauta Final ({currentPautaFinalAuditHistory.length})
+                  </span>
+                </span>
+                <SigreIcon
+                  name={pautaFinalHistoryOpen ? 'expand_less' : 'expand_more'}
+                  size={18}
+                  className="text-[var(--sigre-muted)]"
+                />
+              </button>
+              <SmoothCollapse isOpen={pautaFinalHistoryOpen}>
+                <div className="pt-2 border-t border-[var(--sigre-border)] space-y-2">
+                  {currentPautaFinalAuditHistory.slice(0, 8).map((entry: any, idx: number) => (
+                    <div
+                      key={`${entry?.timestamp || idx}-${idx}`}
+                      className="rounded-[12px] bg-[var(--sigre-surface)] border border-[var(--sigre-border)] px-3 py-2 text-xs space-y-0.5"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-1.5">
+                        <span className="font-bold text-[var(--sigre-ink)] capitalize">
+                          {entry?.accao === 'reaberta'
+                            ? 'Pauta Reaberta'
+                            : entry?.accao === 'aprovada'
+                              ? 'Pauta Homologada'
+                              : entry?.accao || 'Registo Oficial'}
+                        </span>
+                        <span className="text-[11px] font-medium text-[var(--sigre-muted)] tabular-nums">
+                          {formatWorkflowDateTime(entry?.timestamp)}
+                        </span>
+                      </div>
+                      <p className="text-[11.5px] text-[var(--sigre-ink-secondary)]">
+                        {entry?.autorNome || 'Direcção Escolar'} ({entry?.autorCargo || 'SIGRE'})
+                      </p>
+                      {entry?.motivo && (
+                        <p className="text-[11.5px] font-medium text-[var(--sigre-ink)] pt-0.5">
+                          <span className="font-bold text-[var(--sigre-accent)]">Motivo:</span>{' '}
+                          {entry.motivo}
+                        </p>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </SmoothCollapse>
+            </section>
+          )}
+
           {/* Indicadores numéricos compactos da turma + selector/badge de regime pedagógico para 5ª/6ª */}
-          <div className="flex flex-wrap items-center justify-between gap-3 text-xs text-[#6E6E73] tabular-nums">
+          <div className="flex flex-wrap items-center justify-between gap-3 text-xs text-[var(--sigre-muted)] tabular-nums">
             <div className="flex flex-wrap items-center gap-2">
               {isFifthOrSixthClass(selectedClasse) && activeRegimePedagogico && (
                 <>
                   <StatusPill variant={activeRegimePedagogico === 'MONODOCENCIA_ASSISTIDA' ? 'coral' : 'neutral'}>
                     {selectedClasse}, {getRegimePedagogicoShortLabel(activeRegimePedagogico)} ({safeConsolidatedDisciplinas.length} disc.)
                   </StatusPill>
-                  <div className="hidden md:inline-flex items-center gap-1 bg-[#F3F5F8] p-0.5 rounded-full print:hidden">
+                  <div className="hidden md:inline-flex items-center gap-1 bg-[var(--sigre-bg)] p-0.5 rounded-full print:hidden">
                     <button
                       type="button"
                       onClick={() => setManualRegime56('REGIME_REGULAR')}
                       className={`px-2.5 py-1 rounded-full text-[11px] font-semibold transition-all cursor-pointer ${
                         activeRegimePedagogico === 'REGIME_REGULAR'
-                          ? 'bg-white text-[#232529] shadow-xs'
-                          : 'text-[#6E6E73] hover:text-[#232529]'
+                          ? 'bg-white text-[var(--sigre-ink)] shadow-xs'
+                          : 'text-[var(--sigre-muted)] hover:text-[var(--sigre-ink)]'
                       }`}
                     >
                       Regular (9)
@@ -1602,8 +1842,8 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = React.memo(
                       onClick={() => setManualRegime56('MONODOCENCIA_ASSISTIDA')}
                       className={`px-2.5 py-1 rounded-full text-[11px] font-semibold transition-all cursor-pointer ${
                         activeRegimePedagogico === 'MONODOCENCIA_ASSISTIDA'
-                          ? 'bg-[#E05A4F] text-white shadow-xs'
-                          : 'text-[#6E6E73] hover:text-[#232529]'
+                          ? 'bg-[var(--sigre-accent)] text-white shadow-xs'
+                          : 'text-[var(--sigre-muted)] hover:text-[var(--sigre-ink)]'
                       }`}
                     >
                       Monodocência Assistida (7){hasCoexistingRegimesForSelection ? ', Turma separada' : ''}
@@ -1614,13 +1854,13 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = React.memo(
             </div>
             <div className="flex flex-wrap items-center gap-3 ml-auto">
               <span>
-                Alunos: <strong className="text-[#232529]">{turmaMetrics.total}</strong>
+                Alunos: <strong className="text-[var(--sigre-ink)]">{turmaMetrics.total}</strong>
               </span> <span>
-                Positivas: <strong className="text-[#232529]">{turmaMetrics.aprovados}</strong> ({turmaMetrics.taxaAprovacao}%)
+                Positivas: <strong className="text-[var(--sigre-ink)]">{turmaMetrics.aprovados}</strong> ({turmaMetrics.taxaAprovacao}%)
               </span> <span>
-                Negativas: <strong className="text-[#383B42]">{turmaMetrics.reprovados}</strong>
+                Negativas: <strong className="text-[var(--sigre-ink-secondary)]">{turmaMetrics.reprovados}</strong>
               </span> <span>
-                Média: <strong className="text-[#232529]">{turmaMetrics.mediaTurma}</strong>
+                Média: <strong className="text-[var(--sigre-ink)]">{turmaMetrics.mediaTurma}</strong>
               </span>
             </div>
           </div>
@@ -2422,9 +2662,9 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = React.memo(
 
           {/* VISTA NATIVA MOBILE (< 768px) — CARTÕES DE PAUTA/MINI-PAUTA SOBRE FUNDO BRANCO */}
           <div className="md:hidden print:hidden space-y-3">
-            <div className="rounded-[16px] border border-[#E1E3E8] bg-[#F8F9FA] p-3.5 space-y-1">
+            <div className="rounded-[16px] border border-[var(--sigre-border)] bg-[var(--sigre-bg)] p-3.5 space-y-1">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-[12px] font-bold uppercase tracking-wide text-[#1F1F1F]">
+                <span className="text-[12px] font-bold uppercase tracking-wide text-[var(--sigre-ink)]">
                   {isSingleDisciplineSelected
                     ? selectedPeriodo === 'FINAL'
                       ? `Pauta Final — ${selectedDisciplinaFilter}`
@@ -2433,21 +2673,21 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = React.memo(
                     ? 'Pauta Final Geral'
                     : `Pauta Trimestral (${selectedPeriodo}º Trim.)`}
                 </span>
-                <span className="text-[11px] font-semibold text-[#5F6368] tabular-nums">
+                <span className="text-[11px] font-semibold text-[var(--sigre-muted)] tabular-nums">
                   {consolidated.anoLectivo}
                 </span>
               </div>
-              <p className="text-[12px] text-[#5F6368]">
+              <p className="text-[12px] text-[var(--sigre-muted)]">
                 {consolidated.classe}, {consolidated.turma}, {consolidated.sala || 'Sala por confirmar'}, Prof.: {activeResponsibleTeacher}
               </p>
             </div>
 
             {safeArray(paginatedStudents).length === 0 ? (
-              <div className="rounded-[16px] border border-[#E1E3E8] bg-[#FFFFFF] p-6 text-center space-y-1.5">
-                <p className="text-[15px] font-semibold text-[#1F1F1F]">
+              <div className="rounded-[16px] border border-[var(--sigre-border)] bg-[var(--sigre-surface)] p-6 text-center space-y-1.5">
+                <p className="text-[15px] font-semibold text-[var(--sigre-ink)]">
                   Nenhum aluno encontrado na pauta
                 </p>
-                <p className="text-[13px] text-[#5F6368]">
+                <p className="text-[13px] text-[var(--sigre-muted)]">
                   {searchQuery
                     ? `Nenhum resultado para "${searchQuery}" em ${selectedClasse}, ${selectedTurma}.`
                     : `Ainda não existem alunos matriculados ou notas lançadas em ${selectedClasse}, ${selectedTurma}.`}
@@ -2502,17 +2742,17 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = React.memo(
                 return (
                   <div
                     key={stu.studentId}
-                    className="rounded-[16px] border border-[#E1E3E8] bg-[#FFFFFF] p-4 space-y-3"
+                    className="rounded-[16px] border border-[var(--sigre-border)] bg-[var(--sigre-surface)] p-4 space-y-3"
                   >
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0">
-                        <span className="text-[12px] font-mono font-bold text-[#5F6368] mr-1.5">
+                        <span className="text-[12px] font-mono font-bold text-[var(--sigre-muted)] mr-1.5">
                           #{stu.numero}
                         </span>
-                        <span className="text-[15px] font-semibold text-[#1F1F1F] break-words leading-snug">
+                        <span className="text-[15px] font-semibold text-[var(--sigre-ink)] break-words leading-snug">
                           {stu.nomeCompleto}
                         </span>
-                        <p className="text-[12px] text-[#5F6368] mt-0.5 tabular-nums">
+                        <p className="text-[12px] text-[var(--sigre-muted)] mt-0.5 tabular-nums">
                           {stu.codigo || '—'}, Gén. {stu.genero || '—'}
                         </p>
                       </div>
@@ -2520,10 +2760,10 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = React.memo(
                         <span
                           className={`text-[12.5px] font-bold px-2.5 py-1 rounded-full tabular-nums ${
                             primaryMetric <= 0
-                              ? 'bg-[#F3F5F8] text-[#5F6368]'
+                              ? 'bg-[var(--sigre-bg)] text-[var(--sigre-muted)]'
                               : isNeg
-                              ? 'bg-[#FDECEB] text-[#C94237]'
-                              : 'bg-[#F3F5F8] text-[#1F1F1F]'
+                              ? 'bg-[var(--sigre-accent-soft)] text-[var(--sigre-accent-hover)]'
+                              : 'bg-[var(--sigre-bg)] text-[var(--sigre-ink)]'
                           }`}
                         >
                           {primaryMetric <= 0
@@ -2535,8 +2775,8 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = React.memo(
                         <span
                           className={`text-[11px] font-semibold px-2 py-0.5 rounded-full ${
                             isNeg
-                              ? 'bg-[#FDECEB] text-[#C94237]'
-                              : 'bg-[#F3F5F8] text-[#5F6368]'
+                              ? 'bg-[var(--sigre-accent-soft)] text-[var(--sigre-accent-hover)]'
+                              : 'bg-[var(--sigre-bg)] text-[var(--sigre-muted)]'
                           }`}
                         >
                           {obsLabel}
@@ -2560,29 +2800,29 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = React.memo(
                           const mtVal = Number(tObj?.mt ?? 0);
                           return (
                             <div className="grid grid-cols-3 gap-2 text-center">
-                              <div className="rounded-[12px] bg-[#F8F9FA] border border-[#E1E3E8] py-2 px-1">
-                                <span className="block text-[11px] font-semibold uppercase text-[#5F6368]">MAC</span>
-                                <span className="text-[14px] font-bold text-[#1F1F1F] tabular-nums">
+                              <div className="rounded-[12px] bg-[var(--sigre-bg)] border border-[var(--sigre-border)] py-2 px-1">
+                                <span className="block text-[11px] font-semibold uppercase text-[var(--sigre-muted)]">MAC</span>
+                                <span className="text-[14px] font-bold text-[var(--sigre-ink)] tabular-nums">
                                   {macVal <= 0 ? '—' : formatNumericScoreClean(macVal)}
                                 </span>
                               </div>
-                              <div className="rounded-[12px] bg-[#F8F9FA] border border-[#E1E3E8] py-2 px-1">
-                                <span className="block text-[11px] font-semibold uppercase text-[#5F6368]">
+                              <div className="rounded-[12px] bg-[var(--sigre-bg)] border border-[var(--sigre-border)] py-2 px-1">
+                                <span className="block text-[11px] font-semibold uppercase text-[var(--sigre-muted)]">
                                   {isExamT3 ? 'EN' : 'NPT'}
                                 </span>
-                                <span className="text-[14px] font-bold text-[#1F1F1F] tabular-nums">
+                                <span className="text-[14px] font-bold text-[var(--sigre-ink)] tabular-nums">
                                   {ntVal <= 0 ? '—' : formatNumericScoreClean(ntVal)}
                                 </span>
                               </div>
-                              <div className="rounded-[12px] bg-[#F3F5F8] border border-[#E1E3E8] py-2 px-1">
-                                <span className="block text-[11px] font-semibold uppercase text-[#5F6368]">
+                              <div className="rounded-[12px] bg-[var(--sigre-bg)] border border-[var(--sigre-border)] py-2 px-1">
+                                <span className="block text-[11px] font-semibold uppercase text-[var(--sigre-muted)]">
                                   {isExamT3 ? 'MFED' : `MT${selectedPeriodo === 'I' ? '1' : selectedPeriodo === 'II' ? '2' : '3'}`}
                                 </span>
                                 <span
                                   className={`text-[14px] font-bold tabular-nums ${
                                     primaryMetric > 0 && !isPassingGradeForClass(primaryMetric, selectedClasse)
-                                      ? 'text-[#C94237]'
-                                      : 'text-[#1F1F1F]'
+                                      ? 'text-[var(--sigre-accent-hover)]'
+                                      : 'text-[var(--sigre-ink)]'
                                   }`}
                                 >
                                   {(isExamT3 ? primaryMetric : mtVal) <= 0
@@ -2603,16 +2843,16 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = React.memo(
                           ].map((cell) => (
                             <div
                               key={cell.label}
-                              className="rounded-[12px] bg-[#F8F9FA] border border-[#E1E3E8] py-2 px-1"
+                              className="rounded-[12px] bg-[var(--sigre-bg)] py-2 px-1"
                             >
-                              <span className="block text-[11px] font-semibold uppercase text-[#5F6368]">
+                              <span className="block text-[11px] font-semibold uppercase text-[var(--sigre-muted)]">
                                 {cell.label}
                               </span>
                               <span
                                 className={`text-[13px] font-bold tabular-nums ${
                                   cell.val > 0 && !isPassingGradeForClass(cell.val, selectedClasse)
-                                    ? 'text-[#C94237]'
-                                    : 'text-[#1F1F1F]'
+                                    ? 'text-[var(--sigre-accent-hover)]'
+                                    : 'text-[var(--sigre-ink)]'
                                 }`}
                               >
                                 {cell.val <= 0 ? '—' : formatNumericScoreClean(cell.val)}
@@ -2640,16 +2880,16 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = React.memo(
                               key={disc}
                               className={`flex items-center justify-between gap-2 rounded-[10px] px-2.5 py-2 border ${
                                 negVal
-                                  ? 'bg-[#FDECEB]/60 border-[#E05A4F]/30'
-                                  : 'bg-[#F8F9FA] border-[#E1E3E8]'
+                                  ? 'bg-[var(--sigre-accent-soft)]/60 border-[var(--sigre-accent)]/30'
+                                  : 'bg-[var(--sigre-bg)] border-[var(--sigre-border)]'
                               }`}
                             >
-                              <span className="text-[11.5px] font-medium text-[#1F1F1F] truncate">
+                              <span className="text-[11.5px] font-medium text-[var(--sigre-ink)] truncate">
                                 {disc}
                               </span>
                               <span
                                 className={`text-[12.5px] font-bold tabular-nums shrink-0 ${
-                                  negVal ? 'text-[#C94237]' : 'text-[#1F1F1F]'
+                                  negVal ? 'text-[var(--sigre-accent-hover)]' : 'text-[var(--sigre-ink)]'
                                 }`}
                               >
                                 {val <= 0 ? '—' : formatNumericScoreClean(val)}
@@ -2665,9 +2905,9 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = React.memo(
                         <button
                           type="button"
                           onClick={() => setIsGradeLaunchOpen(true)}
-                          className="min-h-[40px] px-3.5 rounded-full border border-[#C4C7C5] bg-[#FFFFFF] text-[12.5px] font-semibold text-[#1F1F1F] inline-flex items-center gap-1.5 cursor-pointer"
+                          className="min-h-[40px] px-3.5 rounded-full border border-[var(--sigre-border)] bg-[var(--sigre-surface)] text-[12.5px] font-semibold text-[var(--sigre-ink)] inline-flex items-center gap-1.5 cursor-pointer"
                         >
-                          <Edit3 className="w-3.5 h-3.5 text-[#E05A4F]" />
+                          <Edit3 className="w-3.5 h-3.5 text-[var(--sigre-accent)]" />
                           <span>Lançar / Editar Notas</span>
                         </button>
                       </div>
@@ -2692,9 +2932,9 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = React.memo(
 
           {/* VISTA NATIVA MOBILE (< 768px) — CARTÕES DE PAUTA/MINI-PAUTA SOBRE FUNDO BRANCO */}
           <div className="md:hidden print:hidden space-y-3">
-            <div className="rounded-[16px] border border-[#E1E3E8] bg-[#F8F9FA] p-3.5 space-y-1">
+            <div className="rounded-[16px] border border-[var(--sigre-border)] bg-[var(--sigre-bg)] p-3.5 space-y-1">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-[12px] font-bold uppercase tracking-wide text-[#1F1F1F]">
+                <span className="text-[12px] font-bold uppercase tracking-wide text-[var(--sigre-ink)]">
                   {isSingleDisciplineSelected
                     ? selectedPeriodo === 'FINAL'
                       ? `Pauta Final — ${selectedDisciplinaFilter}`
@@ -2703,21 +2943,21 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = React.memo(
                     ? 'Pauta Final Geral'
                     : `Pauta Trimestral (${selectedPeriodo}º Trim.)`}
                 </span>
-                <span className="text-[11px] font-semibold text-[#5F6368] tabular-nums">
+                <span className="text-[11px] font-semibold text-[var(--sigre-muted)] tabular-nums">
                   {consolidated.anoLectivo}
                 </span>
               </div>
-              <p className="text-[12px] text-[#5F6368]">
+              <p className="text-[12px] text-[var(--sigre-muted)]">
                 {consolidated.classe}, {consolidated.turma}, {consolidated.sala || 'Sala por confirmar'}, Prof.: {activeResponsibleTeacher}
               </p>
             </div>
 
             {safeArray(paginatedStudents).length === 0 ? (
-              <div className="rounded-[16px] border border-[#E1E3E8] bg-[#FFFFFF] p-6 text-center space-y-1.5">
-                <p className="text-[15px] font-semibold text-[#1F1F1F]">
+              <div className="rounded-[16px] border border-[var(--sigre-border)] bg-[var(--sigre-surface)] p-6 text-center space-y-1.5">
+                <p className="text-[15px] font-semibold text-[var(--sigre-ink)]">
                   Nenhum aluno encontrado na pauta
                 </p>
-                <p className="text-[13px] text-[#5F6368]">
+                <p className="text-[13px] text-[var(--sigre-muted)]">
                   {searchQuery
                     ? `Nenhum resultado para "${searchQuery}" em ${selectedClasse}, ${selectedTurma}.`
                     : `Ainda não existem alunos matriculados ou notas lançadas em ${selectedClasse}, ${selectedTurma}.`}
@@ -2772,17 +3012,17 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = React.memo(
                 return (
                   <div
                     key={stu.studentId}
-                    className="rounded-[16px] border border-[#E1E3E8] bg-[#FFFFFF] p-4 space-y-3"
+                    className="rounded-[16px] border border-[var(--sigre-border)] bg-[var(--sigre-surface)] p-4 space-y-3"
                   >
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0">
-                        <span className="text-[12px] font-mono font-bold text-[#5F6368] mr-1.5">
+                        <span className="text-[12px] font-mono font-bold text-[var(--sigre-muted)] mr-1.5">
                           #{stu.numero}
                         </span>
-                        <span className="text-[15px] font-semibold text-[#1F1F1F] break-words leading-snug">
+                        <span className="text-[15px] font-semibold text-[var(--sigre-ink)] break-words leading-snug">
                           {stu.nomeCompleto}
                         </span>
-                        <p className="text-[12px] text-[#5F6368] mt-0.5 tabular-nums">
+                        <p className="text-[12px] text-[var(--sigre-muted)] mt-0.5 tabular-nums">
                           {stu.codigo || '—'}, Gén. {stu.genero || '—'}
                         </p>
                       </div>
@@ -2790,10 +3030,10 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = React.memo(
                         <span
                           className={`text-[12.5px] font-bold px-2.5 py-1 rounded-full tabular-nums ${
                             primaryMetric <= 0
-                              ? 'bg-[#F3F5F8] text-[#5F6368]'
+                              ? 'bg-[var(--sigre-bg)] text-[var(--sigre-muted)]'
                               : isNeg
-                              ? 'bg-[#FDECEB] text-[#C94237]'
-                              : 'bg-[#F3F5F8] text-[#1F1F1F]'
+                              ? 'bg-[var(--sigre-accent-soft)] text-[var(--sigre-accent-hover)]'
+                              : 'bg-[var(--sigre-bg)] text-[var(--sigre-ink)]'
                           }`}
                         >
                           {primaryMetric <= 0
@@ -2805,8 +3045,8 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = React.memo(
                         <span
                           className={`text-[11px] font-semibold px-2 py-0.5 rounded-full ${
                             isNeg
-                              ? 'bg-[#FDECEB] text-[#C94237]'
-                              : 'bg-[#F3F5F8] text-[#5F6368]'
+                              ? 'bg-[var(--sigre-accent-soft)] text-[var(--sigre-accent-hover)]'
+                              : 'bg-[var(--sigre-bg)] text-[var(--sigre-muted)]'
                           }`}
                         >
                           {obsLabel}
@@ -2830,29 +3070,29 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = React.memo(
                           const mtVal = Number(tObj?.mt ?? 0);
                           return (
                             <div className="grid grid-cols-3 gap-2 text-center">
-                              <div className="rounded-[12px] bg-[#F8F9FA] border border-[#E1E3E8] py-2 px-1">
-                                <span className="block text-[11px] font-semibold uppercase text-[#5F6368]">MAC</span>
-                                <span className="text-[14px] font-bold text-[#1F1F1F] tabular-nums">
+                              <div className="rounded-[12px] bg-[var(--sigre-bg)] border border-[var(--sigre-border)] py-2 px-1">
+                                <span className="block text-[11px] font-semibold uppercase text-[var(--sigre-muted)]">MAC</span>
+                                <span className="text-[14px] font-bold text-[var(--sigre-ink)] tabular-nums">
                                   {macVal <= 0 ? '—' : formatNumericScoreClean(macVal)}
                                 </span>
                               </div>
-                              <div className="rounded-[12px] bg-[#F8F9FA] border border-[#E1E3E8] py-2 px-1">
-                                <span className="block text-[11px] font-semibold uppercase text-[#5F6368]">
+                              <div className="rounded-[12px] bg-[var(--sigre-bg)] border border-[var(--sigre-border)] py-2 px-1">
+                                <span className="block text-[11px] font-semibold uppercase text-[var(--sigre-muted)]">
                                   {isExamT3 ? 'EN' : 'NPT'}
                                 </span>
-                                <span className="text-[14px] font-bold text-[#1F1F1F] tabular-nums">
+                                <span className="text-[14px] font-bold text-[var(--sigre-ink)] tabular-nums">
                                   {ntVal <= 0 ? '—' : formatNumericScoreClean(ntVal)}
                                 </span>
                               </div>
-                              <div className="rounded-[12px] bg-[#F3F5F8] border border-[#E1E3E8] py-2 px-1">
-                                <span className="block text-[11px] font-semibold uppercase text-[#5F6368]">
+                              <div className="rounded-[12px] bg-[var(--sigre-bg)] border border-[var(--sigre-border)] py-2 px-1">
+                                <span className="block text-[11px] font-semibold uppercase text-[var(--sigre-muted)]">
                                   {isExamT3 ? 'MFED' : `MT${selectedPeriodo === 'I' ? '1' : selectedPeriodo === 'II' ? '2' : '3'}`}
                                 </span>
                                 <span
                                   className={`text-[14px] font-bold tabular-nums ${
                                     primaryMetric > 0 && !isPassingGradeForClass(primaryMetric, selectedClasse)
-                                      ? 'text-[#C94237]'
-                                      : 'text-[#1F1F1F]'
+                                      ? 'text-[var(--sigre-accent-hover)]'
+                                      : 'text-[var(--sigre-ink)]'
                                   }`}
                                 >
                                   {(isExamT3 ? primaryMetric : mtVal) <= 0
@@ -2873,16 +3113,16 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = React.memo(
                           ].map((cell) => (
                             <div
                               key={cell.label}
-                              className="rounded-[12px] bg-[#F8F9FA] border border-[#E1E3E8] py-2 px-1"
+                              className="rounded-[12px] bg-[var(--sigre-bg)] py-2 px-1"
                             >
-                              <span className="block text-[11px] font-semibold uppercase text-[#5F6368]">
+                              <span className="block text-[11px] font-semibold uppercase text-[var(--sigre-muted)]">
                                 {cell.label}
                               </span>
                               <span
                                 className={`text-[13px] font-bold tabular-nums ${
                                   cell.val > 0 && !isPassingGradeForClass(cell.val, selectedClasse)
-                                    ? 'text-[#C94237]'
-                                    : 'text-[#1F1F1F]'
+                                    ? 'text-[var(--sigre-accent-hover)]'
+                                    : 'text-[var(--sigre-ink)]'
                                 }`}
                               >
                                 {cell.val <= 0 ? '—' : formatNumericScoreClean(cell.val)}
@@ -2910,16 +3150,16 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = React.memo(
                               key={disc}
                               className={`flex items-center justify-between gap-2 rounded-[10px] px-2.5 py-2 border ${
                                 negVal
-                                  ? 'bg-[#FDECEB]/60 border-[#E05A4F]/30'
-                                  : 'bg-[#F8F9FA] border-[#E1E3E8]'
+                                  ? 'bg-[var(--sigre-accent-soft)]/60 border-[var(--sigre-accent)]/30'
+                                  : 'bg-[var(--sigre-bg)] border-[var(--sigre-border)]'
                               }`}
                             >
-                              <span className="text-[11.5px] font-medium text-[#1F1F1F] truncate">
+                              <span className="text-[11.5px] font-medium text-[var(--sigre-ink)] truncate">
                                 {disc}
                               </span>
                               <span
                                 className={`text-[12.5px] font-bold tabular-nums shrink-0 ${
-                                  negVal ? 'text-[#C94237]' : 'text-[#1F1F1F]'
+                                  negVal ? 'text-[var(--sigre-accent-hover)]' : 'text-[var(--sigre-ink)]'
                                 }`}
                               >
                                 {val <= 0 ? '—' : formatNumericScoreClean(val)}
@@ -2935,9 +3175,9 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = React.memo(
                         <button
                           type="button"
                           onClick={() => setIsGradeLaunchOpen(true)}
-                          className="min-h-[40px] px-3.5 rounded-full border border-[#C4C7C5] bg-[#FFFFFF] text-[12.5px] font-semibold text-[#1F1F1F] inline-flex items-center gap-1.5 cursor-pointer"
+                          className="min-h-[40px] px-3.5 rounded-full border border-[var(--sigre-border)] bg-[var(--sigre-surface)] text-[12.5px] font-semibold text-[var(--sigre-ink)] inline-flex items-center gap-1.5 cursor-pointer"
                         >
-                          <Edit3 className="w-3.5 h-3.5 text-[#E05A4F]" />
+                          <Edit3 className="w-3.5 h-3.5 text-[var(--sigre-accent)]" />
                           <span>Lançar / Editar Notas</span>
                         </button>
                       </div>
@@ -3005,7 +3245,7 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = React.memo(
             <button
               type="button"
               onClick={() => setActionModal(null)}
-              className="h-12 md:h-10 px-4 rounded-full bg-[#FFFFFF] md:bg-[#F3F5F8] border border-[#C4C7C5] md:border-0 hover:bg-[#F8F9FA] md:hover:bg-[#E8E8ED] text-[14px] md:text-xs font-semibold text-[#1F1F1F] md:text-[#383B42] cursor-pointer"
+              className="h-12 md:h-10 px-4 rounded-full bg-[var(--sigre-surface)] md:bg-[var(--sigre-bg)] border border-[var(--sigre-border)] md:border-0 hover:bg-[var(--sigre-bg)] md:hover:bg-[var(--sigre-border)] text-[14px] md:text-xs font-semibold text-[var(--sigre-ink)] md:text-[var(--sigre-ink-secondary)] cursor-pointer"
             >
               Cancelar
             </button>
@@ -3015,7 +3255,7 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = React.memo(
               label={actionModal?.mode === 'reabrir' ? 'Reabrir' : 'Devolver ao docente'}
               loadingLabel="A enviar..."
               icon="send"
-              className="max-md:w-full max-md:h-12 max-md:text-[14.5px] max-md:bg-[#E05A4F]"
+              className="max-md:w-full max-md:h-12 max-md:text-[14.5px] max-md:bg-[var(--sigre-accent)]"
               onClick={async () => {
                 if (!actionModal) return;
                 if (actionReason.trim().length < 4) {
@@ -3066,9 +3306,9 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = React.memo(
             <div>
               <label
                 htmlFor="mp-action-reason"
-                className="block text-[13px] md:text-xs font-semibold text-[#1F1F1F] md:text-[#383B42] mb-1.5"
+                className="block text-[13px] md:text-xs font-semibold text-[var(--sigre-ink)] md:text-[var(--sigre-ink-secondary)] mb-1.5"
               >
-                Motivo obrigatório <span className="text-[#E05A4F] md:text-[#E05A4F]">*</span>
+                Motivo obrigatório <span className="text-[var(--sigre-accent)] md:text-[var(--sigre-accent)]">*</span>
               </label>
               <textarea
                 id="mp-action-reason"
@@ -3079,26 +3319,26 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = React.memo(
                   setActionError(null);
                 }}
                 placeholder="Explique com clareza o que precisa ser corrigido pelo docente..."
-                className="w-full p-3 min-h-[84px] rounded-[12px] md:rounded-[14px] bg-[#FFFFFF] md:bg-[#F3F5F8] border border-[#C4C7C5] md:border-0 text-[16px] md:text-xs text-[#1F1F1F] md:text-[#232529] focus:bg-white focus:outline-none focus:border-2 focus:border-[#E05A4F] md:focus:border-0 md:focus:ring-2 md:focus:ring-[#E05A4F]/30"
+                className="w-full p-3 min-h-[84px] rounded-[12px] md:rounded-[14px] bg-[var(--sigre-surface)] md:bg-[var(--sigre-bg)] border border-[var(--sigre-border)] md:border-0 text-[16px] md:text-xs text-[var(--sigre-ink)] md:text-[var(--sigre-ink)] focus:bg-white focus:outline-none focus:border-2 focus:border-[var(--sigre-accent)] md:focus:border-0 md:focus:ring-2 md:focus:ring-[var(--sigre-accent)]/30"
               />
               {actionError && (
-                <p className="text-[12px] md:text-[11px] font-semibold text-[#C94237] md:text-[#E05A4F] mt-1">{actionError}</p>
+                <p className="text-[12px] md:text-[11px] font-semibold text-[var(--sigre-accent-hover)] md:text-[var(--sigre-accent)] mt-1">{actionError}</p>
               )}
             </div>
 
             {actionModal.mode === 'devolver' && safeArray(actionModal.record?.rows).length > 0 && (
               <div className="space-y-2">
-                <span className="block text-[13px] md:text-xs font-semibold text-[#1F1F1F] md:text-[#383B42]">
+                <span className="block text-[13px] md:text-xs font-semibold text-[var(--sigre-ink)] md:text-[var(--sigre-ink-secondary)]">
                   Alunos com notas por rever (opcional)
                 </span>
-                <div className="max-h-40 overflow-y-auto space-y-1 rounded-[14px] bg-[#FFFFFF] md:bg-[#F8F9FA] p-2.5 border border-[#E1E3E8] md:border-0 md:ring-1 md:ring-[#E8E8ED]">
+                <div className="max-h-40 overflow-y-auto space-y-1 rounded-[14px] bg-[var(--sigre-surface)] md:bg-[var(--sigre-bg)] p-2.5 border border-[var(--sigre-border)] md:border-0 md:ring-1 md:ring-[var(--sigre-border)]">
                   {safeArray(actionModal.record?.rows).map((row) => {
                     const rowName = safeTrim(row?.nomeCompleto, 'Aluno');
                     const checked = actionFlaggedStudents.includes(rowName);
                     return (
                       <label
                         key={row?.studentId || rowName}
-                        className="flex items-center gap-2.5 min-h-[40px] md:min-h-0 text-[14px] md:text-xs text-[#1F1F1F] md:text-[#232529] py-1 px-1.5 rounded-[8px] hover:bg-[#F8F9FA] md:hover:bg-white cursor-pointer"
+                        className="flex items-center gap-2.5 min-h-[40px] md:min-h-0 text-[14px] md:text-xs text-[var(--sigre-ink)] md:text-[var(--sigre-ink)] py-1 px-1.5 rounded-[8px] hover:bg-[var(--sigre-bg)] md:hover:bg-white cursor-pointer"
                       >
                         <input
                           type="checkbox"
@@ -3110,7 +3350,7 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = React.memo(
                                 : [...prev, rowName]
                             )
                           }
-                          className="w-4 h-4 accent-[#E05A4F]"
+                          className="w-4 h-4 accent-[var(--sigre-accent)]"
                         />
                         <span className="truncate">{rowName}</span>
                       </label>
@@ -3122,6 +3362,177 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = React.memo(
           </div>
         )}
       </ModalShell>
+      {/* Modal de Revisão de Homologação da Pauta Final (Fase 3) */}
+      <ModalShell
+        id="director-pauta-homologation-review-modal"
+        isOpen={isHomologationReviewOpen}
+        onClose={() => !isHomologating && setIsHomologationReviewOpen(false)}
+        title="Revisão de Homologação Oficial"
+        subtitle={`${selectedClasse} · ${selectedTurma}${
+          activeRegimePedagogico ? ` (${getRegimePedagogicoShortLabel(activeRegimePedagogico)})` : ''
+        } · ${selectedPeriodo === 'FINAL' ? 'Pauta Final Anual' : `${selectedPeriodo}º Trimestre`}`}
+        icon={<SigreIcon name="workspace_premium" size={20} filled className="text-[var(--sigre-accent)]" />}
+        maxWidthClass="max-w-xl"
+        closeOnBackdrop={!isHomologating}
+        closeOnEscape={!isHomologating}
+        footer={
+          <>
+            <button
+              type="button"
+              disabled={isHomologating}
+              onClick={() => setIsHomologationReviewOpen(false)}
+              className="h-10 px-4 rounded-full bg-[var(--sigre-bg)] hover:bg-[var(--sigre-border)] text-xs font-semibold text-[var(--sigre-ink)] transition-colors cursor-pointer disabled:opacity-50"
+            >
+              Cancelar
+            </button>
+            <ActionProgressButton
+              type="button"
+              isLoading={isHomologating}
+              label="Homologar e Selar Pauta"
+              loadingLabel="A selar homologação..."
+              icon="verified"
+              onClick={executeConfirmHomologation}
+            />
+          </>
+        }
+      >
+        <div className="space-y-4">
+          <p className="text-[13.5px] text-[var(--sigre-ink-secondary)] leading-relaxed">
+            Confirme a conferência de disciplinas e os resultados consolidados antes de assinar a homologação oficial desta turma no SIGRE.
+          </p>
+
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+            <div className="rounded-[14px] bg-[var(--sigre-bg)] p-3">
+              <p className="text-[11px] font-semibold text-[var(--sigre-muted)]">Alunos</p>
+              <p className="mt-0.5 text-[18px] font-bold text-[var(--sigre-ink)] tabular-nums">
+                {turmaMetrics.total}
+              </p>
+            </div>
+            <div className="rounded-[14px] bg-[var(--sigre-bg)] p-3">
+              <p className="text-[11px] font-semibold text-[var(--sigre-muted)]">Média Geral</p>
+              <p className="mt-0.5 text-[18px] font-bold text-[var(--sigre-ink)] tabular-nums">
+                {turmaMetrics.mediaTurma}
+              </p>
+            </div>
+            <div className="rounded-[14px] bg-[var(--sigre-bg)] p-3">
+              <p className="text-[11px] font-semibold text-[var(--sigre-muted)]">Aprovados</p>
+              <p className="mt-0.5 text-[18px] font-bold text-[#1E2024] tabular-nums">
+                {turmaMetrics.aprovados}
+              </p>
+            </div>
+            <div className="rounded-[14px] bg-[var(--sigre-bg)] p-3">
+              <p className="text-[11px] font-semibold text-[var(--sigre-muted)]">Reprovados</p>
+              <p
+                className={`mt-0.5 text-[18px] font-bold tabular-nums ${
+                  turmaMetrics.reprovados > 0 ? 'text-[#E05A4F]' : 'text-[var(--sigre-muted)]'
+                }`}
+              >
+                {turmaMetrics.reprovados}
+              </p>
+            </div>
+          </div>
+
+          <div className="rounded-[16px] bg-[var(--sigre-bg)] p-4 space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-[12px] font-bold text-[var(--sigre-ink)]">
+                Conferência de Disciplinas Obrigatórias
+              </p>
+              <StatusPill tone={homologationDisciplineAudit.allReady ? 'success' : 'warning'}>
+                {homologationDisciplineAudit.ready.length}/{homologationDisciplineAudit.required.length} com notas
+              </StatusPill>
+            </div>
+
+            <div className="flex flex-wrap gap-1.5">
+              {homologationDisciplineAudit.required.map((disc) => {
+                const isReady = homologationDisciplineAudit.ready.includes(disc);
+                return (
+                  <span
+                    key={disc}
+                    className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11.5px] font-semibold border ${
+                      isReady
+                        ? 'bg-[#1E2024] text-[#FFFFFF] border-[#1E2024]'
+                        : 'bg-[#FFFFFF] text-[#383B42] border-[#E8E8ED]'
+                    }`}
+                  >
+                    <SigreIcon name={isReady ? 'check_circle' : 'schedule'} size={13} filled={isReady} />
+                    <span>{disc}</span>
+                  </span>
+                );
+              })}
+            </div>
+
+            {homologationDisciplineAudit.missing.length > 0 && (
+              <div className="rounded-[12px] bg-[#FDECEB] border border-[#E05A4F]/25 p-3 flex items-start gap-2 text-[12px] text-[#1E2024]">
+                <SigreIcon name="warning" size={16} filled className="text-[#E05A4F] shrink-0 mt-0.5" />
+                <span>
+                  Faltam notas lançadas em{' '}
+                  <strong>{homologationDisciplineAudit.missing.length} disciplina(s)</strong> (
+                  {homologationDisciplineAudit.missing.slice(0, 4).join(', ')}
+                  {homologationDisciplineAudit.missing.length > 4 ? '…' : ''}). Pode aguardar pelos docentes ou prosseguir com homologação parcial se justificado.
+                </span>
+              </div>
+            )}
+          </div>
+        </div>
+      </ModalShell>
+
+      {/* Protecção de Reabertura de Pauta Homologada (Motivo Obrigatório + Auditoria wf.historico) */}
+      <ConfirmDestructiveAction
+        isOpen={isReopenPautaModalOpen}
+        onClose={() => setIsReopenPautaModalOpen(false)}
+        onConfirm={executeReopenHomologatedPauta}
+        title={`Reabrir Pauta Homologada — ${selectedClasse} ${selectedTurma}`}
+        description="Esta pauta já foi assinada e selada oficialmente pela Direcção. Reabri-la volta a permitir alterações nas notas e regista o motivo, o autor e a data/hora na linha temporal de auditoria."
+        confirmLabel="Confirmar Reabertura"
+        cancelLabel="Manter Homologada"
+        busyLabel="A reabrir..."
+        confirmIcon="lock_open"
+        requireReason
+        reasonLabel="Motivo oficial da reabertura"
+        reasonPlaceholder="Ex.: Correcção de nota de exame de recurso ou revisão de reclamação"
+        minReasonLength={6}
+      />
+
+      {/* Fingerprint Moment: Selo Oficial da Pauta Final Homologada */}
+      {homologationSealData && (
+        <InstitutionalSealModal
+          isOpen={Boolean(homologationSealData)}
+          onClose={() => setHomologationSealData(null)}
+          modalId="director-pauta-homologated-seal-modal"
+          badgeLabel="Pauta Final Homologada"
+          variant="success"
+          title={homologationSealData.title}
+          subtitle={homologationSealData.subtitle}
+          metrics={homologationSealData.metrics}
+          signerName={
+            `${currentUser?.firstName || ''} ${currentUser?.lastName || ''}`.trim() ||
+            resolvedDirectorName ||
+            'Director Escolar'
+          }
+          signerRole={pautaCargoLabel || 'Director(a) Escolar'}
+          schoolName={effectiveSchoolName || schoolName || currentUser?.schoolName || 'Unidade Escolar'}
+          timestampIso={homologationSealData.timestampIso}
+          authenticityCode={homologationSealData.authenticityCode}
+          auditNote="Homologação gravada na linha temporal oficial (wf.historico). Qualquer reabertura futura exige justificação escrita auditável."
+          primaryAction={{
+            label: 'Descarregar Pauta A4 Oficial',
+            loadingLabel: 'A gerar Pauta A4...',
+            icon: 'picture_as_pdf',
+            onClick: async () => {
+              setHomologationSealData(null);
+              await handleGeneratePdf(selectedPeriodo);
+            },
+          }}
+          secondaryAction={{
+            label: 'Voltar às Turmas',
+            icon: 'arrow_back',
+            onClick: () => {
+              setHomologationSealData(null);
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            },
+          }}
+        />
+      )}
     </div>
   );
 });

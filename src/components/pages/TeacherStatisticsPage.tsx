@@ -221,9 +221,7 @@ export const TeacherStatisticsPage: React.FC<TeacherStatisticsPageProps> = ({
             femaleCount={classStats.meninas}
             maleCount={classStats.meninos}
             totalCount={classStats.total}
-            title="Alunos da Turma"
-            badgeText="Alunos"
-            subtitle="Distribuição de alunos da turma por género"
+            title="Género"
             onSelectGender={(gender) => {
               openFilter({
                 type: 'gender',
@@ -248,9 +246,7 @@ export const TeacherStatisticsPage: React.FC<TeacherStatisticsPageProps> = ({
                 totalAvaliados,
               },
             ]}
-            title="Desempenho Académico"
-            badgeText="Desempenho dos alunos"
-            subtitle="Taxa de aprovação e reprovação por período lectivo"
+            title="Desempenho"
             targetRate={80}
             onOpenDrillDown={(period) => {
               openFilter({
@@ -275,9 +271,7 @@ export const TeacherStatisticsPage: React.FC<TeacherStatisticsPageProps> = ({
                 detalhe: `${effectiveStudents.length} ${effectiveStudents.length === 1 ? 'aluno matriculado' : 'alunos matriculados'}`,
               },
             ]}
-            title="Frequência & Presença"
-            badgeText="Presença"
-            subtitle="Monitorização contínua de assiduidade escolar"
+            title="Assiduidade"
             averageRate={classStats.avgPresenca}
             onOpenDrillDown={(period) => {
               openFilter({
@@ -298,9 +292,7 @@ export const TeacherStatisticsPage: React.FC<TeacherStatisticsPageProps> = ({
             maleWithDocs={classStats.meninosComDoc}
             femaleWithoutDocs={classStats.meninasSemDoc}
             maleWithoutDocs={classStats.meninosSemDoc}
-            title="Regularização Documental da Turma"
-            badgeText="Documentos"
-            subtitle="Estudantes regularizados e com pendência de cédula ou B.I."
+            title="Documentos"
             isFocusWithoutDocs={classStats.semDocs > classStats.comDocs}
             onSelectDocStatus={(status) => {
               openFilter({

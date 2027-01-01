@@ -105,7 +105,7 @@ export const SectionShader: React.FC<SectionShaderProps> = React.memo(({
       ? 'radial-gradient(circle, rgba(255,225,205,0.22) 0%, rgba(255,180,150,0.08) 50%, rgba(242,89,60,0) 70%)'
       : variant === 'amber'
       ? 'radial-gradient(circle, rgba(245,158,11,0.16) 0%, rgba(245,158,11,0.04) 55%, rgba(245,158,11,0) 70%)'
-      : 'radial-gradient(circle, rgba(247,81,66,0.11) 0%, rgba(247,81,66,0.03) 55%, rgba(247,81,66,0) 70%)';
+      : 'radial-gradient(circle, rgba(224, 90, 79,0.11) 0%, rgba(224, 90, 79,0.03) 55%, rgba(224, 90, 79,0) 70%)';
 
   return (
     <div

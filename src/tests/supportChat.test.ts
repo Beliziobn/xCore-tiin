@@ -15,6 +15,17 @@ import {
   type ChatActorProfile,
 } from '../utils/chatHierarchy';
 import { getSupportChannelId, slugifySchoolChannelId } from '../utils/realtimeChat';
+import {
+  _resetChatOutboxRuntimeForTests,
+  deleteOwnChatMessage,
+  drainChatOutbox,
+  getCachedMessagesForConversation,
+  getChatOutboxItems,
+  restoreDeletedChatMessage,
+  sendInstitutionalMessage,
+  uploadChatMedia,
+  type ChatConversationRecord,
+} from '../services/institutionalChatService';
 
 const dmeAdmin: ChatActorProfile = {
   id: 'usr-dme-admin',
@@ -280,14 +291,14 @@ describe('Bate-Papo Institucional SIGRE — Hierarquia, Blindagem DME e Infraest
 
     const roomSrc = fs.readFileSync(path.resolve('src/components/chat/ChatRoomView.tsx'), 'utf8');
     assert.match(roomSrc, /min-\[1180px\]:static/);
-    assert.match(roomSrc, /#f75142/);
+    assert.match(roomSrc, /#E05A4F/i);
 
     const listSrc = fs.readFileSync(
       path.resolve('src/components/chat/ChatConversationList.tsx'),
       'utf8'
     );
     assert.doesNotMatch(listSrc, /isNativeApp \? 'bg-white' : 'bg-white'/);
-    assert.match(listSrc, /#f75142/);
+    assert.match(listSrc, /#E05A4F/i);
   });
 
   test('Stage 2: Gaveta esquerda ≡, Dock Flutuante em Pílula de 3 Abas, Carrossel de Notas 24h e Ecrãs Eu / Código QR', () => {
@@ -314,9 +325,9 @@ describe('Bate-Papo Institucional SIGRE — Hierarquia, Blindagem DME e Infraest
       'utf8'
     );
     assert.match(listSrc, /Publicar uma nota\.\.\./);
-    assert.match(listSrc, /SquarePen/);
+    assert.match(listSrc, /edit_square/);
     assert.match(listSrc, /rounded-full bg-white\/95/);
-    assert.match(listSrc, /border-\[#E1E3E8\]/);
+    assert.match(listSrc, /border-\[#E8E8ED\]/);
     assert.match(listSrc, /Registo de Chamadas/);
     assert.match(listSrc, /Notificações/);
 
@@ -346,7 +357,7 @@ describe('Bate-Papo Institucional SIGRE — Hierarquia, Blindagem DME e Infraest
     assert.match(roomSrc, /formatTimelineDivider/);
     assert.match(roomSrc, /rounded-l-\[20px\]/);
     assert.match(roomSrc, /rounded-tr-\[4px\]/);
-    assert.match(roomSrc, /text-\[#1F1F1F\]/);
+    assert.match(roomSrc, /text-\[#1E2024\]/);
     assert.match(roomSrc, /Respondeste a/);
     assert.match(roomSrc, /respondeu a/);
     assert.match(roomSrc, /Math\.abs\(deltaX\) > Math\.abs\(deltaY\) \* 1\.6 && Math\.abs\(deltaX\) > 52/);
@@ -359,7 +370,7 @@ describe('Bate-Papo Institucional SIGRE — Hierarquia, Blindagem DME e Infraest
     assert.match(roomSrc, /Padrão Comprimido/);
     assert.match(roomSrc, /HD \(Alta Definição\)/);
     assert.match(roomSrc, /EMOJI_CATEGORIES/);
-    assert.match(roomSrc, /ThumbsUp/);
+    assert.match(roomSrc, /thumb_up/);
 
     const voiceSrc = fs.readFileSync(
       path.resolve('src/components/chat/VoiceRecorderPlayer.tsx'),
@@ -376,8 +387,342 @@ describe('Bate-Papo Institucional SIGRE — Hierarquia, Blindagem DME e Infraest
     assert.match(callSrc, /handleToggleSpeaker/);
     assert.match(callSrc, /setSinkId/);
     assert.match(callSrc, /handleSwitchCamera/);
-    assert.match(callSrc, /SwitchCamera/);
+    assert.match(callSrc, /flip_camera_ios/);
     assert.match(callSrc, /replaceTrack/);
     assert.match(callSrc, /facingMode/);
+  });
+
+  test('Passo 1 (Saneamento Visual): 100% SigreIcon, zero slate/hexes legados/sombras pesadas e SaveFeedback acima do Chat', () => {
+    const chatFiles = [
+      'ChatHub.tsx',
+      'ChatConversationList.tsx',
+      'ChatRoomView.tsx',
+      'VoiceRecorderPlayer.tsx',
+      'CallOverlayModal.tsx',
+      'ChatQrProfileSheet.tsx',
+      'ChatNavigationDrawer.tsx',
+    ];
+
+    for (const file of chatFiles) {
+      const src = fs.readFileSync(path.resolve('src/components/chat', file), 'utf8');
+      assert.doesNotMatch(src, /lucide-react/, `${file} must not import lucide-react`);
+      assert.doesNotMatch(src, /\bslate-/, `${file} must not use Tailwind slate-* classes`);
+      assert.doesNotMatch(src, /#(1F1F1F|232529|E1E3E8|FAFAFC)/i, `${file} must not use legacy hex tokens`);
+      assert.doesNotMatch(src, /\bshadow-(2xl|xl|lg|md|sm|xs|2xs)\b/, `${file} must use official soft shadow tokens`);
+    }
+
+    const feedbackSrc = fs.readFileSync(
+      path.resolve('src/components/ui/SaveFeedbackProvider.tsx'),
+      'utf8'
+    );
+    assert.match(feedbackSrc, /z-\[10100\]/);
+    assert.match(feedbackSrc, /z-\[10150\]/);
+  });
+
+  test('Passo 2: Fila offline sigre_chat_outbox preserva Blob de áudio/imagem e drena automaticamente ao regressar online', async () => {
+    _resetChatOutboxRuntimeForTests();
+    const prevNavigator = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+    const setOnlineState = (online: boolean) => {
+      Object.defineProperty(globalThis, 'navigator', {
+        value: { onLine: online },
+        configurable: true,
+        writable: true,
+      });
+    };
+
+    try {
+      setOnlineState(false);
+
+      const convId = 'conv-offline-test-1';
+      const conv: ChatConversationRecord = {
+        id: convId,
+        type: 'direct',
+        schoolId: 'sch-a',
+        initiatedByDme: false,
+        title: 'Director Escola A',
+        status: 'open',
+        lastMessageAt: new Date().toISOString(),
+        createdAt: new Date().toISOString(),
+        participants: [],
+        unreadCount: 0,
+        otherParticipant: directorSchoolA,
+      };
+
+      const audioBlob = new Blob([new Uint8Array([1, 2, 3, 4, 5])], { type: 'audio/webm' });
+      const uploadRes = await uploadChatMedia({
+        file: audioBlob,
+        kind: 'audio',
+        conversationId: convId,
+        senderId: teacherSchoolA.id,
+        durationSec: 4,
+      });
+
+      assert.equal(uploadRes.pending, true);
+      assert.ok(uploadRes.pendingBlob instanceof Blob);
+      assert.equal(uploadRes.pendingBlob?.size, 5);
+
+      const sent = await sendInstitutionalMessage({
+        actor: teacherSchoolA,
+        conversation: conv,
+        contentType: 'audio',
+        body: 'Mensagem de voz',
+        mediaUrl: uploadRes.mediaUrl,
+        mediaMeta: uploadRes.mediaMeta,
+        pendingBlob: uploadRes.pendingBlob,
+        mediaPending: uploadRes.pending,
+      });
+
+      assert.equal(sent.pending, true);
+
+      const queuedBeforeDrain = await getChatOutboxItems();
+      const matchingQueued = queuedBeforeDrain.find((item) => item.msgId === sent.id);
+      assert.ok(matchingQueued, 'Message must be queued inside sigre_chat_outbox');
+      assert.ok(matchingQueued?.attachment?.blob instanceof Blob, 'Original Blob must stay preserved in outbox');
+      assert.equal(matchingQueued?.attachment?.blob.size, 5);
+
+      // Enquanto ainda offline, drenagem não descarta itens
+      const offlineDrain = await drainChatOutbox({
+        onDrainItem: async () => ({ ok: true, mediaUrl: 'https://cdn.sigre.local/should-not-run.webm' }),
+      });
+      assert.equal(offlineDrain.sentCount, 0);
+      assert.equal(offlineDrain.remainingCount, 1);
+
+      // Regressa a rede -> drenagem automática remove da outbox e actualiza pending: false
+      setOnlineState(true);
+      const onlineDrain = await drainChatOutbox({
+        onDrainItem: async (item) => {
+          assert.ok(item.attachment?.blob instanceof Blob);
+          return { ok: true, mediaUrl: 'https://cdn.sigre.local/chat-media/audio-final.webm' };
+        },
+      });
+      assert.equal(onlineDrain.sentCount, 1);
+      assert.equal(onlineDrain.remainingCount, 0);
+
+      const queuedAfterDrain = await getChatOutboxItems();
+      assert.equal(queuedAfterDrain.length, 0);
+
+      const cached = getCachedMessagesForConversation(convId);
+      const confirmed = cached.find((m) => m.id === sent.id);
+      assert.ok(confirmed);
+      assert.equal(confirmed?.pending, false);
+      assert.equal(confirmed?.mediaUrl, 'https://cdn.sigre.local/chat-media/audio-final.webm');
+    } finally {
+      _resetChatOutboxRuntimeForTests();
+      if (prevNavigator) {
+        Object.defineProperty(globalThis, 'navigator', prevNavigator);
+      } else {
+        delete (globalThis as Record<string, unknown>).navigator;
+      }
+    }
+  });
+
+  test('Passo 2: Eliminar e restaurar mensagem própria remove da outbox/cache e permite Desfazer', async () => {
+    _resetChatOutboxRuntimeForTests();
+    const prevNavigator = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+    Object.defineProperty(globalThis, 'navigator', {
+      value: { onLine: false },
+      configurable: true,
+      writable: true,
+    });
+
+    try {
+      const convId = 'conv-undo-msg-1';
+      const conv: ChatConversationRecord = {
+        id: convId,
+        type: 'direct',
+        schoolId: 'sch-a',
+        initiatedByDme: false,
+        title: 'Director Escola A',
+        status: 'open',
+        lastMessageAt: new Date().toISOString(),
+        createdAt: new Date().toISOString(),
+        participants: [],
+        unreadCount: 0,
+        otherParticipant: directorSchoolA,
+      };
+
+      const msg = await sendInstitutionalMessage({
+        actor: teacherSchoolA,
+        conversation: conv,
+        contentType: 'audio',
+        body: 'Mensagem de voz para desfazer',
+        pendingBlob: new Blob([new Uint8Array([9, 8, 7])], { type: 'audio/webm' }),
+        mediaPending: true,
+      });
+      assert.equal(getCachedMessagesForConversation(convId).length, 1);
+
+      await deleteOwnChatMessage({
+        conversationId: convId,
+        messageId: msg.id,
+        actorId: teacherSchoolA.id,
+        deferRemoteMs: 8000,
+      });
+      assert.equal(getCachedMessagesForConversation(convId).length, 0);
+      assert.equal((await getChatOutboxItems()).some((i) => i.msgId === msg.id), false);
+
+      await restoreDeletedChatMessage({
+        actor: teacherSchoolA,
+        conversation: conv,
+        message: msg,
+      });
+      const restoredList = getCachedMessagesForConversation(convId);
+      assert.equal(restoredList.length, 1);
+      assert.equal(restoredList[0].id, msg.id);
+      assert.equal(restoredList[0].body, 'Mensagem de voz para desfazer');
+      const restoredOutbox = await getChatOutboxItems();
+      const restoredQueueItem = restoredOutbox.find((i) => i.msgId === msg.id);
+      assert.ok(restoredQueueItem?.attachment?.blob instanceof Blob, 'Deferred Undo must preserve pending Blob');
+      assert.equal(restoredQueueItem?.attachment?.blob.size, 3);
+    } finally {
+      _resetChatOutboxRuntimeForTests();
+      if (prevNavigator) {
+        Object.defineProperty(globalThis, 'navigator', prevNavigator);
+      } else {
+        delete (globalThis as Record<string, unknown>).navigator;
+      }
+    }
+  });
+
+  test('Passo 2 (Prova Real): Drenagem FIFO bloqueia mensagens posteriores da mesma conversa quando a anterior falha', async () => {
+    _resetChatOutboxRuntimeForTests();
+    const prevNavigator = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+    const setOnline = (online: boolean) =>
+      Object.defineProperty(globalThis, 'navigator', {
+        value: { onLine: online },
+        configurable: true,
+        writable: true,
+      });
+
+    try {
+      setOnline(false);
+      const convId = 'conv-fifo-test-1';
+      const conv: ChatConversationRecord = {
+        id: convId,
+        type: 'direct',
+        schoolId: 'sch-a',
+        initiatedByDme: false,
+        title: 'Director Escola A',
+        status: 'open',
+        lastMessageAt: new Date().toISOString(),
+        createdAt: new Date().toISOString(),
+        participants: [],
+        unreadCount: 0,
+        otherParticipant: directorSchoolA,
+      };
+
+      const msg1 = await sendInstitutionalMessage({
+        id: 'fifo-msg-1',
+        actor: teacherSchoolA,
+        conversation: conv,
+        contentType: 'text',
+        body: 'Primeira',
+      });
+      await new Promise((r) => setTimeout(r, 5));
+      const msg2 = await sendInstitutionalMessage({
+        id: 'fifo-msg-2',
+        actor: teacherSchoolA,
+        conversation: conv,
+        contentType: 'text',
+        body: 'Segunda',
+      });
+
+      setOnline(true);
+      const attemptedOrder: string[] = [];
+      const res = await drainChatOutbox({
+        onDrainItem: async (item) => {
+          attemptedOrder.push(item.msgId);
+          return { ok: false };
+        },
+      });
+      assert.deepEqual(attemptedOrder, [msg1.id]);
+      assert.equal(res.sentCount, 0);
+      assert.equal(res.remainingCount, 2);
+
+      const secondPassOrder: string[] = [];
+      const res2 = await drainChatOutbox({
+        onDrainItem: async (item) => {
+          secondPassOrder.push(item.msgId);
+          return { ok: true };
+        },
+      });
+      assert.deepEqual(secondPassOrder, [msg1.id, msg2.id]);
+      assert.equal(res2.sentCount, 2);
+      assert.equal(res2.remainingCount, 0);
+    } finally {
+      _resetChatOutboxRuntimeForTests();
+      if (prevNavigator) {
+        Object.defineProperty(globalThis, 'navigator', prevNavigator);
+      } else {
+        delete (globalThis as Record<string, unknown>).navigator;
+      }
+    }
+  });
+
+  test('Passo 2: Áudio blindado (useRef/useCallback + slide-to-cancel), Composer 360px, indicador A aguardar rede e Undo 8s com haptics', () => {
+    const svcSrc = fs.readFileSync(
+      path.resolve('src/services/institutionalChatService.ts'),
+      'utf8'
+    );
+    assert.match(svcSrc, /sigre_chat_outbox/);
+    assert.match(svcSrc, /ensureChatOutboxAutoDrain/);
+    assert.match(svcSrc, /drainChatOutbox/);
+    assert.match(svcSrc, /deleteOwnChatMessage/);
+    assert.match(svcSrc, /restoreDeletedChatMessage/);
+    assert.match(svcSrc, /safeRevokeObjectUrl/);
+    assert.match(svcSrc, /blockedConvs/);
+
+    const voiceSrc = fs.readFileSync(
+      path.resolve('src/components/chat/VoiceRecorderPlayer.tsx'),
+      'utf8'
+    );
+    assert.match(voiceSrc, /onSendAudioRef/);
+    assert.match(voiceSrc, /onCancelRef/);
+    assert.match(voiceSrc, /cancelledRef\.current = false/);
+    assert.match(voiceSrc, /setPointerCapture/);
+    assert.match(voiceSrc, /← Deslize para cancelar/);
+    assert.match(voiceSrc, /min-h-\[36px\] min-w-\[44px\]/);
+    assert.match(voiceSrc, /triggerHaptic/);
+    assert.match(voiceSrc, /}, \[\]\);/);
+
+    const roomSrc = fs.readFileSync(
+      path.resolve('src/components/chat/ChatRoomView.tsx'),
+      'utf8'
+    );
+    assert.match(roomSrc, /useCallback/);
+    assert.match(roomSrc, /useVisualViewportKeyboard/);
+    assert.match(roomSrc, /isNearBottomRef/);
+    assert.match(roomSrc, /isMobileLayout && isInputFocused/);
+    assert.match(roomSrc, /A aguardar rede/);
+    assert.match(roomSrc, /name="schedule"/);
+    assert.match(roomSrc, /onDeleteMessage/);
+    assert.match(roomSrc, /triggerHaptic/);
+    assert.match(roomSrc, /active:scale-\[0\.97\]/);
+
+    const listSrc = fs.readFileSync(
+      path.resolve('src/components/chat/ChatConversationList.tsx'),
+      'utf8'
+    );
+    assert.match(listSrc, /useVisualViewportKeyboard/);
+    assert.match(listSrc, /Publicar nota/);
+    assert.match(listSrc, /actionLabel:\s*'Desfazer'/);
+    assert.match(listSrc, /durationMs:\s*8000/);
+    assert.match(listSrc, /triggerHaptic/);
+
+    const hubSrc = fs.readFileSync(
+      path.resolve('src/components/chat/ChatHub.tsx'),
+      'utf8'
+    );
+    assert.match(hubSrc, /actionLabel:\s*'Desfazer'/);
+    assert.match(hubSrc, /deferRemoteMs:\s*8000/);
+    assert.match(hubSrc, /pendingBlob/);
+    assert.match(hubSrc, /handleDeleteMessage/);
+    assert.match(hubSrc, /triggerHaptic/);
+
+    const callSrc = fs.readFileSync(
+      path.resolve('src/components/chat/CallOverlayModal.tsx'),
+      'utf8'
+    );
+    assert.match(callSrc, /triggerHaptic/);
+    assert.match(callSrc, /active:scale-\[0\.97\]/);
   });
 });

@@ -24,9 +24,9 @@ export const CookieConsentBanner: React.FC<CookieConsentBannerProps> = ({
   onNavigateToSecurity,
 }) => {
   const { isNativeAppShell } = useAppEnvironment();
-  const coralBgClass = isNativeAppShell ? 'bg-[#E05A4F]' : 'bg-[#f75142]';
-  const coralTextClass = isNativeAppShell ? 'text-[#E05A4F]' : 'text-[#f75142]';
-  const coralSoftClass = isNativeAppShell ? 'bg-[#E05A4F]/10 text-[#E05A4F]' : 'bg-[#f75142]/10 text-[#f75142]';
+  const coralBgClass = isNativeAppShell ? 'bg-[#E05A4F]' : 'bg-[#E05A4F]';
+  const coralTextClass = isNativeAppShell ? 'text-[#E05A4F]' : 'text-[#E05A4F]';
+  const coralSoftClass = isNativeAppShell ? 'bg-[#E05A4F]/10 text-[#E05A4F]' : 'bg-[#E05A4F]/10 text-[#E05A4F]';
   const [isVisible, setIsVisible] = useState(false);
   const [isPreferencesOpen, setIsPreferencesOpen] = useState(false);
   const [preferences, setPreferences] = useState<CookiePreferences>({

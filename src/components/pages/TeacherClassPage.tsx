@@ -1,7 +1,9 @@
 import React, { useState, useMemo, useEffect, Suspense } from 'react';
-import { Search, ArrowLeft, Check, CheckCircle2, AlertCircle, Award, RefreshCw, FileText, CalendarCheck, Lock, LayoutList, LayoutGrid, ArrowUpDown, X, Users, AlertTriangle, ChevronRight, Megaphone, Save, FileDown, Trash2, Pencil } from 'lucide-react';
+import { Search, ArrowLeft, Check, CheckCircle2, AlertCircle, Award, RefreshCw, FileText, CalendarCheck, Lock, LayoutList, LayoutGrid, ArrowUpDown, X, Users, AlertTriangle, ChevronRight, Megaphone, FileDown, Trash2, Pencil } from 'lucide-react';
 import { StudentProfile } from '../../data/teacherData';
 import { lazyWithChunkRetry } from '../../utils/runtimeRecovery';
+import { triggerHaptic } from '../../utils/haptics';
+import { useVisualViewportKeyboard } from '../../hooks/useVisualViewportKeyboard';
 import {
   loadStudentRegistrationModal,
   loadTurmaStudentListPdfModal,
@@ -30,7 +32,7 @@ import {
   isSameCanonicalTeacher,
 } from '../../utils/teacherStorage';
 import { isPlaceholderSchoolName, resolveCanonicalSchool } from '../../utils/schoolMatcher';
-import { saveTeacherMiniPautaAsync, consolidateTurmaPauta, getTurmaRosterAndTeacherInfo, normalizeStudentMatchKey, buildCanonicalMiniPautaId, calcMT, calcMFD, calcMACFromEvaluations, calcOfficialMT3ExamClass, calcOfficialMFED, calcOfficialMEC, calcOfficialMFDCombined, applySpecialExamOverride, isNationalExamClass, isTwelfthGradeExamClass, isArt35NegativeMention, roundOfficialUnit, getGradingScaleForClass, getDisciplinasForClass, getAssignedDisciplinasForTeacherTurma, getExistingMiniPautaRecord, isTeacherOwnerOfMiniPautaRecord, formatGradeForClass, isPassingGradeForClass, formatNumericScoreClean, numericToQualitativeLabel } from '../../utils/miniPautaStorage';
+import { saveTeacherMiniPautaAsync, restoreMiniPautaSnapshotAsync, consolidateTurmaPauta, getTurmaRosterAndTeacherInfo, normalizeStudentMatchKey, buildCanonicalMiniPautaId, calcMT, calcMFD, calcMACFromEvaluations, calcOfficialMT3ExamClass, calcOfficialMFED, calcOfficialMEC, calcOfficialMFDCombined, applySpecialExamOverride, isNationalExamClass, isTwelfthGradeExamClass, isArt35NegativeMention, roundOfficialUnit, getGradingScaleForClass, getDisciplinasForClass, getAssignedDisciplinasForTeacherTurma, getExistingMiniPautaRecord, isTeacherOwnerOfMiniPautaRecord, formatGradeForClass, isPassingGradeForClass, formatNumericScoreClean, numericToQualitativeLabel } from '../../utils/miniPautaStorage';
 import {
   getEvaluationRule,
   getRegimePedagogicoShortLabel,
@@ -58,7 +60,13 @@ import {
   showGlobalSaveSpinner,
   hideGlobalSaveSpinner,
   showGlobalSaveToast,
+  showGlobalFeedback,
 } from '../ui/SaveFeedbackProvider';
+import {
+  InstitutionalSealModal,
+  generateSigreAuthenticityCode,
+  type InstitutionalSealMetric,
+} from '../common/InstitutionalSealCard';
 import {
   consumePendingMiniPautaDeepLink,
   formatWorkflowDateTime,
@@ -115,11 +123,21 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = React.memo(({
   const [isAnnouncementsModalOpen, setIsAnnouncementsModalOpen] = useState(false);
   const [isGradeModalOpen, setIsGradeModalOpen] = useState(false);
 
-  const [activeWorkspaceTab, setActiveWorkspaceTab] = useState<'alunos' | 'lancar-notas'>('alunos');
+  const [activeWorkspaceTab, setActiveWorkspaceTab] = useState<'alunos' | 'lancar-notas'>(() =>
+    currentUser?.role === 'professor' ? 'lancar-notas' : 'alunos'
+  );
   const [workflowVersion, setWorkflowVersion] = useState(0);
   const [teacherCorrectionReply, setTeacherCorrectionReply] = useState('');
   const [isSubmittingWorkflow, setIsSubmittingWorkflow] = useState(false);
   const [workflowHistoryOpen, setWorkflowHistoryOpen] = useState(false);
+  const [isPreSubmitModalOpen, setIsPreSubmitModalOpen] = useState(false);
+  const [sealedSubmissionModal, setSealedSubmissionModal] = useState<{
+    title: string;
+    subtitle: string;
+    metrics: InstitutionalSealMetric[];
+    authenticityCode: string;
+    timestampIso: string;
+  } | null>(null);
 
   const [teacherVersion, setTeacherVersion] = useState(0);
 
@@ -389,9 +407,10 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = React.memo(({
   const [macCalcRowKey, setMacCalcRowKey] = useState<string | null>(null);
   const [macCalcRaw, setMacCalcRaw] = useState('');
   const [rawGradeStrings, setRawGradeStrings] = useState<Record<string, string>>({});
-  const [gradeSaveNotification, setGradeSaveNotification] = useState<string | null>(null);
   const [gradeSaveError, setGradeSaveError] = useState<string | null>(null);
   const [isSavingGrades, setIsSavingGrades] = useState(false);
+  const { isKeyboardOpen, keyboardInset } = useVisualViewportKeyboard();
+  const [activeGradeStudentIdx, setActiveGradeStudentIdx] = useState<number>(0);
   const [studentToDelete, setStudentToDelete] = useState<{ id: string; name: string } | null>(null);
   const [miniPautasVersion, setMiniPautasVersion] = useState(0);
 
@@ -544,6 +563,11 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = React.memo(({
         if (!nextDiscs.includes(selectedDiscipline)) {
           setSelectedDiscipline(nextDiscs[0] || '');
         }
+      } else if (!selectedDiscipline) {
+        const nextDiscs = getDisciplinesForTurma(selectedMiniPautaClasse, selectedMiniPautaTurma);
+        if (nextDiscs[0]) {
+          setSelectedDiscipline(nextDiscs[0]);
+        }
       }
       return;
     }
@@ -598,19 +622,8 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = React.memo(({
     selectedDiscipline,
   ]);
 
-  const [isGradeGridLoading, setIsGradeGridLoading] = useState(false);
-
-  useEffect(() => {
-    let active = true;
-    setIsGradeGridLoading(true);
-    const raf = requestAnimationFrame(() => {
-      if (active) setIsGradeGridLoading(false);
-    });
-    return () => {
-      active = false;
-      cancelAnimationFrame(raf);
-    };
-  }, [selectedMiniPautaClasse, selectedMiniPautaTurma, selectedDiscipline, selectedTrimestre]);
+  // Sem spinner bloqueante ao trocar de turma/disciplina/trimestre — a grelha abre instantaneamente
+  const isGradeGridLoading = false;
 
   const activeRegimePedagogico = useMemo<RegimePedagogico | undefined>(() => {
     if (!isFifthOrSixthClass(selectedMiniPautaClasse)) return undefined;
@@ -729,11 +742,19 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = React.memo(({
   );
 
   // Estados explícitos e mutuamente exclusivos para a grelha de lançamento de notas
-  const gradeGridViewState: 'loading' | 'error' | 'incomplete_filters' | 'empty' | 'ready' =
+  const gradeGridViewState:
+    | 'loading'
+    | 'error'
+    | 'no_assignments'
+    | 'incomplete_filters'
+    | 'empty'
+    | 'ready' =
     isGradeGridLoading
       ? 'loading'
       : gradeWorkspaceLoadError
       ? 'error'
+      : isTeacherUser && teacherAssignedTurmas.length === 0
+      ? 'no_assignments'
       : !hasMandatoryGradeFilters
       ? 'incomplete_filters'
       : safeConsolidatedStudents.length === 0
@@ -1125,6 +1146,463 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = React.memo(({
     setStudentToDelete(null);
   };
 
+  const handleMobileGradeInputFocus = (idx: number, targetEl: HTMLElement) => {
+    setActiveGradeStudentIdx(idx);
+    window.setTimeout(() => {
+      targetEl.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    }, 90);
+  };
+
+  const clampedActiveGradeIdx =
+    safeConsolidatedStudents.length === 0
+      ? 0
+      : Math.min(Math.max(0, activeGradeStudentIdx), safeConsolidatedStudents.length - 1);
+
+  const isAtLastGradeStudent =
+    safeConsolidatedStudents.length > 0 &&
+    clampedActiveGradeIdx >= safeConsolidatedStudents.length - 1;
+
+  const handleFocusNextGradeStudent = () => {
+    if (safeConsolidatedStudents.length === 0 || !canEditCurrentMiniPauta) return;
+    if (isAtLastGradeStudent) {
+      triggerHaptic('success');
+      if (typeof document !== 'undefined') {
+        (document.activeElement as HTMLElement | null)?.blur?.();
+      }
+      return;
+    }
+    if (typeof document !== 'undefined') {
+      for (let i = clampedActiveGradeIdx + 1; i < safeConsolidatedStudents.length; i++) {
+        const candidate = document.querySelector<HTMLElement>(
+          `[data-grade-student-index="${i}"]`
+        );
+        const nextInput =
+          candidate && candidate.tagName === 'INPUT'
+            ? (candidate as HTMLInputElement)
+            : candidate?.querySelector<HTMLInputElement>('input:not(:disabled)') ?? null;
+        if (nextInput && !nextInput.disabled) {
+          setActiveGradeStudentIdx(i);
+          triggerHaptic('selection');
+          nextInput.focus();
+          nextInput.select?.();
+          window.setTimeout(() => {
+            nextInput.scrollIntoView({ block: 'center', behavior: 'smooth' });
+          }, 40);
+          return;
+        }
+      }
+    }
+    triggerHaptic('success');
+    if (typeof document !== 'undefined') {
+      (document.activeElement as HTMLElement | null)?.blur?.();
+    }
+  };
+
+  const handleSaveConsolidatedGrades = async () => {
+    if (
+      isSavingGrades ||
+      !canEditCurrentMiniPauta ||
+      !hasMandatoryGradeFilters ||
+      safeConsolidatedStudents.length === 0
+    ) {
+      return;
+    }
+    triggerHaptic('success');
+    setIsSavingGrades(true);
+    setGradeSaveError(null);
+    try {
+      const modalScale = getGradingScaleForClass(selectedMiniPautaClasse);
+      const evalRule = getEvaluationRule({ classe: selectedMiniPautaClasse });
+      const examClassActive = isNationalExamClass(selectedMiniPautaClasse);
+      const resolvedSchoolName =
+        effectiveSchoolName ||
+        activeConsolidatedPauta?.schoolName ||
+        '';
+
+      const validationInputs: Array<{
+        studentName: string;
+        scores: Array<{ label: string; value: number | null | undefined }>;
+        qualitativa?: string | null;
+        hasAnyNumericScore?: boolean;
+      }> = [];
+
+      const rows = safeConsolidatedStudents.map((stu, idx) => {
+        const existingDisc = stu?.byDiscipline?.[selectedDiscipline];
+        const prevT1 = existingDisc?.t1
+          ? {
+              mac: existingDisc.t1.mac,
+              nt: existingDisc.t1.npt ?? existingDisc.t1.nt ?? 0,
+              faltasInjustificadas: existingDisc.t1.faltasInjustificadas ?? 0,
+              qualitativa: existingDisc.t1.qualitativa || '',
+              qualitativaManual: Boolean(existingDisc.t1.qualitativaManual),
+            }
+          : { mac: 0, nt: 0, faltasInjustificadas: 0, qualitativa: '' as QualitativeGradeLabel | '', qualitativaManual: false };
+        const prevT2 = existingDisc?.t2
+          ? {
+              mac: existingDisc.t2.mac,
+              nt: existingDisc.t2.npt ?? existingDisc.t2.nt ?? 0,
+              faltasInjustificadas: existingDisc.t2.faltasInjustificadas ?? 0,
+              qualitativa: existingDisc.t2.qualitativa || '',
+              qualitativaManual: Boolean(existingDisc.t2.qualitativaManual),
+            }
+          : { mac: 0, nt: 0, faltasInjustificadas: 0, qualitativa: '' as QualitativeGradeLabel | '', qualitativaManual: false };
+        const prevT3 = existingDisc?.t3
+          ? {
+              mac: existingDisc.t3.mac,
+              nt: existingDisc.t3.npt ?? existingDisc.t3.nt ?? 0,
+              faltasInjustificadas: existingDisc.t3.faltasInjustificadas ?? 0,
+              qualitativa: existingDisc.t3.qualitativa || '',
+              qualitativaManual: Boolean(existingDisc.t3.qualitativaManual),
+            }
+          : { mac: 0, nt: 0, faltasInjustificadas: 0, qualitativa: '' as QualitativeGradeLabel | '', qualitativaManual: false };
+
+        const getTrimInput = (
+          trim: 'I' | 'II' | 'III',
+          fallback: {
+            mac: number;
+            nt: number;
+            faltasInjustificadas?: number;
+            qualitativa?: QualitativeGradeLabel | '';
+            qualitativaManual?: boolean;
+          }
+        ) => {
+          const key = `${stu.studentId || stu.nomeCompleto}::${selectedMiniPautaClasse}::${selectedMiniPautaTurma}::${selectedDiscipline}::${trim}`;
+          return gradeInputs[key] ?? fallback;
+        };
+
+        const t1Input = getTrimInput('I', prevT1);
+        const t2Input = getTrimInput('II', prevT2);
+        const t3Input = getTrimInput('III', prevT3);
+
+        const examKey = `${stu.studentId || stu.nomeCompleto}::${selectedMiniPautaClasse}::${selectedMiniPautaTurma}::${selectedDiscipline}`;
+        const examState = extraExamInputs[examKey] ?? {
+          exameNacional: existingDisc?.exameNacional ?? null,
+          isExameCombinado: Boolean(existingDisc?.isExameCombinado),
+          notaCombinada1: existingDisc?.notaCombinada1 ?? null,
+          notaCombinada2: existingDisc?.notaCombinada2 ?? null,
+          exameRecurso: existingDisc?.exameRecurso ?? null,
+          exameExtraordinario: existingDisc?.exameExtraordinario ?? null,
+          exameMelhoria: existingDisc?.exameMelhoria ?? null,
+          apreciacaoDescritiva: existingDisc?.apreciacaoDescritiva ?? '',
+        };
+
+        const mt1 = calcMT(t1Input.mac, t1Input.nt);
+        const mt2 = calcMT(t2Input.mac, t2Input.nt);
+        const mt3 =
+          examClassActive && t3Input.nt <= 0
+            ? calcOfficialMT3ExamClass(mt1, mt2, t3Input.mac)
+            : calcMT(t3Input.mac, t3Input.nt);
+
+        const resolveTrimQual = (
+          inp: { qualitativa?: QualitativeGradeLabel | ''; qualitativaManual?: boolean },
+          mtVal: number
+        ): { qualitativa?: QualitativeGradeLabel | ''; qualitativaManual?: boolean } => {
+          if (!modalScale.showQualitative) return {};
+          if (inp.qualitativaManual) {
+            return { qualitativa: inp.qualitativa || '', qualitativaManual: true };
+          }
+          const resolved = inp.qualitativa || (mtVal > 0 ? suggestQualitativeFromScore(mtVal, 10) : '');
+          return resolved ? { qualitativa: resolved, qualitativaManual: false } : {};
+        };
+
+        const q1 = resolveTrimQual(t1Input, mt1);
+        const q2 = resolveTrimQual(t2Input, mt2);
+        const q3 = resolveTrimQual(t3Input, mt3);
+
+        const activeTrimKey = `${stu.studentId || stu.nomeCompleto}::${selectedMiniPautaClasse}::${selectedMiniPautaTurma}::${selectedDiscipline}::${selectedTrimestre}`;
+        const activeRawMac = rawGradeStrings[`${activeTrimKey}::mac`];
+        const activeRawNt = rawGradeStrings[`${activeTrimKey}::nt`];
+        const activeTrimInput =
+          selectedTrimestre === 'I' ? t1Input : selectedTrimestre === 'II' ? t2Input : t3Input;
+        const activeTrimQual =
+          selectedTrimestre === 'I' ? q1.qualitativa : selectedTrimestre === 'II' ? q2.qualitativa : q3.qualitativa;
+
+        const parsedRawMac =
+          activeRawMac !== undefined && activeRawMac.trim() !== ''
+            ? parseFloat(activeRawMac.replace(',', '.'))
+            : activeTrimInput.mac;
+        const parsedRawNt =
+          activeRawNt !== undefined && activeRawNt.trim() !== ''
+            ? parseFloat(activeRawNt.replace(',', '.'))
+            : activeTrimInput.nt;
+
+        validationInputs.push({
+          studentName: stu.nomeCompleto,
+          scores: [
+            { label: 'MAC', value: parsedRawMac },
+            { label: 'NPT', value: parsedRawNt },
+            ...(examClassActive && selectedTrimestre === 'III' && examState.exameNacional !== null
+              ? [{ label: 'EN', value: examState.exameNacional }]
+              : []),
+          ],
+          qualitativa: activeTrimQual || '',
+          hasAnyNumericScore: activeTrimInput.mac > 0 || activeTrimInput.nt > 0,
+        });
+
+        const submittedSet = Array.from(
+          new Set<'I' | 'II' | 'III'>([
+            ...(existingDisc?.trimestresSubmetidos || []),
+            selectedTrimestre,
+          ])
+        );
+
+        const hasComb =
+          Boolean(examState.isExameCombinado) &&
+          ((examState.notaCombinada1 ?? 0) > 0 || (examState.notaCombinada2 ?? 0) > 0);
+        const mecVal = hasComb
+          ? calcOfficialMEC(examState.notaCombinada1 ?? 0, examState.notaCombinada2 ?? 0)
+          : null;
+        const mfedVal =
+          examClassActive && (examState.exameNacional ?? 0) > 0
+            ? calcOfficialMFED(mt3, examState.exameNacional ?? 0, selectedMiniPautaClasse)
+            : null;
+
+        const baseFinal = hasComb && mecVal
+          ? calcOfficialMFDCombined(t1Input.mac, t2Input.mac, t3Input.mac, mecVal)
+          : mfedVal
+          ? mfedVal
+          : calcMFD(mt1, mt2, mt3, submittedSet);
+
+        const mfd = applySpecialExamOverride(baseFinal, {
+          exameRecurso: examState.exameRecurso,
+          exameExtraordinario: examState.exameExtraordinario,
+          exameMelhoria: examState.exameMelhoria,
+        });
+        const passed = isPassingGradeForClass(mfd, selectedMiniPautaClasse);
+
+        return {
+          studentId: stu.studentId,
+          numero: idx + 1,
+          codigo: stu.codigo || `SIGRE-${String(idx + 1).padStart(3, '0')}`,
+          nomeCompleto: stu.nomeCompleto,
+          genero: stu.genero,
+          sala: stu.sala || activeTurmaInfo.sala,
+          t1: {
+            mac: t1Input.mac,
+            nt: t1Input.nt,
+            npt: t1Input.nt,
+            mt: mt1,
+            faltasInjustificadas: t1Input.faltasInjustificadas ?? 0,
+            ...q1,
+          },
+          t2: {
+            mac: t2Input.mac,
+            nt: t2Input.nt,
+            npt: t2Input.nt,
+            mt: mt2,
+            faltasInjustificadas: t2Input.faltasInjustificadas ?? 0,
+            ...q2,
+          },
+          t3: {
+            mac: t3Input.mac,
+            nt: t3Input.nt,
+            npt: t3Input.nt,
+            mt: mt3,
+            faltasInjustificadas: t3Input.faltasInjustificadas ?? 0,
+            ...q3,
+          },
+          exameNacional: examState.exameNacional ?? null,
+          isExameCombinado: hasComb,
+          notaCombinada1: examState.notaCombinada1 ?? null,
+          notaCombinada2: examState.notaCombinada2 ?? null,
+          mec: mecVal,
+          mfed: mfedVal,
+          exameRecurso: examState.exameRecurso ?? null,
+          exameExtraordinario: examState.exameExtraordinario ?? null,
+          exameMelhoria: examState.exameMelhoria ?? null,
+          apreciacaoDescritiva: examState.apreciacaoDescritiva || undefined,
+          mfd,
+          observacao: mfd <= 0 ? 'Em Avaliação' : passed ? 'Transita' : 'Não Transita',
+        };
+      });
+
+      const validationResult = validateMiniPautaRows(evalRule, validationInputs, {
+        isSubmitting: true,
+      });
+      if (!validationResult.valid) {
+        setGradeSaveError(validationResult.errors.slice(0, 3).join(', '));
+        return;
+      }
+
+      const targetPrefix = `::${selectedMiniPautaClasse}::${selectedMiniPautaTurma}::${selectedDiscipline}`;
+      const sanitizedPayload = sanitizeMiniPautaPayloadForSubmit(
+        {
+          id: buildCanonicalMiniPautaId(
+            resolvedSchoolName,
+            selectedMiniPautaClasse,
+            selectedMiniPautaTurma,
+            selectedDiscipline,
+            activeRegimePedagogico
+          ),
+          teacherId: activeTeacherId,
+          teacherName: activeTeacherName,
+          schoolName: resolvedSchoolName,
+          classe: selectedMiniPautaClasse,
+          turma: selectedMiniPautaTurma,
+          sala: activeTurmaInfo?.sala || 'Sala 01',
+          turno: activeTurmaInfo?.turno || 'Manhã',
+          anoLectivo: '2026/2027',
+          ...(activeRegimePedagogico
+            ? {
+                regimePedagogico: activeRegimePedagogico,
+                regime_pedagogico: activeRegimePedagogico,
+                nivelEnsino:
+                  activeRegimePedagogico === 'MONODOCENCIA_ASSISTIDA'
+                    ? 'primario_monodocencia_assistida'
+                    : 'primario_regular',
+              }
+            : {}),
+          regimeClasse: isFifthOrSixthClass(selectedMiniPautaClasse)
+            ? activeRegimePedagogico === 'MONODOCENCIA_ASSISTIDA'
+              ? 'monodocencia_coadjuvada'
+              : 'pluridocente'
+            : [
+                '7ª Classe',
+                '8ª Classe',
+                '9ª Classe',
+                '10ª Classe',
+                '11ª Classe',
+                '12ª Classe',
+                '13ª Classe',
+                'Módulo 1',
+                'Módulo 2',
+                'Módulo 3',
+              ].includes(selectedMiniPautaClasse)
+            ? 'pluridocente'
+            : 'monodocente',
+          disciplina: selectedDiscipline,
+          escalaAvaliacao: modalScale.escalaCodigo,
+          trimestresSubmetidos: safeArray<'I' | 'II' | 'III'>(
+            existingMiniPautaForTarget?.trimestresSubmetidos
+          ),
+          status:
+            existingMiniPautaForTarget?.status === 'homologada'
+              ? 'homologada'
+              : 'rascunho',
+          updatedAt: new Date().toISOString(),
+          _updatedAt: Date.now(),
+          rows,
+        } as any,
+        { maxNumeric: modalScale.maxNumeric, requireAtLeastOneRow: true }
+      );
+
+      if (!sanitizedPayload.ok || !sanitizedPayload.sanitizedRecord) {
+        const errMsg =
+          sanitizedPayload.errors.join(', ') ||
+          'Dados de notas inválidos antes da gravação.';
+        setGradeSaveError(errMsg);
+        showGlobalSaveToast('error', errMsg);
+        return;
+      }
+
+      const previousRecordSnapshot = existingMiniPautaForTarget
+        ? JSON.parse(JSON.stringify(existingMiniPautaForTarget))
+        : null;
+
+      const saveRes = await saveTeacherMiniPautaAsync(
+        sanitizedPayload.sanitizedRecord,
+        { activeTrimestre: selectedTrimestre }
+      );
+
+      if (!saveRes.ok) {
+        console.warn('[TeacherClassPage] Falha técnica ao gravar mini-pauta:', {
+          code: saveRes.code,
+          error: saveRes.error,
+          details: saveRes.details,
+        });
+        const friendlyErr =
+          'Não foi possível confirmar o envio para o servidor central agora, mas nenhuma nota foi perdida — tudo continua protegido no rascunho local desta turma.';
+        setGradeSaveError(friendlyErr);
+        showGlobalFeedback({
+          variant: 'error',
+          title: 'Envio adiado — notas protegidas localmente',
+          description: friendlyErr,
+        });
+        return;
+      }
+
+      const isOfflineOrQueued = Boolean(saveRes.offline || saveRes.queued);
+      const savedRecordId = saveRes.id || sanitizedPayload.sanitizedRecord.id;
+      const savedCount = rows.length;
+      const savedDiscipline = selectedDiscipline;
+      const savedTurmaLabel = selectedMiniPautaTurma;
+      const savedClasseLabel = selectedMiniPautaClasse;
+      const savedTrimestre = selectedTrimestre;
+
+      const clearTargetInMemoryInputs = () => {
+        setGradeInputs((prev) => {
+          const next: typeof prev = {};
+          Object.entries(prev).forEach(([k, val]) => {
+            if (!k.includes(`${targetPrefix}::`)) next[k] = val;
+          });
+          return next;
+        });
+        setExtraExamInputs((prev) => {
+          const next: typeof prev = {};
+          Object.entries(prev).forEach(([k, val]) => {
+            if (!k.endsWith(targetPrefix)) next[k] = val;
+          });
+          return next;
+        });
+        setRawGradeStrings((prev) => {
+          const next: typeof prev = {};
+          Object.entries(prev).forEach(([k, val]) => {
+            if (!k.includes(`${targetPrefix}::`)) next[k] = val;
+          });
+          return next;
+        });
+      };
+
+      const undoGradeSave = async () => {
+        await restoreMiniPautaSnapshotAsync({
+          previousRecord: previousRecordSnapshot,
+          savedRecordId,
+        });
+        clearTargetInMemoryInputs();
+        setMiniPautasVersion((v) => v + 1);
+        showGlobalFeedback({
+          variant: 'info',
+          title: 'Alteração desfeita — notas anteriores restauradas.',
+        });
+      };
+
+      clearTargetInMemoryInputs();
+      setMiniPautasVersion((v) => v + 1);
+
+      if (isOfflineOrQueued) {
+        const offlineDesc = `Sem ligação agora — ${savedCount} notas de ${savedDiscipline} (${savedTurmaLabel}) estão protegidas neste dispositivo e subirão automaticamente assim que a rede voltar.`;
+        showGlobalFeedback({
+          variant: 'offline',
+          title: 'Guardado na Caderneta Offline',
+          description: offlineDesc,
+          actionLabel: 'Desfazer',
+          onAction: undoGradeSave,
+        });
+        return;
+      }
+
+      showGlobalFeedback({
+        variant: 'success',
+        title: `Notas de ${savedDiscipline} guardadas`,
+        description: `${savedCount} alunos actualizados (${savedClasseLabel}, ${savedTurmaLabel} · ${savedTrimestre}º Trimestre · rascunho seguro).`,
+        actionLabel: 'Desfazer',
+        onAction: undoGradeSave,
+      });
+    } catch (err: any) {
+      console.warn('[TeacherClassPage] Erro inesperado ao gravar notas:', err);
+      const friendlyErr =
+        'Não foi possível confirmar o envio para o servidor central agora, mas nenhuma nota foi perdida — tudo continua protegido no rascunho local desta turma.';
+      setGradeSaveError(friendlyErr);
+      showGlobalFeedback({
+        variant: 'error',
+        title: 'Envio interrompido — notas protegidas localmente',
+        description: friendlyErr,
+      });
+    } finally {
+      setIsSavingGrades(false);
+    }
+  };
+
   // Helper para calcular média real de um aluno com base nas notas consolidadas em miniPautaStorage ou no perfil
   const getStudentMediaNum = (student: StudentProfile): number => {
     const stuClasse = normalizeClasseName(student.classe || selectedMiniPautaClasse || '4ª Classe');
@@ -1190,7 +1668,7 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = React.memo(({
           status: 'reprovado' as const,
           label: `${qualLabel} (Retido)`,
           shortLabel: qualLabel,
-          badgeClass: 'bg-[#E05A4F]/10 text-[#E05A4F] font-bold border-[#E05A4F]/25',
+          badgeClass: 'bg-[var(--sigre-accent)]/10 text-[var(--sigre-accent)] font-bold border-[var(--sigre-accent)]/25',
           icon: AlertCircle,
         };
       }
@@ -1198,7 +1676,7 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = React.memo(({
         status: 'aprovado' as const,
         label: mediaNum > 0 ? qualLabel : 'Em Avaliação',
         shortLabel: mediaNum > 0 ? qualLabel : '—',
-        badgeClass: 'bg-[#F3F5F8] text-[#232529] border-[#E8E8ED]',
+        badgeClass: 'bg-[var(--sigre-bg)] text-[var(--sigre-ink)] border-[var(--sigre-border)]',
         icon: qualLabel === 'Excelente' ? Award : CheckCircle2,
       };
     }
@@ -1212,7 +1690,7 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = React.memo(({
         status: 'reprovado' as const,
         label: `Negativa (< ${minPass} / ${scale.maxNumeric})`,
         shortLabel: 'Negativa',
-        badgeClass: 'bg-[#E05A4F]/10 text-[#E05A4F] font-bold border-[#E05A4F]/25',
+        badgeClass: 'bg-[var(--sigre-accent)]/10 text-[var(--sigre-accent)] font-bold border-[var(--sigre-accent)]/25',
         icon: AlertCircle,
       };
     }
@@ -1221,7 +1699,7 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = React.memo(({
         status: 'risco' as const,
         label: presenca < 67 ? 'Risco por faltas (< 2/3)' : 'Apoio Pedagógico',
         shortLabel: 'Atenção',
-        badgeClass: 'bg-[#F8F9FA] text-[#383B42] border-[#E8E8ED]',
+        badgeClass: 'bg-[var(--sigre-bg)] text-[var(--sigre-ink-secondary)] border-[var(--sigre-border)]',
         icon: AlertTriangle,
       };
     }
@@ -1229,7 +1707,7 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = React.memo(({
       status: 'aprovado' as const,
       label: mediaNum >= honraCut ? `Excelente (≥ ${honraCut}/${scale.maxNumeric})` : `Positiva (≥ ${minPass}/${scale.maxNumeric})`,
       shortLabel: mediaNum >= honraCut ? 'Excelente' : 'Positiva',
-      badgeClass: 'bg-[#F3F5F8] text-[#232529] border-[#E8E8ED]',
+      badgeClass: 'bg-[var(--sigre-bg)] text-[var(--sigre-ink)] border-[var(--sigre-border)]',
       icon: mediaNum >= honraCut ? Award : CheckCircle2,
     };
   };
@@ -1562,12 +2040,12 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = React.memo(({
   const [announcementsTab, setAnnouncementsTab] = useState<'ativos' | 'encerrados'>('ativos');
 
   return (
-    <div className="w-full max-w-[1200px] mx-auto px-4 sm:px-6 pt-4 pb-24 md:pb-16 font-sans space-y-4 sm:space-y-6 bg-[#F2F2F7]">
+    <div className="w-full max-w-[1200px] mx-auto px-4 sm:px-6 pt-4 pb-24 md:pb-16 font-sans space-y-4 sm:space-y-6 bg-[var(--sigre-bg)]">
       {/* Botão de retorno superior */}
       <div className="flex items-center justify-between">
         <button
           onClick={onBackToStats}
-          className="inline-flex items-center gap-2 min-h-[40px] md:min-h-0 text-[13px] md:text-xs font-semibold text-[#1F1F1F] md:text-[#232529] bg-white hover:bg-[#F3F5F8] border border-[#C4C7C5] md:border-[#E8E8ED] px-4 py-2 rounded-full transition-colors cursor-pointer"
+          className="inline-flex items-center gap-2 min-h-[40px] md:min-h-0 text-[13px] md:text-xs font-semibold text-[var(--sigre-ink)] md:text-[var(--sigre-ink)] bg-white hover:bg-[var(--sigre-bg)] border border-[var(--sigre-border)] md:border-[var(--sigre-border)] px-4 py-2 rounded-full transition-colors cursor-pointer"
         >
           <ArrowLeft className="w-3.5 h-3.5" />
           <span>Estatísticas</span>
@@ -1575,10 +2053,10 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = React.memo(({
       </div>
 
       {/* 1. Cabeçalho da Turma */}
-      <div className="bg-white rounded-[20px] md:rounded-[28px] border border-[#E1E3E8] md:border-0 md:shadow-[var(--shadow-soft-card)] md:ring-1 md:ring-[#232529]/[0.04] p-4 sm:p-6 flex flex-col md:flex-row items-start md:items-center justify-between gap-4 sm:gap-5">
+      <div className="bg-white rounded-[20px] md:rounded-[28px] border border-[var(--sigre-border)] md:border-0 md:shadow-[var(--shadow-soft-card)] md:ring-1 md:ring-[var(--sigre-ink)]/[0.04] p-4 sm:p-6 flex flex-col md:flex-row items-start md:items-center justify-between gap-4 sm:gap-5">
         <div className="min-w-0 w-full md:w-auto">
           <div className="flex flex-wrap items-center gap-2">
-            <h1 className="text-xl sm:text-2xl font-bold text-[#1F1F1F] md:text-[#232529] tracking-tight">
+            <h1 className="text-xl sm:text-2xl font-bold text-[var(--sigre-ink)] md:text-[var(--sigre-ink)] tracking-tight">
               {isTeacherUser && teacherAssignedTurmas.length === 0
                 ? 'Sem turma atribuída pela Direcção'
                 : `${selectedMiniPautaTurma}, ${selectedMiniPautaClasse}`}
@@ -1589,7 +2067,7 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = React.memo(({
               </StatusPill>
             )}
           </div>
-          <p className="text-[13px] md:text-xs sm:text-sm text-[#5F6368] md:text-[#6E6E73] mt-1">
+          <p className="text-[13px] md:text-xs sm:text-sm text-[var(--sigre-muted)] md:text-[var(--sigre-muted)] mt-1">
             {isTeacherUser && teacherAssignedTurmas.length === 0
               ? `${
                   resolveCanonicalSchool(schools || [], { schoolId, schoolName })?.name ||
@@ -1606,12 +2084,12 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = React.memo(({
                   'Unidade Escolar'
                 }, Ano lectivo 2026/2027`}
           </p>
-          <p className="text-[12.5px] md:text-xs text-[#5F6368] md:text-[#6E6E73] mt-0.5">
-            Docente: <span className="text-[#1F1F1F] md:text-[#232529] font-semibold">{activeTeacherName}</span>
+          <p className="text-[12.5px] md:text-xs text-[var(--sigre-muted)] md:text-[var(--sigre-muted)] mt-0.5">
+            Docente: <span className="text-[var(--sigre-ink)] md:text-[var(--sigre-ink)] font-semibold">{activeTeacherName}</span>
           </p>
           {isTeacherUser && teacherAssignedTurmas.length === 0 && (
-            <div className="mt-3 px-4 py-2.5 rounded-[16px] md:rounded-[20px] bg-[#F8F9FA] md:bg-[#F8F9FA] border border-[#E1E3E8] md:border-[#E8E8ED] text-xs text-[#1F1F1F] md:text-[#383B42] flex items-center gap-2 max-w-2xl">
-              <Lock className="w-4 h-4 text-[#5F6368] md:text-[#6E6E73] shrink-0" />
+            <div className="mt-3 px-4 py-2.5 rounded-[16px] md:rounded-[20px] bg-[var(--sigre-bg)] md:bg-[var(--sigre-bg)] border border-[var(--sigre-border)] md:border-[var(--sigre-border)] text-xs text-[var(--sigre-ink)] md:text-[var(--sigre-ink-secondary)] flex items-center gap-2 max-w-2xl">
+              <Lock className="w-4 h-4 text-[var(--sigre-muted)] md:text-[var(--sigre-muted)] shrink-0" />
               <span>
                 Disponível após atribuição pela Direcção.
               </span>
@@ -1681,7 +2159,7 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = React.memo(({
               </div>
 
               <div className="hidden md:flex mt-3 flex-wrap items-center gap-1.5">
-                <span className="text-xs font-medium text-[#6E6E73] mr-1">
+                <span className="text-xs font-medium text-[var(--sigre-muted)] mr-1">
                   Turmas ({uniqueAssignedTurmas.length}):
                 </span>
                 {uniqueAssignedTurmas.map((asg, idx) => {
@@ -1723,8 +2201,8 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = React.memo(({
                       }}
                       className={`px-3 py-1 rounded-full text-xs font-semibold transition-colors cursor-pointer border ${
                         isCurrent
-                          ? 'bg-[#E05A4F] text-white border-[#E05A4F]'
-                          : 'bg-[#F3F5F8] text-[#383B42] border-transparent hover:bg-[#E8E8ED]'
+                          ? 'bg-[var(--sigre-accent)] text-white border-[var(--sigre-accent)]'
+                          : 'bg-[var(--sigre-bg)] text-[var(--sigre-ink-secondary)] border-transparent hover:bg-[var(--sigre-border)]'
                       }`}
                     >
                       {normC}, {normT}{regSuffix}
@@ -1750,7 +2228,7 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = React.memo(({
                   document.getElementById('lancar-notas-workspace')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
                 }, 40);
               }}
-              className="inline-flex items-center justify-center gap-2 min-h-[44px] md:min-h-0 text-[13px] md:text-xs font-semibold text-white bg-[#E05A4F] md:bg-[#E05A4F] hover:brightness-95 disabled:opacity-50 disabled:cursor-not-allowed px-4 py-2.5 rounded-full transition-all cursor-pointer flex-1 md:flex-initial whitespace-nowrap"
+              className="inline-flex items-center justify-center gap-2 min-h-[44px] md:min-h-0 text-[13px] md:text-xs font-semibold text-white bg-[var(--sigre-accent)] md:bg-[var(--sigre-accent)] hover:brightness-95 disabled:opacity-50 disabled:cursor-not-allowed px-4 py-2.5 rounded-full transition-all cursor-pointer flex-1 md:flex-initial whitespace-nowrap"
               title={
                 canLaunchGrades
                   ? 'Abrir lançamento de notas (Mini-Pauta)'
@@ -1767,7 +2245,7 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = React.memo(({
             type="button"
             disabled={isTeacherUser && teacherAssignedTurmas.length === 0}
             onClick={() => setIsTurmaPdfModalOpen(true)}
-            className="inline-flex items-center justify-center gap-2 min-h-[44px] md:min-h-0 text-[13px] md:text-xs font-semibold text-white bg-[#E05A4F] md:bg-[#E05A4F] hover:brightness-95 disabled:opacity-50 disabled:cursor-not-allowed px-4 py-2.5 rounded-full transition-all cursor-pointer flex-1 md:flex-initial whitespace-nowrap"
+            className="inline-flex items-center justify-center gap-2 min-h-[44px] md:min-h-0 text-[13px] md:text-xs font-semibold text-white bg-[var(--sigre-accent)] md:bg-[var(--sigre-accent)] hover:brightness-95 disabled:opacity-50 disabled:cursor-not-allowed px-4 py-2.5 rounded-full transition-all cursor-pointer flex-1 md:flex-initial whitespace-nowrap"
             title="Emitir Lista Nominal Oficial da Turma (PDF / Impressão A4)"
           >
             <FileText className="w-4 h-4" />
@@ -1779,20 +2257,20 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = React.memo(({
             type="button"
             disabled={isTeacherUser && teacherAssignedTurmas.length === 0}
             onClick={() => setIsBoletimModalOpen(true)}
-            className="inline-flex items-center justify-center gap-2 min-h-[44px] md:min-h-0 text-[13px] md:text-xs font-semibold text-[#1F1F1F] md:text-[#232529] bg-[#FFFFFF] md:bg-[#F3F5F8] border border-[#C4C7C5] md:border-0 hover:bg-[#F8F9FA] md:hover:bg-[#E8E8ED] disabled:opacity-50 disabled:cursor-not-allowed px-4 py-2.5 rounded-full transition-colors cursor-pointer flex-1 md:flex-initial whitespace-nowrap"
+            className="inline-flex items-center justify-center gap-2 min-h-[44px] md:min-h-0 text-[13px] md:text-xs font-semibold text-[var(--sigre-ink)] md:text-[var(--sigre-ink)] bg-[var(--sigre-surface)] md:bg-[var(--sigre-bg)] border border-[var(--sigre-border)] md:border-0 hover:bg-[var(--sigre-bg)] md:hover:bg-[var(--sigre-border)] disabled:opacity-50 disabled:cursor-not-allowed px-4 py-2.5 rounded-full transition-colors cursor-pointer flex-1 md:flex-initial whitespace-nowrap"
             title="Emitir boletins de notas individuais ou em lote por turma ou sala"
           >
-            <Award className="w-4 h-4 text-[#E05A4F] md:text-[#E05A4F]" />
+            <Award className="w-4 h-4 text-[var(--sigre-accent)] md:text-[var(--sigre-accent)]" />
             <span>Boletins de Notas</span>
           </button>
 
           <button
             id="btn-exportar-pauta-teacher"
             onClick={() => setIsPautaPdfModalOpen(true)}
-            className="inline-flex items-center justify-center gap-2 min-h-[44px] md:min-h-0 text-[13px] md:text-xs font-semibold text-[#1F1F1F] md:text-[#232529] bg-[#FFFFFF] md:bg-[#F3F5F8] border border-[#C4C7C5] md:border-0 hover:bg-[#F8F9FA] md:hover:bg-[#E8E8ED] px-4 py-2.5 rounded-full transition-colors cursor-pointer flex-1 md:flex-initial whitespace-nowrap"
+            className="inline-flex items-center justify-center gap-2 min-h-[44px] md:min-h-0 text-[13px] md:text-xs font-semibold text-[var(--sigre-ink)] md:text-[var(--sigre-ink)] bg-[var(--sigre-surface)] md:bg-[var(--sigre-bg)] border border-[var(--sigre-border)] md:border-0 hover:bg-[var(--sigre-bg)] md:hover:bg-[var(--sigre-border)] px-4 py-2.5 rounded-full transition-colors cursor-pointer flex-1 md:flex-initial whitespace-nowrap"
             title="Exportar pauta oficial em formato PDF"
           >
-            <FileDown className="w-4 h-4 text-[#5F6368] md:text-[#383B42]" />
+            <FileDown className="w-4 h-4 text-[var(--sigre-muted)] md:text-[var(--sigre-ink-secondary)]" />
             <span>Exportar Pauta</span>
           </button>
 
@@ -1800,10 +2278,10 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = React.memo(({
             <button
               id="btn-fazer-chamada-principal"
               onClick={onNavigateToAttendance}
-              className="inline-flex items-center justify-center gap-2 min-h-[44px] md:min-h-0 text-[13px] md:text-xs font-semibold text-[#1F1F1F] md:text-[#232529] bg-[#FFFFFF] md:bg-[#F3F5F8] border border-[#C4C7C5] md:border-0 hover:bg-[#F8F9FA] md:hover:bg-[#E8E8ED] px-4 py-2.5 rounded-full transition-colors cursor-pointer flex-1 md:flex-initial whitespace-nowrap"
+              className="inline-flex items-center justify-center gap-2 min-h-[44px] md:min-h-0 text-[13px] md:text-xs font-semibold text-[var(--sigre-ink)] md:text-[var(--sigre-ink)] bg-[var(--sigre-surface)] md:bg-[var(--sigre-bg)] border border-[var(--sigre-border)] md:border-0 hover:bg-[var(--sigre-bg)] md:hover:bg-[var(--sigre-border)] px-4 py-2.5 rounded-full transition-colors cursor-pointer flex-1 md:flex-initial whitespace-nowrap"
               title="Abrir livro de chamada e registo de presenças"
             >
-              <CalendarCheck className="w-4 h-4 text-[#5F6368] md:text-[#383B42]" />
+              <CalendarCheck className="w-4 h-4 text-[var(--sigre-muted)] md:text-[var(--sigre-ink-secondary)]" />
               <span>Fazer chamada</span>
             </button>
           )}
@@ -1812,14 +2290,14 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = React.memo(({
 
       {/* Seletor de Modo da Turma */}
       {isTeacherUser && (
-        <div className="bg-white rounded-[18px] md:rounded-full border border-[#E1E3E8] md:border-0 md:shadow-[var(--shadow-soft-card)] md:ring-1 md:ring-[#232529]/[0.04] p-1.5 flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-1.5">
+        <div className="bg-white rounded-[18px] md:rounded-full border border-[var(--sigre-border)] md:border-0 md:shadow-[var(--shadow-soft-card)] md:ring-1 md:ring-[var(--sigre-ink)]/[0.04] p-1.5 flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-1.5">
           <button
             type="button"
             onClick={() => setActiveWorkspaceTab('alunos')}
             className={`w-full sm:w-auto sm:flex-1 sm:min-w-[200px] inline-flex items-center justify-center gap-2 px-4 py-2.5 min-h-[46px] md:min-h-[44px] rounded-[14px] md:rounded-full text-[14px] md:text-xs font-semibold transition-colors cursor-pointer ${
               activeWorkspaceTab === 'alunos'
-                ? 'bg-[#E05A4F] md:bg-[#E05A4F] text-white'
-                : 'text-[#5F6368] md:text-[#6E6E73] hover:bg-[#F3F5F8] hover:text-[#1F1F1F] md:hover:text-[#232529]'
+                ? 'bg-[var(--sigre-accent)] md:bg-[var(--sigre-accent)] text-white'
+                : 'text-[var(--sigre-muted)] md:text-[var(--sigre-muted)] hover:bg-[var(--sigre-bg)] hover:text-[var(--sigre-ink)] md:hover:text-[var(--sigre-ink)]'
             }`}
           >
             <Users className="w-4 h-4 shrink-0" />
@@ -1831,8 +2309,8 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = React.memo(({
             onClick={() => canLaunchGrades && setActiveWorkspaceTab('lancar-notas')}
             className={`w-full sm:w-auto sm:flex-1 sm:min-w-[200px] inline-flex items-center justify-center gap-2 px-4 py-2.5 min-h-[46px] md:min-h-[44px] rounded-[14px] md:rounded-full text-[14px] md:text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${
               activeWorkspaceTab === 'lancar-notas'
-                ? 'bg-[#E05A4F] md:bg-[#E05A4F] text-white'
-                : 'text-[#5F6368] md:text-[#6E6E73] hover:bg-[#F3F5F8] hover:text-[#1F1F1F] md:hover:text-[#232529]'
+                ? 'bg-[var(--sigre-accent)] md:bg-[var(--sigre-accent)] text-white'
+                : 'text-[var(--sigre-muted)] md:text-[var(--sigre-muted)] hover:bg-[var(--sigre-bg)] hover:text-[var(--sigre-ink)] md:hover:text-[var(--sigre-ink)]'
             }`}
           >
             <Award className="w-4 h-4 shrink-0" />
@@ -1850,22 +2328,22 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = React.memo(({
       {activeWorkspaceTab === 'alunos' && (
         <>
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3 sm:gap-4">
-        <div className="bg-white rounded-[16px] md:rounded-[28px] border border-[#E1E3E8] md:border-0 md:shadow-[var(--shadow-soft-card)] md:ring-1 md:ring-[#232529]/[0.04] p-4 sm:p-5 flex flex-col justify-between min-h-[104px] min-w-0">
-          <span className="text-xs font-medium text-[#5F6368] md:text-[#6E6E73] truncate">Alunos matriculados</span>
+        <div className="bg-white rounded-[16px] md:rounded-[28px] border border-[var(--sigre-border)] md:border-0 md:shadow-[var(--shadow-soft-card)] md:ring-1 md:ring-[var(--sigre-ink)]/[0.04] p-4 sm:p-5 flex flex-col justify-between min-h-[104px] min-w-0">
+          <span className="text-xs font-medium text-[var(--sigre-muted)] md:text-[var(--sigre-muted)] truncate">Alunos matriculados</span>
           <div className="mt-2">
-            <div className="text-2xl sm:text-3xl font-bold text-[#1F1F1F] md:text-[#232529] tracking-tight tabular-nums">
+            <div className="text-2xl sm:text-3xl font-bold text-[var(--sigre-ink)] md:text-[var(--sigre-ink)] tracking-tight tabular-nums">
               {stats.total}
             </div>
-            <p className="text-xs text-[#5F6368] md:text-[#6E6E73] mt-0.5 tabular-nums truncate">
+            <p className="text-xs text-[var(--sigre-muted)] md:text-[var(--sigre-muted)] mt-0.5 tabular-nums truncate">
               {stats.meninas} F, {stats.meninos} M
             </p>
           </div>
         </div>
 
-        <div className="bg-white rounded-[16px] md:rounded-[28px] border border-[#E1E3E8] md:border-0 md:shadow-[var(--shadow-soft-card)] md:ring-1 md:ring-[#232529]/[0.04] p-4 sm:p-5 flex flex-col justify-between min-h-[104px] min-w-0">
-          <span className="text-xs font-medium text-[#5F6368] md:text-[#6E6E73] truncate">Sem documento</span>
+        <div className="bg-white rounded-[16px] md:rounded-[28px] border border-[var(--sigre-border)] md:border-0 md:shadow-[var(--shadow-soft-card)] md:ring-1 md:ring-[var(--sigre-ink)]/[0.04] p-4 sm:p-5 flex flex-col justify-between min-h-[104px] min-w-0">
+          <span className="text-xs font-medium text-[var(--sigre-muted)] md:text-[var(--sigre-muted)] truncate">Sem documento</span>
           <div className="mt-2">
-            <div className="text-2xl sm:text-3xl font-bold text-[#1F1F1F] md:text-[#232529] tracking-tight tabular-nums">
+            <div className="text-2xl sm:text-3xl font-bold text-[var(--sigre-ink)] md:text-[var(--sigre-ink)] tracking-tight tabular-nums">
               {stats.semDoc}
             </div>
             <button
@@ -1873,7 +2351,7 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = React.memo(({
                 setFilterDoc('nodocs');
                 document.getElementById('alunos-da-turma-section')?.scrollIntoView({ behavior: 'smooth' });
               }}
-              className="sigre-icon-btn text-xs font-semibold text-[#1F1F1F] md:text-[#383B42] hover:text-[#232529] hover:underline mt-0.5 inline-flex items-center gap-1 cursor-pointer"
+              className="sigre-icon-btn text-xs font-semibold text-[var(--sigre-ink)] md:text-[var(--sigre-ink-secondary)] hover:text-[var(--sigre-ink)] hover:underline mt-0.5 inline-flex items-center gap-1 cursor-pointer"
             >
               <span>Ver</span>
               <ChevronRight className="w-3 h-3" />
@@ -1881,19 +2359,19 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = React.memo(({
           </div>
         </div>
 
-        <div className="bg-white rounded-[16px] md:rounded-[28px] border border-[#E1E3E8] md:border-0 md:shadow-[var(--shadow-soft-card)] md:ring-1 md:ring-[#232529]/[0.04] p-4 sm:p-5 flex flex-col justify-between min-h-[104px] min-w-0">
-          <span className="text-xs font-medium text-[#5F6368] md:text-[#6E6E73] truncate">Assiduidade</span>
+        <div className="bg-white rounded-[16px] md:rounded-[28px] border border-[var(--sigre-border)] md:border-0 md:shadow-[var(--shadow-soft-card)] md:ring-1 md:ring-[var(--sigre-ink)]/[0.04] p-4 sm:p-5 flex flex-col justify-between min-h-[104px] min-w-0">
+          <span className="text-xs font-medium text-[var(--sigre-muted)] md:text-[var(--sigre-muted)] truncate">Assiduidade</span>
           <div className="mt-2">
-            <div className="text-2xl sm:text-3xl font-bold text-[#1F1F1F] md:text-[#232529] tracking-tight tabular-nums">
+            <div className="text-2xl sm:text-3xl font-bold text-[var(--sigre-ink)] md:text-[var(--sigre-ink)] tracking-tight tabular-nums">
               {stats.avgPresencaFormatted}%
             </div>
           </div>
         </div>
 
-        <div className="bg-white rounded-[16px] md:rounded-[28px] border border-[#E1E3E8] md:border-0 md:shadow-[var(--shadow-soft-card)] md:ring-1 md:ring-[#232529]/[0.04] p-4 sm:p-5 flex flex-col justify-between min-h-[104px] min-w-0">
-          <span className="text-xs font-medium text-[#5F6368] md:text-[#6E6E73] truncate">Média da turma</span>
+        <div className="bg-white rounded-[16px] md:rounded-[28px] border border-[var(--sigre-border)] md:border-0 md:shadow-[var(--shadow-soft-card)] md:ring-1 md:ring-[var(--sigre-ink)]/[0.04] p-4 sm:p-5 flex flex-col justify-between min-h-[104px] min-w-0">
+          <span className="text-xs font-medium text-[var(--sigre-muted)] md:text-[var(--sigre-muted)] truncate">Média da turma</span>
           <div className="mt-2">
-            <div className="text-2xl sm:text-3xl font-bold text-[#1F1F1F] md:text-[#232529] tracking-tight tabular-nums">
+            <div className="text-2xl sm:text-3xl font-bold text-[var(--sigre-ink)] md:text-[var(--sigre-ink)] tracking-tight tabular-nums">
               {stats.avgGeralFormatted}
             </div>
           </div>
@@ -1901,26 +2379,26 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = React.memo(({
       </div>
 
       {/* 4. Lista de alunos */}
-      <div id="alunos-da-turma-section" className="bg-white rounded-[20px] md:rounded-[28px] border border-[#E1E3E8] md:border-0 md:shadow-[var(--shadow-soft-card)] md:ring-1 md:ring-[#232529]/[0.04] p-4 sm:p-6 space-y-4">
-        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 pb-3 border-b border-[#E1E3E8] md:border-[#E8E8ED]">
+      <div id="alunos-da-turma-section" className="bg-white rounded-[20px] md:rounded-[28px] border border-[var(--sigre-border)] md:border-0 md:shadow-[var(--shadow-soft-card)] md:ring-1 md:ring-[var(--sigre-ink)]/[0.04] p-4 sm:p-6 space-y-4">
+        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 pb-3 border-b border-[var(--sigre-border)] md:border-[var(--sigre-border)]">
           <div className="flex items-baseline gap-2">
-            <h2 className="text-lg font-bold text-[#1F1F1F] md:text-[#232529] tracking-tight tabular-nums">
+            <h2 className="text-lg font-bold text-[var(--sigre-ink)] md:text-[var(--sigre-ink)] tracking-tight tabular-nums">
               Alunos da turma, {stats.total}
             </h2>
             {filteredAndSortedStudents.length !== activeTurmaStudents.length && (
-              <span className="text-xs text-[#5F6368] md:text-[#6E6E73] tabular-nums">, {filteredAndSortedStudents.length} filtrados
+              <span className="text-xs text-[var(--sigre-muted)] md:text-[var(--sigre-muted)] tabular-nums">, {filteredAndSortedStudents.length} filtrados
               </span>
             )}
           </div>
 
           <div className="hidden md:flex flex-wrap items-center gap-2.5 self-end sm:self-auto">
-            <div className="flex items-center bg-[#F3F5F8] border border-[#E8E8ED] rounded-full p-0.5">
+            <div className="flex items-center bg-[var(--sigre-bg)] border border-[var(--sigre-border)] rounded-full p-0.5">
               <button
                 onClick={() => setViewMode('table')}
                 className={`inline-flex items-center gap-1.5 text-xs font-semibold px-3.5 py-1.5 rounded-full transition-colors cursor-pointer ${
                   viewMode === 'table'
-                    ? 'bg-white text-[#232529] shadow-[var(--shadow-soft-pill)]'
-                    : 'text-[#6E6E73] hover:text-[#232529]'
+                    ? 'bg-white text-[var(--sigre-ink)] shadow-[var(--shadow-soft-pill)]'
+                    : 'text-[var(--sigre-muted)] hover:text-[var(--sigre-ink)]'
                 }`}
                 title="Exibir pauta em tabela"
               >
@@ -1931,8 +2409,8 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = React.memo(({
                 onClick={() => setViewMode('cards')}
                 className={`inline-flex items-center gap-1.5 text-xs font-semibold px-3.5 py-1.5 rounded-full transition-colors cursor-pointer ${
                   viewMode === 'cards'
-                    ? 'bg-white text-[#232529] shadow-[var(--shadow-soft-pill)]'
-                    : 'text-[#6E6E73] hover:text-[#232529]'
+                    ? 'bg-white text-[var(--sigre-ink)] shadow-[var(--shadow-soft-pill)]'
+                    : 'text-[var(--sigre-muted)] hover:text-[var(--sigre-ink)]'
                 }`}
                 title="Exibir fichas em grelha"
               >
@@ -1944,7 +2422,7 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = React.memo(({
         </div>
 
         {/* Barra de Filtros */}
-        <div className="bg-[#FFFFFF] md:bg-[#F8F9FA] border border-[#E1E3E8] md:border-0 rounded-[16px] md:rounded-[20px] p-3 sm:p-4 space-y-3">
+        <div className="bg-[var(--sigre-surface)] md:bg-[var(--sigre-bg)] border border-[var(--sigre-border)] md:border-0 rounded-[16px] md:rounded-[20px] p-3 sm:p-4 space-y-3">
           <div className="md:hidden">
             <MobileFilterChips
               chips={[
@@ -1976,8 +2454,8 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = React.memo(({
                 onClick={() => handleQuickPreset(chip.id as any)}
                 className={`px-3.5 py-1.5 rounded-full text-xs font-semibold transition-colors shrink-0 cursor-pointer border tabular-nums ${
                   quickFilterPreset === chip.id
-                    ? 'bg-[#E05A4F] text-white border-[#E05A4F]'
-                    : 'bg-white hover:bg-[#F3F5F8] text-[#383B42] border-[#E8E8ED]'
+                    ? 'bg-[var(--sigre-accent)] text-white border-[var(--sigre-accent)]'
+                    : 'bg-white hover:bg-[var(--sigre-bg)] text-[var(--sigre-ink-secondary)] border-[var(--sigre-border)]'
                 }`}
               >
                 {chip.label}
@@ -1986,7 +2464,7 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = React.memo(({
           </div>
 
           <div className="relative">
-            <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-[#5F6368] md:text-[#6E6E73]" />
+            <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-[var(--sigre-muted)] md:text-[var(--sigre-muted)]" />
             <input
               type="text"
               placeholder="Pesquisar por nome do aluno ou n.º de chamada..."
@@ -1995,12 +2473,12 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = React.memo(({
                 setSearchTerm(e.target.value);
                 setQuickFilterPreset('custom');
               }}
-              className="w-full min-h-[44px] md:min-h-0 pl-10 pr-9 py-2.5 bg-white border border-[#C4C7C5] md:border-[#E8E8ED] rounded-[12px] md:rounded-[14px] text-[16px] md:text-xs font-medium text-[#1F1F1F] md:text-[#232529] placeholder-[#5F6368] md:placeholder-[#6E6E73] focus:outline-none focus:border-2 focus:border-[#E05A4F] md:focus:border-[#232529]/30 transition-colors"
+              className="w-full min-h-[44px] md:min-h-0 pl-10 pr-9 py-2.5 bg-white border border-[var(--sigre-border)] md:border-[var(--sigre-border)] rounded-[12px] md:rounded-[14px] text-[16px] md:text-xs font-medium text-[var(--sigre-ink)] md:text-[var(--sigre-ink)] placeholder-[#5F6368] md:placeholder-[#6E6E73] focus:outline-none focus:border-2 focus:border-[var(--sigre-accent)] md:focus:border-[var(--sigre-ink)]/30 transition-colors"
             />
             {searchTerm && (
               <button
                 onClick={() => setSearchTerm('')}
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-[#5F6368] md:text-[#6E6E73] hover:text-[#232529] p-1 rounded-full cursor-pointer"
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-[var(--sigre-muted)] md:text-[var(--sigre-muted)] hover:text-[var(--sigre-ink)] p-1 rounded-full cursor-pointer"
                 title="Limpar pesquisa"
               >
                 <X className="w-4 h-4 md:w-3.5 md:h-3.5" />
@@ -2009,15 +2487,15 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = React.memo(({
           </div>
 
           <div className="flex flex-wrap items-center gap-2 pt-0.5">
-            <div className="flex items-center gap-1.5 bg-white border border-[#C4C7C5] md:border-[#E8E8ED] rounded-[12px] md:rounded-full px-3 py-1.5 max-md:min-h-[44px] max-md:flex-1 max-md:min-w-[140px] max-md:justify-between">
-              <span className="text-[11px] font-medium text-[#5F6368] md:text-[#6E6E73]">Situação:</span>
+            <div className="flex items-center gap-1.5 bg-white border border-[var(--sigre-border)] md:border-[var(--sigre-border)] rounded-[12px] md:rounded-full px-3 py-1.5 max-md:min-h-[44px] max-md:flex-1 max-md:min-w-[140px] max-md:justify-between">
+              <span className="text-[11px] font-medium text-[var(--sigre-muted)] md:text-[var(--sigre-muted)]">Situação:</span>
               <select
                 value={filterApproval}
                 onChange={(e) => {
                   setFilterApproval(e.target.value as any);
                   setQuickFilterPreset('custom');
                 }}
-                className="text-[16px] md:text-xs font-semibold text-[#1F1F1F] md:text-[#232529] bg-transparent outline-none cursor-pointer"
+                className="text-[16px] md:text-xs font-semibold text-[var(--sigre-ink)] md:text-[var(--sigre-ink)] bg-transparent outline-none cursor-pointer"
               >
                 <option value="all">Todas ({stats.total})</option>
                 <option value="aprovado">Aprovados ({stats.aprovadosCount})</option>
@@ -2027,15 +2505,15 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = React.memo(({
             </div>
 
             {/* Filtro Faixa de Média */}
-            <div className="flex items-center gap-1.5 bg-white border border-[#C4C7C5] md:border-[#E8E8ED] rounded-[12px] md:rounded-full px-3 py-1.5 max-md:min-h-[44px] max-md:flex-1 max-md:min-w-[140px] max-md:justify-between">
-              <span className="text-[11px] font-medium text-[#5F6368] md:text-[#6E6E73]">Média:</span>
+            <div className="flex items-center gap-1.5 bg-white border border-[var(--sigre-border)] md:border-[var(--sigre-border)] rounded-[12px] md:rounded-full px-3 py-1.5 max-md:min-h-[44px] max-md:flex-1 max-md:min-w-[140px] max-md:justify-between">
+              <span className="text-[11px] font-medium text-[var(--sigre-muted)] md:text-[var(--sigre-muted)]">Média:</span>
               <select
                 value={filterGradeRange}
                 onChange={(e) => {
                   setFilterGradeRange(e.target.value as any);
                   setQuickFilterPreset('custom');
                 }}
-                className="text-[16px] md:text-xs font-semibold text-[#1F1F1F] md:text-[#232529] bg-transparent outline-none cursor-pointer"
+                className="text-[16px] md:text-xs font-semibold text-[var(--sigre-ink)] md:text-[var(--sigre-ink)] bg-transparent outline-none cursor-pointer"
               >
                 <option value="all">Todas as faixas</option>
                 <option value="excelente">Excelente: 16 - 20 ({stats.excelenteCount})</option>
@@ -2046,15 +2524,15 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = React.memo(({
             </div>
 
             {/* Filtro Assiduidade */}
-            <div className="flex items-center gap-1.5 bg-white border border-[#C4C7C5] md:border-[#E8E8ED] rounded-[12px] md:rounded-full px-3 py-1.5 max-md:min-h-[44px] max-md:flex-1 max-md:min-w-[140px] max-md:justify-between">
-              <span className="text-[11px] font-medium text-[#5F6368] md:text-[#6E6E73]">Assiduidade:</span>
+            <div className="flex items-center gap-1.5 bg-white border border-[var(--sigre-border)] md:border-[var(--sigre-border)] rounded-[12px] md:rounded-full px-3 py-1.5 max-md:min-h-[44px] max-md:flex-1 max-md:min-w-[140px] max-md:justify-between">
+              <span className="text-[11px] font-medium text-[var(--sigre-muted)] md:text-[var(--sigre-muted)]">Assiduidade:</span>
               <select
                 value={filterAttendance}
                 onChange={(e) => {
                   setFilterAttendance(e.target.value as any);
                   setQuickFilterPreset('custom');
                 }}
-                className="text-[16px] md:text-xs font-semibold text-[#1F1F1F] md:text-[#232529] bg-transparent outline-none cursor-pointer"
+                className="text-[16px] md:text-xs font-semibold text-[var(--sigre-ink)] md:text-[var(--sigre-ink)] bg-transparent outline-none cursor-pointer"
               >
                 <option value="all">Todas as presenças</option>
                 <option value="alta">Alta: ≥ 90% ({stats.altaPresencaCount})</option>
@@ -2064,15 +2542,15 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = React.memo(({
             </div>
 
             {/* Filtro Documentação */}
-            <div className="flex items-center gap-1 bg-white border border-[#C4C7C5] md:border-[#E8E8ED] rounded-[12px] md:rounded-full px-3 py-1.5 max-md:min-h-[44px] max-md:flex-1 max-md:min-w-[140px] max-md:justify-between">
-              <span className="text-[11px] font-medium text-[#5F6368] md:text-[#6E6E73]">Documentos:</span>
+            <div className="flex items-center gap-1 bg-white border border-[var(--sigre-border)] md:border-[var(--sigre-border)] rounded-[12px] md:rounded-full px-3 py-1.5 max-md:min-h-[44px] max-md:flex-1 max-md:min-w-[140px] max-md:justify-between">
+              <span className="text-[11px] font-medium text-[var(--sigre-muted)] md:text-[var(--sigre-muted)]">Documentos:</span>
               <select
                 value={filterDoc}
                 onChange={(e) => {
                   setFilterDoc(e.target.value as any);
                   setQuickFilterPreset('custom');
                 }}
-                className="text-[16px] md:text-xs font-bold text-[#1F1F1F] md:text-[#232529] bg-transparent outline-none cursor-pointer"
+                className="text-[16px] md:text-xs font-bold text-[var(--sigre-ink)] md:text-[var(--sigre-ink)] bg-transparent outline-none cursor-pointer"
               >
                 <option value="all">Todas ({stats.total})</option>
                 <option value="docs">Regulares ({stats.comDoc})</option>
@@ -2081,15 +2559,15 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = React.memo(({
             </div>
 
             {/* Filtro Género */}
-            <div className="flex items-center gap-1 bg-white border border-[#C4C7C5] md:border-[#E8E8ED] rounded-[12px] md:rounded-full px-3 py-1.5 max-md:min-h-[44px] max-md:flex-1 max-md:min-w-[140px] max-md:justify-between">
-              <span className="text-[11px] font-bold text-[#5F6368] md:text-[#6E6E73]">Género:</span>
+            <div className="flex items-center gap-1 bg-white border border-[var(--sigre-border)] md:border-[var(--sigre-border)] rounded-[12px] md:rounded-full px-3 py-1.5 max-md:min-h-[44px] max-md:flex-1 max-md:min-w-[140px] max-md:justify-between">
+              <span className="text-[11px] font-bold text-[var(--sigre-muted)] md:text-[var(--sigre-muted)]">Género:</span>
               <select
                 value={filterGender}
                 onChange={(e) => {
                   setFilterGender(e.target.value as any);
                   setQuickFilterPreset('custom');
                 }}
-                className="text-[16px] md:text-xs font-bold text-[#1F1F1F] md:text-[#232529] bg-transparent outline-none cursor-pointer"
+                className="text-[16px] md:text-xs font-bold text-[var(--sigre-ink)] md:text-[var(--sigre-ink)] bg-transparent outline-none cursor-pointer"
               >
                 <option value="all">Todos</option>
                 <option value="F">Meninas ({stats.meninas})</option>
@@ -2098,15 +2576,15 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = React.memo(({
             </div>
 
             {/* Ordenação */}
-            <div className="flex items-center gap-1 bg-white border border-[#C4C7C5] md:border-[#E8E8ED] rounded-[12px] md:rounded-full px-3 py-1.5 max-md:min-h-[44px] max-md:w-full max-md:justify-between">
+            <div className="flex items-center gap-1 bg-white border border-[var(--sigre-border)] md:border-[var(--sigre-border)] rounded-[12px] md:rounded-full px-3 py-1.5 max-md:min-h-[44px] max-md:w-full max-md:justify-between">
               <div className="flex items-center gap-1">
-                <ArrowUpDown className="w-3.5 h-3.5 text-[#5F6368] md:text-[#6E6E73] shrink-0" />
-                <span className="text-[11px] font-bold text-[#5F6368] md:text-[#6E6E73]">Ordenar:</span>
+                <ArrowUpDown className="w-3.5 h-3.5 text-[var(--sigre-muted)] md:text-[var(--sigre-muted)] shrink-0" />
+                <span className="text-[11px] font-bold text-[var(--sigre-muted)] md:text-[var(--sigre-muted)]">Ordenar:</span>
               </div>
               <select
                 value={sortBy}
                 onChange={(e) => setSortBy(e.target.value as any)}
-                className="text-[16px] md:text-xs font-bold text-[#1F1F1F] md:text-[#232529] bg-transparent outline-none cursor-pointer"
+                className="text-[16px] md:text-xs font-bold text-[var(--sigre-ink)] md:text-[var(--sigre-ink)] bg-transparent outline-none cursor-pointer"
               >
                 <option value="numero">N.º de chamada (1 → N)</option>
                 <option value="nome">Nome do aluno (A - Z)</option>
@@ -2123,7 +2601,7 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = React.memo(({
             {hasActiveFilters && (
               <button
                 onClick={resetAllFilters}
-                className="min-h-[40px] md:min-h-0 text-xs font-bold text-[#E05A4F] md:text-[#E05A4F] hover:opacity-75 hover:underline cursor-pointer px-2 py-1 inline-flex items-center gap-1 transition-opacity"
+                className="min-h-[40px] md:min-h-0 text-xs font-bold text-[var(--sigre-accent)] md:text-[var(--sigre-accent)] hover:opacity-75 hover:underline cursor-pointer px-2 py-1 inline-flex items-center gap-1 transition-opacity"
                 title="Limpar todos os filtros activos"
               >
                 <X className="w-3 h-3" />
@@ -2135,19 +2613,19 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = React.memo(({
 
         {/* TABELA DE ALUNOS COM CABEÇALHO FIXO DURANTE ROLAGEM (DESKTOP >= 768px) */}
         {viewMode === 'table' && filteredAndSortedStudents.length > 0 && (
-          <div className="hidden md:block overflow-x-auto border border-[#E8E8ED] rounded-[20px] max-h-[640px] relative">
+          <div className="hidden md:block overflow-x-auto border border-[var(--sigre-border)] rounded-[20px] max-h-[640px] relative">
             <table className="w-full text-left border-collapse">
-              <thead className="sticky top-0 bg-[#F8F9FA] z-10 border-b border-[#E8E8ED]">
-                <tr className="text-[11px] font-semibold text-[#6E6E73]">
-                  <th className="py-3 px-3 text-center w-14 bg-[#F8F9FA] whitespace-nowrap">N.º</th>
-                  <th className="py-3 px-4 bg-[#F8F9FA] whitespace-nowrap">Nome do Aluno</th>
-                  <th className="py-3 px-4 text-center bg-[#F8F9FA] w-32 whitespace-nowrap">Sexo</th>
-                  <th className="py-3 px-4 text-center bg-[#F8F9FA] w-28 whitespace-nowrap">Idade</th>
-                  <th className="py-3 px-4 text-center bg-[#F8F9FA] w-36 whitespace-nowrap">Situação</th>
-                  <th className="py-3 px-4 text-right bg-[#F8F9FA] w-28 whitespace-nowrap">Acção</th>
+              <thead className="sticky top-0 bg-[var(--sigre-bg)] z-10 border-b border-[var(--sigre-border)]">
+                <tr className="text-[11px] font-semibold text-[var(--sigre-muted)]">
+                  <th className="py-3 px-3 text-center w-14 bg-[var(--sigre-bg)] whitespace-nowrap">N.º</th>
+                  <th className="py-3 px-4 bg-[var(--sigre-bg)] whitespace-nowrap">Nome do Aluno</th>
+                  <th className="py-3 px-4 text-center bg-[var(--sigre-bg)] w-32 whitespace-nowrap">Sexo</th>
+                  <th className="py-3 px-4 text-center bg-[var(--sigre-bg)] w-28 whitespace-nowrap">Idade</th>
+                  <th className="py-3 px-4 text-center bg-[var(--sigre-bg)] w-36 whitespace-nowrap">Situação</th>
+                  <th className="py-3 px-4 text-right bg-[var(--sigre-bg)] w-28 whitespace-nowrap">Acção</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#E8E8ED] text-xs">
+              <tbody className="divide-y divide-[var(--sigre-border)] text-xs">
                 {filteredAndSortedStudents.map((student) => {
                   const statusInfo = getStudentStatusInfo(student);
                   const StatusIcon = statusInfo.icon;
@@ -2156,11 +2634,11 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = React.memo(({
                     <tr
                       key={student.id}
                       onClick={() => onSelectStudent(student)}
-                      className="hover:bg-[#F8F9FA] transition-colors cursor-pointer group"
+                      className="hover:bg-[var(--sigre-bg)] transition-colors cursor-pointer group"
                     >
                       {/* N.º de Chamada */}
                       <td className="py-3 px-3 text-center">
-                        <span className="inline-flex items-center justify-center w-7 h-7 rounded-full bg-[#F3F5F8] text-[#232529] font-bold text-xs group-hover:bg-[#E05A4F]/15 group-hover:text-[#E05A4F] transition-colors">
+                        <span className="inline-flex items-center justify-center w-7 h-7 rounded-full bg-[var(--sigre-bg)] text-[var(--sigre-ink)] font-bold text-xs group-hover:bg-[var(--sigre-accent)]/15 group-hover:text-[var(--sigre-accent)] transition-colors">
                           {student.numeroChamada || '-'}
                         </span>
                       </td>
@@ -2172,26 +2650,26 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = React.memo(({
                             <img
                               src={student.foto}
                               alt={student.name}
-                              className="w-9 h-9 rounded-full object-cover border border-[#E8E8ED] shrink-0"
+                              className="w-9 h-9 rounded-full object-cover border border-[var(--sigre-border)] shrink-0"
                             />
                           ) : (
-                            <div className="w-9 h-9 rounded-full bg-[#F3F5F8] text-[#383B42] font-bold text-xs flex items-center justify-center border border-[#E8E8ED] shrink-0 group-hover:border-[#E05A4F] transition-colors">
+                            <div className="w-9 h-9 rounded-full bg-[var(--sigre-bg)] text-[var(--sigre-ink-secondary)] font-bold text-xs flex items-center justify-center border border-[var(--sigre-border)] shrink-0 group-hover:border-[var(--sigre-accent)] transition-colors">
                               {student.name.charAt(0)}
                             </div>
                           )}
-                          <div className="text-sm font-bold text-[#232529] group-hover:text-[#E05A4F] transition-colors">
+                          <div className="text-sm font-bold text-[var(--sigre-ink)] group-hover:text-[var(--sigre-accent)] transition-colors">
                             {student.name}
                           </div>
                         </div>
                       </td>
 
                       {/* Sexo */}
-                      <td className="py-3 px-4 text-center text-xs text-[#383B42] font-medium">
+                      <td className="py-3 px-4 text-center text-xs text-[var(--sigre-ink-secondary)] font-medium">
                         {student.genero === 'F' ? 'Feminino' : 'Masculino'}
                       </td>
 
                       {/* Idade */}
-                      <td className="py-3 px-4 text-center font-medium text-[#383B42] text-xs tabular-nums">
+                      <td className="py-3 px-4 text-center font-medium text-[var(--sigre-ink-secondary)] text-xs tabular-nums">
                         {student.idade || 9} anos
                       </td>
 
@@ -2216,10 +2694,10 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = React.memo(({
                               setEditingStudent(buildRegistrationDataFromProfile(student));
                               setIsRegisterModalOpen(true);
                             }}
-                            className="inline-flex items-center gap-1 text-xs font-semibold text-[#232529] hover:bg-[#E8E8ED] bg-[#F3F5F8] px-3 py-1.5 rounded-full transition-colors cursor-pointer"
+                            className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--sigre-ink)] hover:bg-[var(--sigre-border)] bg-[var(--sigre-bg)] px-3 py-1.5 rounded-full transition-colors cursor-pointer"
                             title="Editar dados da matrícula"
                           >
-                            <Pencil className="w-3 h-3 text-[#6E6E73]" />
+                            <Pencil className="w-3 h-3 text-[var(--sigre-muted)]" />
                             <span>Editar</span>
                           </button>
                           <button
@@ -2228,7 +2706,7 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = React.memo(({
                               e.stopPropagation();
                               onSelectStudent(student);
                             }}
-                            className="inline-flex items-center gap-1 text-xs font-semibold text-[#232529] hover:bg-[#E8E8ED] bg-[#F3F5F8] px-3 py-1.5 rounded-full transition-colors cursor-pointer"
+                            className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--sigre-ink)] hover:bg-[var(--sigre-border)] bg-[var(--sigre-bg)] px-3 py-1.5 rounded-full transition-colors cursor-pointer"
                           >
                             <span>Ver ficha</span>
                             <ChevronRight className="w-3.5 h-3.5" />
@@ -2239,7 +2717,7 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = React.memo(({
                               e.stopPropagation();
                               setStudentToDelete({ id: student.id, name: student.name });
                             }}
-                            className="inline-flex items-center gap-1 text-xs font-semibold text-[#E05A4F] hover:bg-[#E05A4F]/15 bg-[#E05A4F]/10 px-2.5 py-1.5 rounded-full transition-colors cursor-pointer"
+                            className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--sigre-accent)] hover:bg-[var(--sigre-accent)]/15 bg-[var(--sigre-accent)]/10 px-2.5 py-1.5 rounded-full transition-colors cursor-pointer"
                             title="Apagar registo deste aluno"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
@@ -2265,34 +2743,34 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = React.memo(({
                 <div
                   key={student.id}
                   onClick={() => onSelectStudent(student)}
-                  className="bg-[#FFFFFF] md:bg-[#F8F9FA] hover:bg-white border border-[#E1E3E8] md:border-[#E8E8ED] hover:border-[#E05A4F]/40 rounded-[16px] md:rounded-[20px] p-4 transition-all cursor-pointer group flex flex-col justify-between"
+                  className="bg-[var(--sigre-surface)] md:bg-[var(--sigre-bg)] hover:bg-white border border-[var(--sigre-border)] md:border-[var(--sigre-border)] hover:border-[var(--sigre-accent)]/40 rounded-[16px] md:rounded-[20px] p-4 transition-all cursor-pointer group flex flex-col justify-between"
                 >
                   <div>
                     {/* Topo: Foto e Identificação */}
-                    <div className="flex items-start justify-between gap-2.5 pb-3 border-b border-[#E1E3E8] md:border-[#E8E8ED]">
+                    <div className="flex items-start justify-between gap-2.5 pb-3 border-b border-[var(--sigre-border)] md:border-[var(--sigre-border)]">
                       <div className="flex items-center gap-3">
                         <div className="relative shrink-0">
                           {student.foto ? (
                             <img
                               src={student.foto}
                               alt={student.name}
-                              className="w-10 h-10 rounded-full object-cover border border-[#E1E3E8] md:border-[#E8E8ED]"
+                              className="w-10 h-10 rounded-full object-cover border border-[var(--sigre-border)] md:border-[var(--sigre-border)]"
                             />
                           ) : (
-                            <div className="w-10 h-10 rounded-full bg-[#F3F5F8] md:bg-[#F3F5F8] text-[#1F1F1F] md:text-[#232529] font-bold text-xs flex items-center justify-center border border-[#E1E3E8] md:border-[#E8E8ED] group-hover:bg-[#E05A4F]/15 group-hover:text-[#E05A4F] transition-colors">
+                            <div className="w-10 h-10 rounded-full bg-[var(--sigre-bg)] md:bg-[var(--sigre-bg)] text-[var(--sigre-ink)] md:text-[var(--sigre-ink)] font-bold text-xs flex items-center justify-center border border-[var(--sigre-border)] md:border-[var(--sigre-border)] group-hover:bg-[var(--sigre-accent)]/15 group-hover:text-[var(--sigre-accent)] transition-colors">
                               {student.name.charAt(0)}
                             </div>
                           )}
-                          <span className="absolute -bottom-1 -right-1 w-5 h-5 rounded-full bg-[#E05A4F] md:bg-[#E05A4F] text-white text-[11px] font-bold flex items-center justify-center border border-white">
+                          <span className="absolute -bottom-1 -right-1 w-5 h-5 rounded-full bg-[var(--sigre-accent)] md:bg-[var(--sigre-accent)] text-white text-[11px] font-bold flex items-center justify-center border border-white">
                             {student.numeroChamada || '-'}
                           </span>
                         </div>
 
                         <div>
-                          <h4 className="text-[15px] md:text-sm font-bold text-[#1F1F1F] md:text-[#232529] group-hover:text-[#E05A4F] transition-colors leading-snug line-clamp-1">
+                          <h4 className="text-[15px] md:text-sm font-bold text-[var(--sigre-ink)] md:text-[var(--sigre-ink)] group-hover:text-[var(--sigre-accent)] transition-colors leading-snug line-clamp-1">
                             {student.name}
                           </h4>
-                          <span className="text-[12px] md:text-xs text-[#5F6368] md:text-[#6E6E73] block mt-0.5 tabular-nums">
+                          <span className="text-[12px] md:text-xs text-[var(--sigre-muted)] md:text-[var(--sigre-muted)] block mt-0.5 tabular-nums">
                             {student.idade || 9} anos, {student.genero === 'F' ? 'Feminino' : 'Masculino'}
                           </span>
                         </div>
@@ -2301,7 +2779,7 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = React.memo(({
 
                     {/* Dados Chave: Apenas Situação */}
                     <div className="py-2.5 flex items-center justify-between text-xs">
-                      <span className="text-[#5F6368] md:text-[#6E6E73] font-semibold text-[12px] md:text-[11px]">Situação:</span>
+                      <span className="text-[var(--sigre-muted)] md:text-[var(--sigre-muted)] font-semibold text-[12px] md:text-[11px]">Situação:</span>
                       <span
                         className={`inline-flex items-center gap-1 text-[11.5px] md:text-[11px] font-bold px-2.5 py-0.5 rounded-full border ${statusInfo.badgeClass}`}
                         title={statusInfo.label}
@@ -2313,14 +2791,14 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = React.memo(({
                   </div>
 
                   {/* Rodapé com Botões */}
-                  <div className="pt-2.5 border-t border-[#E1E3E8] md:border-[#E8E8ED] flex items-center justify-between gap-2">
+                  <div className="pt-2.5 border-t border-[var(--sigre-border)] md:border-[var(--sigre-border)] flex items-center justify-between gap-2">
                     <button
                       type="button"
                       onClick={(e) => {
                         e.stopPropagation();
                         setStudentToDelete({ id: student.id, name: student.name });
                       }}
-                      className="min-h-[40px] md:min-h-0 px-2.5 md:px-0 inline-flex items-center gap-1 text-[13px] md:text-xs font-bold text-[#E05A4F] md:text-[#E05A4F] hover:opacity-80 cursor-pointer"
+                      className="min-h-[40px] md:min-h-0 px-2.5 md:px-0 inline-flex items-center gap-1 text-[13px] md:text-xs font-bold text-[var(--sigre-accent)] md:text-[var(--sigre-accent)] hover:opacity-80 cursor-pointer"
                       title="Apagar registo deste aluno"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
@@ -2334,10 +2812,10 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = React.memo(({
                           setEditingStudent(buildRegistrationDataFromProfile(student));
                           setIsRegisterModalOpen(true);
                         }}
-                        className="min-h-[40px] md:min-h-0 inline-flex items-center gap-1 text-[13px] md:text-xs font-semibold text-[#1F1F1F] md:text-[#232529] bg-[#FFFFFF] md:bg-[#F3F5F8] border border-[#C4C7C5] md:border-0 hover:bg-[#F8F9FA] md:hover:bg-[#E8E8ED] px-3 md:px-2.5 py-1 rounded-full transition-colors cursor-pointer"
+                        className="min-h-[40px] md:min-h-0 inline-flex items-center gap-1 text-[13px] md:text-xs font-semibold text-[var(--sigre-ink)] md:text-[var(--sigre-ink)] bg-[var(--sigre-surface)] md:bg-[var(--sigre-bg)] border border-[var(--sigre-border)] md:border-0 hover:bg-[var(--sigre-bg)] md:hover:bg-[var(--sigre-border)] px-3 md:px-2.5 py-1 rounded-full transition-colors cursor-pointer"
                         title="Editar dados da matrícula"
                       >
-                        <Pencil className="w-3.5 h-3.5 md:w-3 md:h-3 text-[#5F6368] md:text-[#6E6E73]" />
+                        <Pencil className="w-3.5 h-3.5 md:w-3 md:h-3 text-[var(--sigre-muted)] md:text-[var(--sigre-muted)]" />
                         <span>Editar</span>
                       </button>
                       <button
@@ -2346,7 +2824,7 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = React.memo(({
                           e.stopPropagation();
                           onSelectStudent(student);
                         }}
-                        className="min-h-[40px] md:min-h-0 px-2 md:px-0 inline-flex items-center gap-1 text-[13px] md:text-xs font-bold text-[#1F1F1F] md:text-[#383B42] hover:text-[#232529] group-hover:underline cursor-pointer"
+                        className="min-h-[40px] md:min-h-0 px-2 md:px-0 inline-flex items-center gap-1 text-[13px] md:text-xs font-bold text-[var(--sigre-ink)] md:text-[var(--sigre-ink-secondary)] hover:text-[var(--sigre-ink)] group-hover:underline cursor-pointer"
                       >
                         <span>Ver ficha</span>
                         <ChevronRight className="w-3.5 h-3.5" />
@@ -2382,19 +2860,19 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = React.memo(({
 
         {/* Estado vazio */}
         {filteredAndSortedStudents.length === 0 && (
-          <div className="text-center py-12 px-4 bg-[#F8F9FA] rounded-[20px] border border-dashed border-[#E8E8ED]">
-            <div className="w-10 h-10 rounded-full bg-white border border-[#E8E8ED] text-[#6E6E73] flex items-center justify-center mx-auto mb-2.5">
+          <div className="text-center py-12 px-4 bg-[var(--sigre-bg)] rounded-[20px] border border-dashed border-[var(--sigre-border)]">
+            <div className="w-10 h-10 rounded-full bg-white border border-[var(--sigre-border)] text-[var(--sigre-muted)] flex items-center justify-center mx-auto mb-2.5">
               <Search className="w-5 h-5" />
             </div>
-            <h4 className="text-sm font-bold text-[#232529] mb-1">
+            <h4 className="text-sm font-bold text-[var(--sigre-ink)] mb-1">
               Nenhum aluno encontrado
             </h4>
-            <p className="text-xs text-[#6E6E73] max-w-sm mx-auto mb-3">
+            <p className="text-xs text-[var(--sigre-muted)] max-w-sm mx-auto mb-3">
               Não encontramos alunos para o termo pesquisado ou filtros aplicados.
             </p>
             <button
               onClick={resetAllFilters}
-              className="inline-flex items-center gap-1.5 text-xs font-bold text-white bg-[#E05A4F] hover:brightness-95 px-4 py-2 rounded-full transition-all cursor-pointer"
+              className="inline-flex items-center gap-1.5 text-xs font-bold text-white bg-[var(--sigre-accent)] hover:brightness-95 px-4 py-2 rounded-full transition-all cursor-pointer"
             >
               <RefreshCw className="w-3.5 h-3.5" />
               <span>Restabelecer filtros</span>
@@ -2417,7 +2895,7 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = React.memo(({
           <div className="flex justify-end">
             <button
               onClick={() => setIsAnnouncementsModalOpen(false)}
-              className="text-xs font-bold text-[#232529] bg-[#F3F5F8] hover:bg-[#E8E8ED] px-5 py-2 rounded-full transition-colors cursor-pointer"
+              className="text-xs font-bold text-[var(--sigre-ink)] bg-[var(--sigre-bg)] hover:bg-[var(--sigre-border)] px-5 py-2 rounded-full transition-colors cursor-pointer"
             >
               Fechar
             </button>
@@ -2436,19 +2914,19 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = React.memo(({
 
           <div className="space-y-3">
             {announcementsTab === 'ativos' && activeAnnouncements.map((ad) => (
-              <div key={ad.id} className="p-4 rounded-[20px] bg-[#F8F9FA] hover:bg-[#F3F5F8]/70 transition-colors">
+              <div key={ad.id} className="p-4 rounded-[20px] bg-[var(--sigre-bg)] hover:bg-[var(--sigre-bg)]/70 transition-colors">
                 <div className="flex items-start justify-between gap-2 mb-1.5">
-                  <span className="text-[11px] font-semibold text-[#232529] bg-white px-2.5 py-0.5 rounded-full border border-[#E8E8ED]">
+                  <span className="text-[11px] font-semibold text-[var(--sigre-ink)] bg-white px-2.5 py-0.5 rounded-full border border-[var(--sigre-border)]">
                     Em vigor
                   </span>
-                  <span className="text-[11px] font-semibold text-[#6E6E73]">
+                  <span className="text-[11px] font-semibold text-[var(--sigre-muted)]">
                     Expira a {new Date(ad.expirationDate).toLocaleDateString('pt-PT')}
                   </span>
                 </div>
-                <h4 className="text-sm font-bold text-[#232529] mb-1">
+                <h4 className="text-sm font-bold text-[var(--sigre-ink)] mb-1">
                   {ad.title}
                 </h4>
-                <p className="text-xs text-[#6E6E73] mb-3 leading-relaxed">
+                <p className="text-xs text-[var(--sigre-muted)] mb-3 leading-relaxed">
                   {ad.description}
                 </p>
                 {ad.demandType === 'notas' && (
@@ -2457,7 +2935,7 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = React.memo(({
                       setIsAnnouncementsModalOpen(false);
                       setActiveWorkspaceTab('lancar-notas');
                     }}
-                    className="text-xs font-bold text-[#E05A4F] hover:underline inline-flex items-center gap-1 cursor-pointer"
+                    className="text-xs font-bold text-[var(--sigre-accent)] hover:underline inline-flex items-center gap-1 cursor-pointer"
                   >
                     <span>Lançar notas agora</span>
                     <ChevronRight className="w-3.5 h-3.5" />
@@ -2467,31 +2945,31 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = React.memo(({
             ))}
 
             {announcementsTab === 'encerrados' && expiredAnnouncements.map((ad) => (
-              <div key={ad.id} className="p-4 rounded-[20px] bg-[#F8F9FA] text-[#6E6E73]">
+              <div key={ad.id} className="p-4 rounded-[20px] bg-[var(--sigre-bg)] text-[var(--sigre-muted)]">
                 <div className="flex items-start justify-between gap-2 mb-1.5">
-                  <span className="text-[11px] font-bold text-[#6E6E73] bg-[#F3F5F8] px-2.5 py-0.5 rounded-full">
+                  <span className="text-[11px] font-bold text-[var(--sigre-muted)] bg-[var(--sigre-bg)] px-2.5 py-0.5 rounded-full">
                     Prazo encerrado
                   </span>
-                  <span className="text-[11px] text-[#6E6E73]">
+                  <span className="text-[11px] text-[var(--sigre-muted)]">
                     Expirou a {new Date(ad.expirationDate).toLocaleDateString('pt-PT')}
                   </span>
                 </div>
-                <h4 className="text-sm font-bold text-[#383B42] mb-1 line-through">
+                <h4 className="text-sm font-bold text-[var(--sigre-ink-secondary)] mb-1 line-through">
                   {ad.title}
                 </h4>
-                <p className="text-xs text-[#6E6E73] leading-relaxed">
+                <p className="text-xs text-[var(--sigre-muted)] leading-relaxed">
                   {ad.description}
                 </p>
               </div>
             ))}
 
             {announcementsTab === 'ativos' && activeAnnouncements.length === 0 && (
-              <div className="text-center py-8 text-xs text-[#6E6E73] font-medium">
+              <div className="text-center py-8 text-xs text-[var(--sigre-muted)] font-medium">
                 Não há editais activos no momento.
               </div>
             )}
             {announcementsTab === 'encerrados' && expiredAnnouncements.length === 0 && (
-              <div className="text-center py-8 text-xs text-[#6E6E73] font-medium">
+              <div className="text-center py-8 text-xs text-[var(--sigre-muted)] font-medium">
                 Nenhum edital encerrado no histórico.
               </div>
             )}
@@ -2503,17 +2981,17 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = React.memo(({
       {(activeWorkspaceTab === 'lancar-notas' || isGradeModalOpen) && isTeacherUser && (
         <div
           id="lancar-notas-workspace"
-          className="bg-white rounded-[20px] md:rounded-[28px] border border-[#E1E3E8] md:border-[#E8E8ED] overflow-hidden animate-in fade-in duration-150"
+          className="bg-white rounded-[20px] md:rounded-[28px] border border-[var(--sigre-border)] md:border-[var(--sigre-border)] overflow-hidden animate-in fade-in duration-150"
         >
           {/* Cabeçalho da Mini-Pauta */}
-          <div className="p-4 sm:p-5 border-b border-[#E1E3E8] md:border-[#E8E8ED] flex flex-wrap items-center justify-between gap-3 bg-[#FFFFFF] md:bg-[#F8F9FA] text-[#1F1F1F] md:text-[#232529]">
+          <div className="p-4 sm:p-5 border-b border-[var(--sigre-border)] md:border-[var(--sigre-border)] flex flex-wrap items-center justify-between gap-3 bg-[var(--sigre-surface)] md:bg-[var(--sigre-bg)] text-[var(--sigre-ink)] md:text-[var(--sigre-ink)]">
             <div className="flex items-center gap-3 min-w-0">
-              <div className="w-10 h-10 rounded-full bg-[#FDECEB] md:bg-[#E05A4F]/10 text-[#E05A4F] md:text-[#E05A4F] flex items-center justify-center shrink-0">
+              <div className="w-10 h-10 rounded-full bg-[var(--sigre-accent-soft)] md:bg-[var(--sigre-accent)]/10 text-[var(--sigre-accent)] md:text-[var(--sigre-accent)] flex items-center justify-center shrink-0">
                 <Award className="w-5 h-5" />
               </div>
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-2">
-                  <h3 className="text-[15px] md:text-base font-bold text-[#1F1F1F] md:text-[#232529]">
+                  <h3 className="text-[15px] md:text-base font-bold text-[var(--sigre-ink)] md:text-[var(--sigre-ink)]">
                     Mini-Pauta de Notas, {selectedTrimestre}º Trimestre ({selectedDiscipline})
                   </h3>
                   {isFifthOrSixthClass(selectedMiniPautaClasse) && activeRegimePedagogico && (
@@ -2522,9 +3000,9 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = React.memo(({
                     </StatusPill>
                   )}
                 </div>
-                <p className="text-[12px] md:text-xs text-[#5F6368] md:text-[#6E6E73]">
+                <p className="text-[12px] md:text-xs text-[var(--sigre-muted)] md:text-[var(--sigre-muted)]">
                   {selectedMiniPautaClasse}, {selectedMiniPautaTurma}, {activeTurmaInfo.sala}, Docente:{' '}
-                  <strong className="text-[#1F1F1F] md:text-[#232529]">{activeTeacherName}</strong>
+                  <strong className="text-[var(--sigre-ink)] md:text-[var(--sigre-ink)]">{activeTeacherName}</strong>
                 </p>
               </div>
             </div>
@@ -2534,355 +3012,237 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = React.memo(({
                 setActiveWorkspaceTab('alunos');
                 setIsGradeModalOpen(false);
               }}
-              className="inline-flex items-center gap-1.5 min-h-[42px] md:min-h-0 text-[13px] md:text-xs font-bold bg-[#FFFFFF] md:bg-[#F3F5F8] border border-[#C4C7C5] md:border-0 hover:bg-[#F8F9FA] md:hover:bg-[#E8E8ED] text-[#1F1F1F] md:text-[#232529] px-4 py-2 rounded-full transition-colors cursor-pointer"
+              className="inline-flex items-center gap-1.5 min-h-[42px] md:min-h-0 text-[13px] md:text-xs font-bold bg-[var(--sigre-surface)] md:bg-[var(--sigre-bg)] border border-[var(--sigre-border)] md:border-0 hover:bg-[var(--sigre-bg)] md:hover:bg-[var(--sigre-border)] text-[var(--sigre-ink)] md:text-[var(--sigre-ink)] px-4 py-2 rounded-full transition-colors cursor-pointer"
             >
               <ArrowLeft className="w-3.5 h-3.5" />
               <span>Voltar à Lista da Turma</span>
             </button>
           </div>
 
-          {/* Filtros Rápidos Mobile (< 768px) com MobileFilterChips */}
-          <div className="md:hidden p-4 bg-[#FFFFFF] border-b border-[#E1E3E8] space-y-3">
-            <div>
-              <span className="block text-[11px] font-semibold uppercase tracking-wide text-[#5F6368] mb-1.5">
-                Classe
-              </span>
-              <MobileFilterChips
-                chips={safeArray(allowedModalClassOptions).map((opt) => ({
-                  id: opt.value,
-                  label: opt.label,
-                }))}
-                activeId={
-                  isFifthOrSixthClass(selectedMiniPautaClasse)
-                    ? `${normalizeClasseName(selectedMiniPautaClasse)}::${activeRegimePedagogico || 'REGIME_REGULAR'}`
-                    : normalizeClasseName(selectedMiniPautaClasse)
-                }
-                onChange={(val) => {
-                  const [rawC, rawReg] = val.split('::');
-                  const nextC = normalizeClasseName(rawC);
-                  const nextReg =
-                    rawReg === 'MONODOCENCIA_ASSISTIDA' || rawReg === 'REGIME_REGULAR'
-                      ? (rawReg as RegimePedagogico)
+          {/* Barra Compacta de Pílulas Rápidas (Quick Switcher — Mobile-First & Desktop) */}
+          <div
+            id="teacher-grade-quick-switcher"
+            className="flex flex-col gap-2.5 p-3 sm:p-4 sm:px-5 bg-[var(--sigre-bg)]/60 border-b border-[var(--sigre-border)]"
+          >
+            {/* Linha 1: Turmas atribuídas em 1 toque (deslizável no mobile) + Trimestre & Atalhos */}
+            <div className="flex flex-col md:flex-row md:flex-wrap md:items-center md:justify-between gap-2.5">
+              <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar md:flex-wrap min-w-0 py-0.5">
+                <span className="text-[11px] font-bold uppercase tracking-[0.05em] text-[var(--sigre-muted)] mr-0.5 shrink-0">
+                  Turma:
+                </span>
+                {(() => {
+                  const uniquePairs: Array<{
+                    key: string;
+                    classe: string;
+                    turma: string;
+                    regime: RegimePedagogico | null;
+                    label: string;
+                  }> = [];
+                  const seenPairs = new Set<string>();
+                  teacherAssignedTurmas.forEach((asg) => {
+                    const normC = normalizeClasseName(asg.gradeClass || '');
+                    const normT = normalizeTurmaName(asg.turma || '');
+                    if (!normC || !normT) return;
+                    const reg = isFifthOrSixthClass(normC)
+                      ? inferAssignmentRegimeHint([asg], normC) || 'REGIME_REGULAR'
                       : null;
-                  setSelectedMiniPautaClasse(nextC);
-                  setSelectedMiniPautaRegime56(nextReg);
-                  setSelectedMiniPautaSala('Todas as Salas');
-                  const nextTurmas = teacherAssignedTurmas
-                    .filter((a) => {
-                      if (normalizeClasseName(a.gradeClass) !== nextC) return false;
-                      if (nextReg && isFifthOrSixthClass(nextC)) {
-                        const hint = inferAssignmentRegimeHint([a], nextC);
-                        if (hint && hint !== nextReg) return false;
-                      }
-                      return true;
-                    })
-                    .map((a) => normalizeTurmaName(a.turma));
-                  const nextT = nextTurmas[0] || selectedMiniPautaTurma;
-                  setSelectedMiniPautaTurma(nextT);
-                  const nextDiscs = getDisciplinesForTurma(nextC, nextT, nextReg);
-                  if (!nextDiscs.includes(selectedDiscipline)) {
-                    setSelectedDiscipline(nextDiscs[0] || '');
-                  }
-                }}
-              />
-            </div>
+                    const key = reg ? `${normC}::${normT}::${reg}` : `${normC}::${normT}`;
+                    if (seenPairs.has(key)) return;
+                    seenPairs.add(key);
+                    uniquePairs.push({
+                      key,
+                      classe: normC,
+                      turma: normT,
+                      regime: reg,
+                      label: reg
+                        ? `${normC} ${normT} (${getRegimePedagogicoShortLabel(reg)})`
+                        : `${normC} ${normT}`,
+                    });
+                  });
 
-            <div>
-              <span className="block text-[11px] font-semibold uppercase tracking-wide text-[#5F6368] mb-1.5">
-                Turma
-              </span>
-              <MobileFilterChips
-                chips={safeArray<string>(allowedModalTurmas).map((t) => ({ id: t, label: t }))}
-                activeId={selectedMiniPautaTurma}
-                onChange={(val) => {
-                  const nextT = normalizeTurmaName(val);
-                  setSelectedMiniPautaTurma(nextT);
-                  setSelectedMiniPautaSala('Todas as Salas');
-                  const nextDiscs = getDisciplinesForTurma(
-                    selectedMiniPautaClasse,
-                    nextT,
-                    activeRegimePedagogico || null
-                  );
-                  if (!nextDiscs.includes(selectedDiscipline)) {
-                    setSelectedDiscipline(nextDiscs[0] || '');
-                  }
-                }}
-              />
-            </div>
-
-            {safeAvailableSalas.length > 1 && (
-              <div>
-                <span className="block text-[11px] font-semibold uppercase tracking-wide text-[#5F6368] mb-1.5">
-                  Sala
-                </span>
-                <MobileFilterChips
-                  chips={[
-                    { id: 'Todas as Salas', label: 'Todas as Salas' },
-                    ...safeAvailableSalas.map((s) => ({ id: s, label: s })),
-                  ]}
-                  activeId={selectedMiniPautaSala}
-                  onChange={setSelectedMiniPautaSala}
-                />
-              </div>
-            )}
-
-            <div>
-              <div className="flex items-center justify-between mb-1.5">
-                <span className="text-[11px] font-semibold uppercase tracking-wide text-[#5F6368]">
-                  Disciplina
-                </span>
-                {allowedModalDisciplines.length > 0 && (
-                  <span className="text-[11px] font-semibold text-[#5F6368] tabular-nums">
-                    {allowedModalDisciplines.length} {allowedModalDisciplines.length === 1 ? 'disciplina' : 'disciplinas'}
-                  </span>
-                )}
-              </div>
-              {allowedModalDisciplines.length === 0 ? (
-                <div className="rounded-[12px] bg-[#F3F5F8] px-3 py-2.5 text-[13px] font-medium text-[#5F6368]">
-                  Sem disciplinas atribuídas (0)
-                </div>
-              ) : (
-                <MobileFilterChips
-                  chips={safeArray<string>(allowedModalDisciplines).map((d) => {
-                    const st = disciplineStatusBySubject.get(d);
-                    return {
-                      id: d,
-                      label: d,
-                      icon: st?.isLocked ? (
-                        <Lock className="w-3.5 h-3.5 opacity-80" />
-                      ) : st?.isSubmitted ? (
-                        <CheckCircle2 className="w-3.5 h-3.5 text-[#E05A4F]" />
-                      ) : undefined,
-                    };
-                  })}
-                  activeId={selectedDiscipline}
-                  onChange={setSelectedDiscipline}
-                />
-              )}
-            </div>
-
-            <div>
-              <span className="block text-[11px] font-semibold uppercase tracking-wide text-[#5F6368] mb-1.5">
-                Trimestre
-              </span>
-              <MobileFilterChips
-                chips={(['I', 'II', 'III'] as const).map((trim) => {
-                  const isSubmitted = safeArray<'I' | 'II' | 'III'>(
-                    existingMiniPautaForTarget?.trimestresSubmetidos
-                  ).includes(trim);
-                  return {
-                    id: trim,
-                    label: `${trim}º Trimestre`,
-                    icon: isSubmitted ? <CheckCircle2 className="w-3.5 h-3.5 text-[#E05A4F]" /> : undefined,
-                  };
-                })}
-                activeId={selectedTrimestre}
-                onChange={(id) => setSelectedTrimestre(id as 'I' | 'II' | 'III')}
-              />
-            </div>
-          </div>
-
-          {/* Guia em 3 Passos Claros (Desktop >= 768px) */}
-          <div className="hidden md:grid p-4 sm:p-5 bg-[#F3F5F8]/60 border-b border-[#E8E8ED] grid-cols-1 lg:grid-cols-3 gap-4">
-            {/* Passo 1 */}
-            <div className="bg-white border border-[#E8E8ED] rounded-[20px] p-3.5 space-y-2">
-              <div className="text-[11px] font-bold text-[#232529]">
-                1. Seleccionar Classe, Turma e Sala
-              </div>
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                <select
-                  value={
-                    isFifthOrSixthClass(selectedMiniPautaClasse)
-                      ? `${normalizeClasseName(selectedMiniPautaClasse)}::${activeRegimePedagogico || 'REGIME_REGULAR'}`
-                      : normalizeClasseName(selectedMiniPautaClasse)
-                  }
-                  onChange={(e) => {
-                    const [rawC, rawReg] = e.target.value.split('::');
-                    const nextC = normalizeClasseName(rawC);
-                    const nextReg =
-                      rawReg === 'MONODOCENCIA_ASSISTIDA' || rawReg === 'REGIME_REGULAR'
-                        ? (rawReg as RegimePedagogico)
-                        : null;
-                    setSelectedMiniPautaClasse(nextC);
-                    setSelectedMiniPautaRegime56(nextReg);
-                    setSelectedMiniPautaSala('Todas as Salas');
-                    const nextTurmas = teacherAssignedTurmas
-                      .filter((a) => {
-                        if (normalizeClasseName(a.gradeClass) !== nextC) return false;
-                        if (nextReg && isFifthOrSixthClass(nextC)) {
-                          const hint = inferAssignmentRegimeHint([a], nextC);
-                          if (hint && hint !== nextReg) return false;
-                        }
-                        return true;
-                      })
-                      .map((a) => normalizeTurmaName(a.turma));
-                    const nextT = nextTurmas[0] || selectedMiniPautaTurma;
-                    setSelectedMiniPautaTurma(nextT);
-                    const nextDiscs = getDisciplinesForTurma(nextC, nextT, nextReg);
-                    if (!nextDiscs.includes(selectedDiscipline)) {
-                      setSelectedDiscipline(nextDiscs[0] || '');
-                    }
-                  }}
-                  className="text-xs font-bold text-[#232529] bg-[#F8F9FA] border border-[#E8E8ED] rounded-[14px] px-2.5 py-1.5 outline-none cursor-pointer"
-                >
-                  {allowedModalClassOptions.map((opt) => (
-                    <option key={opt.value} value={opt.value}>
-                      {opt.label}
-                    </option>
-                  ))}
-                </select>
-
-                <select
-                  value={selectedMiniPautaTurma}
-                  onChange={(e) => {
-                    const nextT = normalizeTurmaName(e.target.value);
-                    setSelectedMiniPautaTurma(nextT);
-                    setSelectedMiniPautaSala('Todas as Salas');
-                    const nextDiscs = getDisciplinesForTurma(
-                      selectedMiniPautaClasse,
-                      nextT,
-                      activeRegimePedagogico || null
-                    );
-                    if (!nextDiscs.includes(selectedDiscipline)) {
-                      setSelectedDiscipline(nextDiscs[0] || '');
-                    }
-                  }}
-                  className="text-xs font-bold text-[#232529] bg-[#F8F9FA] border border-[#E8E8ED] rounded-[14px] px-2.5 py-1.5 outline-none cursor-pointer"
-                >
-                  {allowedModalTurmas.map((t) => (
-                    <option key={t} value={t}>
-                      {t}
-                    </option>
-                  ))}
-                </select>
-
-                <select
-                  value={selectedMiniPautaSala}
-                  onChange={(e) => setSelectedMiniPautaSala(e.target.value)}
-                  className="text-xs font-bold text-[#232529] bg-[#F8F9FA] border border-[#E8E8ED] rounded-[14px] px-2.5 py-1.5 outline-none cursor-pointer"
-                >
-                  <option value="Todas as Salas">
-                    {safeAvailableSalas.length === 1
-                      ? safeAvailableSalas[0]
-                      : `Todas`}
-                  </option>
-                  {safeAvailableSalas.length > 1 &&
-                    safeAvailableSalas.map((s) => (
-                      <option key={s} value={s}>{s}</option>
-                    ))}
-                </select>
-              </div>
-            </div>
-
-            {/* Passo 2 */}
-            <div className="bg-white border border-[#E8E8ED] rounded-[20px] p-3.5 space-y-2">
-              <div className="flex items-center justify-between gap-2">
-                <div className="text-[11px] font-bold text-[#232529]">
-                  2. Escolher Disciplina
-                </div>
-                {allowedModalDisciplines.length > 1 && (
-                  <span className="text-[11px] font-semibold text-[#6E6E73] tabular-nums">
-                    {allowedModalDisciplines.length} disciplinas
-                  </span>
-                )}
-              </div>
-              <select
-                value={selectedDiscipline}
-                onChange={(e) => setSelectedDiscipline(e.target.value)}
-                disabled={allowedModalDisciplines.length === 0}
-                className="w-full text-xs font-bold text-[#232529] bg-[#F8F9FA] border border-[#E8E8ED] rounded-[14px] px-3 py-1.5 outline-none cursor-pointer disabled:opacity-60"
-              >
-                {allowedModalDisciplines.length === 0 ? (
-                  <option value="">Sem disciplinas atribuídas (0)</option>
-                ) : (
-                  allowedModalDisciplines.map((d) => {
-                    const st = disciplineStatusBySubject.get(d);
-                    const suffix = st?.hasUnsaved
-                      ? ', (por guardar)'
-                      : st?.isLocked
-                        ? ', Bloqueada'
-                        : st?.isSubmitted
-                          ? ' ✓'
-                          : '';
+                  if (uniquePairs.length === 0) {
                     return (
-                      <option key={d} value={d}>
-                        {d}{suffix}
-                      </option>
+                      <span className="px-3 py-1.5 rounded-full text-xs font-semibold bg-[var(--sigre-surface)] border border-[var(--sigre-border)] text-[var(--sigre-muted)] shrink-0 whitespace-nowrap">
+                        {selectedMiniPautaClasse
+                          ? `${selectedMiniPautaClasse} ${selectedMiniPautaTurma}`
+                          : 'Sem turma atribuída'}
+                      </span>
                     );
-                  })
-                )}
-              </select>
-              {allowedModalDisciplines.length > 1 && (
-                <div className="flex flex-wrap gap-1.5 pt-1">
-                  {allowedModalDisciplines.map((d) => {
-                    const isSelected = selectedDiscipline === d;
-                    const st = disciplineStatusBySubject.get(d);
+                  }
+
+                  return uniquePairs.map((pair) => {
+                    const isActive =
+                      normalizeClasseName(selectedMiniPautaClasse) === pair.classe &&
+                      normalizeTurmaName(selectedMiniPautaTurma) === pair.turma &&
+                      (!pair.regime || !activeRegimePedagogico || activeRegimePedagogico === pair.regime);
                     return (
                       <button
-                        key={d}
+                        key={pair.key}
                         type="button"
-                        onClick={() => setSelectedDiscipline(d)}
-                        className={`px-2.5 py-1 rounded-full text-[11px] font-semibold transition-colors cursor-pointer inline-flex items-center gap-1 border ${
-                          isSelected
-                            ? 'bg-[#E05A4F] text-white border-[#E05A4F]'
-                            : 'bg-[#F8F9FA] text-[#383B42] border-[#E8E8ED] hover:bg-[#F3F5F8]'
+                        onClick={() => {
+                          triggerHaptic('selection');
+                          setSelectedMiniPautaClasse(pair.classe);
+                          setSelectedMiniPautaTurma(pair.turma);
+                          setSelectedMiniPautaRegime56(pair.regime);
+                          setSelectedMiniPautaSala('Todas as Salas');
+                          const nextDiscs = getDisciplinesForTurma(pair.classe, pair.turma, pair.regime);
+                          if (!nextDiscs.includes(selectedDiscipline)) {
+                            setSelectedDiscipline(nextDiscs[0] || '');
+                          }
+                        }}
+                        className={`min-h-[36px] md:min-h-0 px-3.5 py-1.5 rounded-full text-xs font-bold transition-all duration-150 active:scale-[0.97] cursor-pointer border shrink-0 whitespace-nowrap ${
+                          isActive
+                            ? 'bg-[var(--sigre-accent)] text-white border-[var(--sigre-accent)] shadow-[var(--shadow-soft-pill)]'
+                            : 'bg-[var(--sigre-surface)] text-[var(--sigre-ink-secondary)] border-[var(--sigre-border)] hover:bg-[var(--sigre-bg)]'
                         }`}
                       >
-                        <span className="truncate max-w-[160px]">{d}</span>
-                        {st?.hasUnsaved && (
-                          <span
-                            className={`w-1.5 h-1.5 rounded-full shrink-0 ${
-                              isSelected ? 'bg-white' : 'bg-[#E05A4F]'
-                            }`}
-                            title="Notas alteradas por guardar"
-                          />
-                        )}
-                        {!st?.hasUnsaved && st?.isLocked && (
-                          <Lock className="w-3 h-3 shrink-0 opacity-80" />
-                        )}
-                        {!st?.hasUnsaved && !st?.isLocked && st?.isSubmitted && (
-                          <CheckCircle2
-                            className={`w-3 h-3 shrink-0 ${
-                              isSelected ? 'text-white' : 'text-[#232529]'
-                            }`}
+                        {pair.label}
+                      </button>
+                    );
+                  });
+                })()}
+
+                {safeAvailableSalas.length > 1 && (
+                  <select
+                    aria-label="Filtrar por sala"
+                    value={selectedMiniPautaSala}
+                    onChange={(e) => setSelectedMiniPautaSala(e.target.value)}
+                    className="ml-0.5 min-h-[36px] md:min-h-0 text-xs font-semibold text-[var(--sigre-ink)] bg-[var(--sigre-surface)] border border-[var(--sigre-border)] rounded-full px-3 py-1.5 outline-none cursor-pointer shrink-0"
+                  >
+                    <option value="Todas as Salas">Todas as Salas</option>
+                    {safeAvailableSalas.map((s) => (
+                      <option key={s} value={s}>
+                        {s}
+                      </option>
+                    ))}
+                  </select>
+                )}
+              </div>
+
+              {/* Trimestre + Atalhos Notas · Faltas · Histórico */}
+              <div className="flex items-center gap-2 overflow-x-auto no-scrollbar md:flex-wrap shrink-0 py-0.5">
+                <div className="inline-flex items-center bg-[var(--sigre-surface)] border border-[var(--sigre-border)] rounded-full p-0.5 gap-0.5 shrink-0">
+                  {(['I', 'II', 'III'] as const).map((trim) => {
+                    const isSubmitted = Boolean(existingMiniPautaForTarget?.trimestresSubmetidos?.includes(trim));
+                    return (
+                      <button
+                        key={trim}
+                        type="button"
+                        onClick={() => {
+                          triggerHaptic('selection');
+                          setSelectedTrimestre(trim);
+                        }}
+                        className={`min-h-[32px] md:min-h-0 px-3 py-1 rounded-full text-xs font-bold transition-all duration-150 active:scale-[0.97] cursor-pointer inline-flex items-center gap-1 whitespace-nowrap shrink-0 ${
+                          selectedTrimestre === trim
+                            ? 'bg-[var(--sigre-accent)] text-white'
+                            : 'text-[var(--sigre-ink-secondary)] hover:bg-[var(--sigre-bg)]'
+                        }`}
+                      >
+                        <span>{trim}º Trim</span>
+                        {isSubmitted && (
+                          <SigreIcon
+                            name="check_circle"
+                            size={13}
+                            filled
+                            className={selectedTrimestre === trim ? 'text-white' : 'text-[#1E2024]'}
                           />
                         )}
                       </button>
                     );
                   })}
                 </div>
-              )}
+
+                <button
+                  type="button"
+                  aria-current="page"
+                  onClick={() => {
+                    setActiveWorkspaceTab('lancar-notas');
+                    setWorkflowHistoryOpen(false);
+                  }}
+                  className="min-h-[36px] md:min-h-0 px-3 py-1.5 rounded-full text-xs font-semibold bg-[var(--sigre-accent-soft)] border border-[var(--sigre-accent)]/25 text-[var(--sigre-accent)] inline-flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0"
+                >
+                  <SigreIcon name="edit_note" size={14} filled className="text-[var(--sigre-accent)]" />
+                  <span>Notas</span>
+                </button>
+
+                {onNavigateToAttendance && (
+                  <button
+                    type="button"
+                    onClick={onNavigateToAttendance}
+                    className="min-h-[36px] md:min-h-0 px-3 py-1.5 rounded-full text-xs font-semibold bg-[var(--sigre-surface)] border border-[var(--sigre-border)] text-[var(--sigre-ink)] hover:bg-[var(--sigre-bg)] inline-flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0"
+                  >
+                    <SigreIcon name="fact_check" size={14} className="text-[var(--sigre-accent)]" />
+                    <span>Faltas</span>
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  onClick={() => setWorkflowHistoryOpen((prev) => !prev)}
+                  className={`min-h-[36px] md:min-h-0 px-3 py-1.5 rounded-full text-xs font-semibold border inline-flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0 transition-colors ${
+                    workflowHistoryOpen
+                      ? 'bg-[var(--sigre-ink)] text-white border-[var(--sigre-ink)]'
+                      : 'bg-[var(--sigre-surface)] border-[var(--sigre-border)] text-[var(--sigre-ink)] hover:bg-[var(--sigre-bg)]'
+                  }`}
+                >
+                  <SigreIcon
+                    name="history"
+                    size={14}
+                    className={workflowHistoryOpen ? 'text-white' : 'text-[var(--sigre-muted)]'}
+                  />
+                  <span>Histórico</span>
+                </button>
+              </div>
             </div>
 
-            {/* Passo 3 */}
-            <div className="bg-white border border-[#E8E8ED] rounded-[20px] p-3.5 space-y-2">
-              <div className="text-[11px] font-bold text-[#232529]">
-                3. Escolher Trimestre
-              </div>
-              <div className="grid grid-cols-3 gap-1.5">
-                {(['I', 'II', 'III'] as const).map((trim) => {
-                  const isSubmitted = Boolean(existingMiniPautaForTarget?.trimestresSubmetidos?.includes(trim));
+            {/* Linha 2: Disciplinas atribuídas em pílulas deslizáveis de 1 toque */}
+            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar md:flex-wrap pt-2 border-t border-[var(--sigre-border)]/70 py-0.5">
+              <span className="text-[11px] font-bold uppercase tracking-[0.05em] text-[var(--sigre-muted)] mr-0.5 shrink-0">
+                Disciplina:
+              </span>
+              {allowedModalDisciplines.length === 0 ? (
+                <span className="text-xs font-medium text-[var(--sigre-muted)] whitespace-nowrap">
+                  Sem disciplinas atribuídas para esta turma
+                </span>
+              ) : (
+                allowedModalDisciplines.map((d) => {
+                  const isSelected = selectedDiscipline === d;
+                  const st = disciplineStatusBySubject.get(d);
                   return (
                     <button
-                      key={trim}
+                      key={d}
                       type="button"
-                      onClick={() => setSelectedTrimestre(trim)}
-                      className={`px-2 py-1.5 rounded-full text-xs font-bold transition-colors cursor-pointer flex items-center justify-center gap-1 border ${
-                        selectedTrimestre === trim
-                          ? 'bg-[#E05A4F] text-white border-[#E05A4F]'
-                          : 'bg-[#F8F9FA] text-[#383B42] border-[#E8E8ED] hover:bg-[#F3F5F8]'
+                      onClick={() => setSelectedDiscipline(d)}
+                      className={`min-h-[34px] md:min-h-0 px-3 py-1 rounded-full text-xs font-semibold transition-colors cursor-pointer inline-flex items-center gap-1.5 border shrink-0 whitespace-nowrap ${
+                        isSelected
+                          ? 'bg-[var(--sigre-ink)] text-white border-[var(--sigre-ink)]'
+                          : 'bg-[var(--sigre-surface)] text-[var(--sigre-ink-secondary)] border-[var(--sigre-border)] hover:bg-[var(--sigre-bg)]'
                       }`}
                     >
-                      <span>{trim}º Trim</span>
-                      {isSubmitted && (
-                        <CheckCircle2
-                          className={`w-3 h-3 ${selectedTrimestre === trim ? 'text-white' : 'text-[#E05A4F]'}`}
+                      <span className="truncate max-w-[190px]">{d}</span>
+                      {st?.hasUnsaved && (
+                        <span
+                          className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                            isSelected ? 'bg-[var(--sigre-accent-soft)]' : 'bg-[var(--sigre-accent)]'
+                          }`}
+                          title="Notas alteradas por guardar"
+                        />
+                      )}
+                      {!st?.hasUnsaved && st?.isLocked && (
+                        <SigreIcon name="lock" size={12} className="opacity-80" />
+                      )}
+                      {!st?.hasUnsaved && !st?.isLocked && st?.isSubmitted && (
+                        <SigreIcon
+                          name="check_circle"
+                          size={13}
+                          filled
+                          className={isSelected ? 'text-white' : 'text-[#1E2024]'}
                         />
                       )}
                     </button>
                   );
-                })}
-              </div>
+                })
+              )}
             </div>
           </div>
 
@@ -2893,13 +3253,13 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = React.memo(({
             const isExamThirdTrim = examClassActive && selectedTrimestre === 'III';
             const isTwelfth = isTwelfthGradeExamClass(selectedMiniPautaClasse);
             return (
-              <div className="px-4 sm:px-5 py-2.5 bg-[#F8F9FA] md:bg-[#F8F9FA] border-b border-[#E1E3E8] md:border-[#E8E8ED] text-[11px] font-semibold text-[#5F6368] md:text-[#6E6E73] flex flex-wrap items-center justify-between gap-2">
+              <div className="px-4 sm:px-5 py-2.5 bg-[var(--sigre-bg)] md:bg-[var(--sigre-bg)] border-b border-[var(--sigre-border)] md:border-[var(--sigre-border)] text-[11px] font-semibold text-[var(--sigre-muted)] md:text-[var(--sigre-muted)] flex flex-wrap items-center justify-between gap-2">
                 <span>
                   {selectedMiniPautaClasse},{' '}
-                  <strong className="text-[#1F1F1F] md:text-[#232529]">{modalScale.badgeText}</strong>
+                  <strong className="text-[var(--sigre-ink)] md:text-[var(--sigre-ink)]">{modalScale.badgeText}</strong>
                 </span>
                 <div className="flex flex-wrap items-center gap-2.5 sm:gap-3">
-                  <span className="text-[#1F1F1F] md:text-[#383B42]">
+                  <span className="text-[var(--sigre-ink)] md:text-[var(--sigre-ink-secondary)]">
                     {isExamThirdTrim ? (
                       <>
                         Anexo III (Classe de Exame):{' '}
@@ -2918,8 +3278,8 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = React.memo(({
                     onClick={() => setShowSpecialExamsPanel((v) => !v)}
                     className={`min-h-[38px] md:min-h-0 px-3 py-1 rounded-full text-[12px] md:text-[11px] font-bold border transition-colors cursor-pointer ${
                       showSpecialExamsPanel
-                        ? 'bg-[#E05A4F] md:bg-[#E05A4F] text-white border-[#E05A4F] md:border-[#E05A4F]'
-                        : 'bg-white text-[#1F1F1F] md:text-[#232529] border-[#C4C7C5] md:border-[#E8E8ED] hover:bg-[#F3F5F8]'
+                        ? 'bg-[var(--sigre-accent)] md:bg-[var(--sigre-accent)] text-white border-[var(--sigre-accent)] md:border-[var(--sigre-accent)]'
+                        : 'bg-white text-[var(--sigre-ink)] md:text-[var(--sigre-ink)] border-[var(--sigre-border)] md:border-[var(--sigre-border)] hover:bg-[var(--sigre-bg)]'
                     }`}
                   >
                     {showSpecialExamsPanel ? 'Ocultar Época Especial' : 'Época Especial & Apreciação'}
@@ -2935,7 +3295,7 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = React.memo(({
             const wf = currentMiniPautaWorkflow;
             return (
               <>
-                <div className="px-5 py-3 bg-white border-b border-[#E8E8ED] flex flex-wrap items-center justify-between gap-2">
+                <div className="px-5 py-3 bg-white border-b border-[var(--sigre-border)] flex flex-wrap items-center justify-between gap-2">
                   <div className="flex flex-wrap items-center gap-2">
                     <StatusPill variant={wfMeta.tone === 'danger' || wfMeta.tone === 'warning' ? 'coral' : 'neutral'}>
                       {currentWorkflowStatus === 'reenviada' && wf?.versao
@@ -2943,13 +3303,13 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = React.memo(({
                         : wfMeta.label}
                     </StatusPill>
                     {currentWorkflowStatus === 'aprovada' && wf?.aprovadaPor && (
-                      <span className="text-xs text-[#6E6E73]">
-                        Aprovada por <strong className="text-[#232529]">{wf.aprovadaPor}</strong> em{' '}
+                      <span className="text-xs text-[var(--sigre-muted)]">
+                        Aprovada por <strong className="text-[var(--sigre-ink)]">{wf.aprovadaPor}</strong> em{' '}
                         {formatWorkflowDateTime(wf.aprovadaEm)}
                       </span>
                     )}
                     {(currentWorkflowStatus === 'submetida' || currentWorkflowStatus === 'reenviada') && (
-                      <span className="text-xs text-[#6E6E73]">
+                      <span className="text-xs text-[var(--sigre-muted)]">
                         A aguardar revisão do Director / Subdirector (edição bloqueada).
                       </span>
                     )}
@@ -2959,7 +3319,7 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = React.memo(({
                     <button
                       type="button"
                       onClick={() => setWorkflowHistoryOpen((v) => !v)}
-                      className="text-xs font-semibold text-[#6E6E73] hover:text-[#232529] inline-flex items-center gap-1 cursor-pointer"
+                      className="text-xs font-semibold text-[var(--sigre-muted)] hover:text-[var(--sigre-ink)] inline-flex items-center gap-1 cursor-pointer"
                     >
                       <SigreIcon name="history" size={15} />
                       <span>Histórico ({wf.historico.length})</span>
@@ -2969,26 +3329,26 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = React.memo(({
 
                 {/* Banner de Devolução pela Direcção com motivo exacto, autor e data/hora */}
                 {currentWorkflowStatus === 'devolvida' && wf && (
-                  <div className="px-5 py-4 bg-[#E05A4F]/[0.07] border-b border-[#E05A4F]/25 space-y-2">
+                  <div className="px-5 py-4 bg-[var(--sigre-accent)]/[0.07] border-b border-[var(--sigre-accent)]/25 space-y-2">
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="flex items-center gap-2 text-xs font-bold text-[#E05A4F]">
-                        <SigreIcon name="undo" size={16} className="text-[#E05A4F]" />
+                      <div className="flex items-center gap-2 text-xs font-bold text-[var(--sigre-accent)]">
+                        <SigreIcon name="undo" size={16} className="text-[var(--sigre-accent)]" />
                         <span>
                           Mini-pauta devolvida para correcção por {wf.devolvidaPor || 'Direcção Escolar'}
                           {wf.devolvidaPorCargo ? ` (${wf.devolvidaPorCargo})` : ''}
                         </span>
                       </div>
-                      <span className="text-[11px] font-semibold text-[#6E6E73] tabular-nums">
+                      <span className="text-[11px] font-semibold text-[var(--sigre-muted)] tabular-nums">
                         {formatWorkflowDateTime(wf.devolvidaEm)}
                       </span>
                     </div>
                     {wf.ultimoMotivoDevolucao && (
-                      <p className="text-xs text-[#232529] font-medium leading-relaxed">
+                      <p className="text-xs text-[var(--sigre-ink)] font-medium leading-relaxed">
                         <strong>Motivo:</strong> {wf.ultimoMotivoDevolucao}
                       </p>
                     )}
                     {Array.isArray(wf.ultimosAlunosComErro) && wf.ultimosAlunosComErro.length > 0 && (
-                      <p className="text-[11px] text-[#383B42]">
+                      <p className="text-[11px] text-[var(--sigre-ink-secondary)]">
                         <strong>Alunos assinalados:</strong> {wf.ultimosAlunosComErro.join(', ')}
                       </p>
                     )}
@@ -2997,10 +3357,10 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = React.memo(({
 
                 {Array.isArray(wf?.historico) && wf.historico.length > 0 && (
                   <SmoothCollapse isOpen={workflowHistoryOpen}>
-                    <div className="px-5 py-3 bg-[#F8F9FA] border-b border-[#E8E8ED] space-y-1.5">
+                    <div className="px-5 py-3 bg-[var(--sigre-bg)] border-b border-[var(--sigre-border)] space-y-1.5">
                       {wf.historico.map((h, i) => (
-                        <div key={i} className="text-[11px] text-[#383B42] bg-white rounded-[10px] px-3 py-1.5 ring-1 ring-[#E8E8ED]">
-                          <span className="font-bold text-[#232529] capitalize">{h?.accao || ''}</span>{' '}
+                        <div key={i} className="text-[11px] text-[var(--sigre-ink-secondary)] bg-white rounded-[10px] px-3 py-1.5 ring-1 ring-[var(--sigre-border)]">
+                          <span className="font-bold text-[var(--sigre-ink)] capitalize">{h?.accao || ''}</span>{' '}
                           por {h?.autorNome || 'Utilizador'} ({h?.autorCargo || 'SIGRE'}) em {formatWorkflowDateTime(h?.timestamp)}
                           {h?.motivo ? ` — ${h.motivo}` : ''}
                         </div>
@@ -3013,8 +3373,8 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = React.memo(({
           })()}
 
           {!canEditCurrentMiniPauta && (
-            <div className="px-5 py-2.5 bg-[#F8F9FA] border-b border-[#E8E8ED] text-xs font-bold text-[#232529] flex items-center gap-2">
-              <Lock className="w-4 h-4 shrink-0 text-[#6E6E73]" />
+            <div className="px-5 py-2.5 bg-[var(--sigre-bg)] border-b border-[var(--sigre-border)] text-xs font-bold text-[var(--sigre-ink)] flex items-center gap-2">
+              <Lock className="w-4 h-4 shrink-0 text-[var(--sigre-muted)]" />
               <span>
                 {isLockedByWorkflow
                   ? currentWorkflowStatus === 'aprovada'
@@ -3029,17 +3389,10 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = React.memo(({
             </div>
           )}
 
-          {gradeSaveNotification && (
-            <div className="px-5 py-3 bg-[#F3F5F8] border-b border-[#E8E8ED] text-xs font-bold text-[#232529] flex items-center gap-2">
-              <CheckCircle2 className="w-4 h-4 shrink-0 text-[#E05A4F]" />
-              <span>{gradeSaveNotification}</span>
-            </div>
-          )}
-
           {gradeSaveError && (
             <div
               role="alert"
-              className="px-5 py-3 bg-[#E05A4F] text-white border-b border-[#E05A4F] text-xs font-bold flex items-center justify-between gap-2"
+              className="px-5 py-3 bg-[var(--sigre-accent)] text-white border-b border-[var(--sigre-accent)] text-xs font-bold flex items-center justify-between gap-2"
             >
               <span>{gradeSaveError}</span>
               <button
@@ -3055,41 +3408,75 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = React.memo(({
           {/* Lista de Alunos Matriculados para Lançamento de Notas (Estados Explícitos Mutuamente Exclusivos) */}
           <div className="p-4 sm:p-5 overflow-x-auto space-y-4">
             {gradeGridViewState === 'loading' ? (
-              <div className="text-center py-12 px-4 bg-[#F8F9FA] rounded-[20px] border border-[#E8E8ED] space-y-2">
-                <div className="w-6 h-6 border-2 border-[#E05A4F] border-t-transparent rounded-full animate-spin mx-auto" />
-                <p className="text-xs font-semibold text-[#6E6E73]">
+              <div className="text-center py-12 px-4 bg-[var(--sigre-bg)] rounded-[20px] border border-[var(--sigre-border)] space-y-2">
+                <div className="w-6 h-6 border-2 border-[var(--sigre-accent)] border-t-transparent rounded-full animate-spin mx-auto" />
+                <p className="text-xs font-semibold text-[var(--sigre-muted)]">
                   A preparar a grelha de lançamento de notas...
                 </p>
               </div>
             ) : gradeGridViewState === 'error' ? (
-              <div className="text-center py-10 px-4 bg-[#F8F9FA] rounded-[20px] border border-[#E05A4F]/30 space-y-3">
-                <AlertCircle className="w-8 h-8 text-[#E05A4F] mx-auto" />
-                <h4 className="text-sm font-bold text-[#232529]">
+              <div className="text-center py-10 px-4 bg-[var(--sigre-bg)] rounded-[20px] border border-[var(--sigre-accent)]/30 space-y-3">
+                <AlertCircle className="w-8 h-8 text-[var(--sigre-accent)] mx-auto" />
+                <h4 className="text-sm font-bold text-[var(--sigre-ink)]">
                   Não foi possível carregar a grelha de notas
                 </h4>
-                <p className="text-xs text-[#6E6E73]">{gradeWorkspaceLoadError}</p>
+                <p className="text-xs text-[var(--sigre-muted)]">{gradeWorkspaceLoadError}</p>
                 <button
                   type="button"
                   onClick={() => setMiniPautasVersion((v) => v + 1)}
-                  className="h-9 px-4 rounded-full bg-[#E05A4F] text-white text-xs font-semibold cursor-pointer"
+                  className="h-9 px-4 rounded-full bg-[var(--sigre-accent)] text-white text-xs font-semibold cursor-pointer"
                 >
                   Recarregar grelha
                 </button>
               </div>
+            ) : gradeGridViewState === 'no_assignments' ? (
+              <div
+                id="teacher-no-assignments-state"
+                className="text-center py-10 px-5 bg-[var(--sigre-bg)] rounded-[20px] border border-[var(--sigre-border)] space-y-3 max-w-xl mx-auto"
+              >
+                <div className="w-12 h-12 rounded-2xl bg-[var(--sigre-accent-soft)] text-[var(--sigre-accent)] mx-auto flex items-center justify-center">
+                  <SigreIcon name="school" size={24} />
+                </div>
+                <div className="space-y-1">
+                  <h4 className="text-sm sm:text-base font-bold text-[var(--sigre-ink)]">
+                    Sem turmas atribuídas
+                  </h4>
+                  <p className="text-xs sm:text-[13px] text-[var(--sigre-muted)]">
+                    Solicite a atribuição à direcção da escola.
+                  </p>
+                </div>
+                <div className="pt-2 flex flex-col sm:flex-row items-center justify-center gap-2.5">
+                  <ActionProgressButton
+                    type="button"
+                    variant="primary"
+                    icon="home"
+                    label="Voltar ao Painel Inicial"
+                    onClick={() => onBackToStats()}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setIsAnnouncementsModalOpen(true)}
+                    className="h-10 px-4 rounded-full border border-[var(--sigre-border)] bg-[var(--sigre-surface)] text-xs font-semibold text-[var(--sigre-ink)] hover:bg-[var(--sigre-bg)] transition-colors inline-flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <SigreIcon name="campaign" size={16} />
+                    <span>Ver Mural da Escola</span>
+                  </button>
+                </div>
+              </div>
             ) : gradeGridViewState === 'incomplete_filters' ? (
-              <div className="text-center py-10 px-4 bg-[#F8F9FA] rounded-[20px] border border-dashed border-[#E8E8ED] space-y-1.5">
-                <Users className="w-8 h-8 text-[#6E6E73] mx-auto mb-1" />
-                <h4 className="text-sm font-bold text-[#232529]">
+              <div className="text-center py-10 px-4 bg-[var(--sigre-bg)] rounded-[20px] border border-dashed border-[var(--sigre-border)] space-y-1.5">
+                <Users className="w-8 h-8 text-[var(--sigre-muted)] mx-auto mb-1" />
+                <h4 className="text-sm font-bold text-[var(--sigre-ink)]">
                   Seleccione Classe, Turma, Disciplina e Trimestre
                 </h4>
-                <p className="text-xs text-[#6E6E73]">
+                <p className="text-xs text-[var(--sigre-muted)]">
                   A grelha de notas só é apresentada depois de todos os filtros obrigatórios estarem seleccionados.
                 </p>
               </div>
             ) : gradeGridViewState === 'empty' ? (
-              <div className="text-center py-10 px-4 bg-[#F8F9FA] rounded-[20px] border border-dashed border-[#E8E8ED]">
-                <Users className="w-8 h-8 text-[#6E6E73] mx-auto mb-2" />
-                <h4 className="text-sm font-bold text-[#232529] mb-1">
+              <div className="text-center py-10 px-4 bg-[var(--sigre-bg)] rounded-[20px] border border-dashed border-[var(--sigre-border)]">
+                <Users className="w-8 h-8 text-[var(--sigre-muted)] mx-auto mb-2" />
+                <h4 className="text-sm font-bold text-[var(--sigre-ink)] mb-1">
                   Nenhum aluno encontrado para {selectedMiniPautaClasse}, {selectedMiniPautaTurma} ({selectedDiscipline})
                 </h4>
               </div>
@@ -3102,9 +3489,9 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = React.memo(({
               return (
                 <>
                   {/* Tabela Desktop de Lançamento de Notas (>= 768px) */}
-                  <div className="hidden md:block border border-[#E8E8ED] rounded-[20px] overflow-hidden overflow-x-auto">
+                  <div className="hidden md:block border border-[var(--sigre-border)] rounded-[20px] overflow-hidden overflow-x-auto">
                     <table className="w-full text-left border-collapse text-xs tabular-nums">
-                      <thead className="bg-[#F8F9FA] text-[#383B42] border-b border-[#E8E8ED] font-semibold text-[11px]">
+                      <thead className="bg-[var(--sigre-bg)] text-[var(--sigre-ink-secondary)] border-b border-[var(--sigre-border)] font-semibold text-[11px]">
                         <tr>
                           <th className="py-2.5 px-3 text-center w-10">N.º</th>
                           <th className="py-2.5 px-3">Aluno Matriculado</th>
@@ -3113,13 +3500,13 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = React.memo(({
                           </th>
                           {isExamThirdTrim ? (
                             <>
-                              <th className="py-2.5 px-2 text-center w-20 bg-[#F3F5F8]" title="MT3 = (MT1 + MT2 + MACT3) / 3">
+                              <th className="py-2.5 px-2 text-center w-20 bg-[var(--sigre-bg)]" title="MT3 = (MT1 + MT2 + MACT3) / 3">
                                 MT3
                               </th>
                               <th className="py-2.5 px-2 text-center w-28" title="Nota do Exame Nacional (Anexo III)">
                                 EN (Exame)
                               </th>
-                              <th className="py-2.5 px-2 text-center w-24 bg-[#F3F5F8]" title="Média Final de Exame na Disciplina">
+                              <th className="py-2.5 px-2 text-center w-24 bg-[var(--sigre-bg)]" title="Média Final de Exame na Disciplina">
                                 MFED
                               </th>
                             </>
@@ -3128,11 +3515,11 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = React.memo(({
                               <th className="py-2.5 px-2 text-center w-28" title={`Nota da Prova Trimestral (0–${modalScale.maxNumeric})`}>
                                 NPT ({selectedTrimestre}ºT)
                               </th>
-                              <th className="py-2.5 px-3 text-center w-20 bg-[#F3F5F8]">
+                              <th className="py-2.5 px-3 text-center w-20 bg-[var(--sigre-bg)]">
                                 MT{selectedTrimestre === 'I' ? '1' : selectedTrimestre === 'II' ? '2' : '3'}
                               </th>
                               {showQualCol && (
-                                <th className="py-2.5 px-2 text-center w-36 bg-[#F8F9FA]" title="Avaliação Qualitativa obrigatória na Iniciação e 1.ª Classe (sugestão automática editável)">
+                                <th className="py-2.5 px-2 text-center w-36 bg-[var(--sigre-bg)]" title="Avaliação Qualitativa obrigatória na Iniciação e 1.ª Classe (sugestão automática editável)">
                                   Qualitativa
                                 </th>
                               )}
@@ -3144,7 +3531,7 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = React.memo(({
                           <th className="py-2.5 px-3 text-center w-28">Situação</th>
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-[#E8E8ED]">
+                      <tbody className="divide-y divide-[var(--sigre-border)]">
                         {safeConsolidatedStudents.map((stu, idx) => {
                           const trimKey = selectedTrimestre === 'I' ? 't1' : selectedTrimestre === 'II' ? 't2' : 't3';
                           const existingDisc = stu?.byDiscipline?.[selectedDiscipline];
@@ -3262,32 +3649,32 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = React.memo(({
                           const isMacCalcOpen = macCalcRowKey === inputKey;
 
                           return (
-                            <tr key={stu.studentId || idx} className={`hover:bg-[#F8F9FA] ${isDirtyRow ? 'bg-[#F3F5F8]/70' : ''}`}>
-                              <td className="py-2.5 px-3 text-center font-bold text-[#6E6E73]">
+                            <tr key={stu.studentId || idx} className={`hover:bg-[var(--sigre-bg)] ${isDirtyRow ? 'bg-[var(--sigre-bg)]/70' : ''}`}>
+                              <td className="py-2.5 px-3 text-center font-bold text-[var(--sigre-muted)]">
                                 {idx + 1}
                               </td>
                               <td className="py-2.5 px-3">
-                                <div className="font-bold text-[#232529] text-xs flex items-center gap-1.5">
+                                <div className="font-bold text-[var(--sigre-ink)] text-xs flex items-center gap-1.5">
                                   <span>{stu.nomeCompleto}</span>
                                   {isDirtyRow ? (
-                                    <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-[#F3F5F8] text-[#232529] border border-[#E8E8ED]">
+                                    <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-[var(--sigre-bg)] text-[var(--sigre-ink)] border border-[var(--sigre-border)]">
                                       Editado
                                     </span>
                                   ) : existingDisc?.trimestresSubmetidos?.includes(selectedTrimestre) ? (
-                                    <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded-full bg-[#F8F9FA] text-[#383B42] border border-[#E8E8ED]">
+                                    <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded-full bg-[var(--sigre-bg)] text-[var(--sigre-ink-secondary)] border border-[var(--sigre-border)]">
                                       Guardado
-                                      <Check className="w-3 h-3 text-[#E05A4F]" />
+                                      <Check className="w-3 h-3 text-[var(--sigre-accent)]" />
                                     </span>
                                   ) : null}
                                 </div>
-                                <div className="text-[11px] text-[#6E6E73] font-semibold flex items-center gap-2 mt-0.5">
-                                  <span>Cód: {stu.codigo}</span> <span className="text-[#232529] font-bold">{stu.sala || activeTurmaInfo.sala}</span>
+                                <div className="text-[11px] text-[var(--sigre-muted)] font-semibold flex items-center gap-2 mt-0.5">
+                                  <span>Cód: {stu.codigo}</span> <span className="text-[var(--sigre-ink)] font-bold">{stu.sala || activeTurmaInfo.sala}</span>
                                   {existingDisc && existingDisc.mfd > 0 && (
                                     <> <span
                                         className={
                                           !isPassingGradeForClass(existingDisc.mfd, selectedMiniPautaClasse)
-                                            ? 'text-[#E05A4F] font-bold'
-                                            : 'text-[#383B42] font-bold'
+                                            ? 'text-[var(--sigre-accent)] font-bold'
+                                            : 'text-[var(--sigre-ink-secondary)] font-bold'
                                         }
                                       >
                                         {examClassActive ? 'MFED' : 'MFD'}:{' '}
@@ -3326,10 +3713,10 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = React.memo(({
                                           return copy;
                                         });
                                       }}
-                                      className={`w-16 px-2 py-1.5 bg-white border border-[#E8E8ED] rounded-[14px] text-xs font-bold text-center focus:outline-none focus:ring-2 focus:ring-[#232529]/15 disabled:bg-[#F3F5F8] ${
+                                      className={`w-16 px-2 py-1.5 bg-white border border-[var(--sigre-border)] rounded-[14px] text-xs font-bold text-center focus:outline-none focus:ring-2 focus:ring-[var(--sigre-ink)]/15 disabled:bg-[var(--sigre-bg)] ${
                                         currentEntry.mac > 0 && !isPassingGradeForClass(currentEntry.mac, selectedMiniPautaClasse)
-                                          ? 'text-[#E05A4F]'
-                                          : 'text-[#232529]'
+                                          ? 'text-[var(--sigre-accent)]'
+                                          : 'text-[var(--sigre-ink)]'
                                       }`}
                                     />
                                     {canEditCurrentMiniPauta && (
@@ -3340,7 +3727,7 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = React.memo(({
                                           setMacCalcRowKey(isMacCalcOpen ? null : inputKey);
                                           setMacCalcRaw('');
                                         }}
-                                        className="px-2 py-1 rounded-full border border-[#E8E8ED] bg-[#F8F9FA] hover:bg-[#F3F5F8] text-[11px] font-bold text-[#383B42] cursor-pointer"
+                                        className="px-2 py-1 rounded-full border border-[var(--sigre-border)] bg-[var(--sigre-bg)] hover:bg-[var(--sigre-bg)] text-[11px] font-bold text-[var(--sigre-ink-secondary)] cursor-pointer"
                                       >
                                         Σ
                                       </button>
@@ -3353,7 +3740,7 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = React.memo(({
                                         placeholder={modalScale.maxNumeric === 10 ? '7, 8, 9' : '12, 14, 15'}
                                         value={macCalcRaw}
                                         onChange={(e) => setMacCalcRaw(e.target.value)}
-                                        className="w-24 px-2 py-1 text-[11px] bg-white border border-[#E8E8ED] rounded-[14px] text-[#232529]"
+                                        className="w-24 px-2 py-1 text-[11px] bg-white border border-[var(--sigre-border)] rounded-[14px] text-[var(--sigre-ink)]"
                                       />
                                       <button
                                         type="button"
@@ -3382,7 +3769,7 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = React.memo(({
                                           setMacCalcRowKey(null);
                                           setMacCalcRaw('');
                                         }}
-                                        className="px-2.5 py-1 rounded-full bg-[#F3F5F8] text-[#232529] text-[11px] font-bold cursor-pointer"
+                                        className="px-2.5 py-1 rounded-full bg-[var(--sigre-bg)] text-[var(--sigre-ink)] text-[11px] font-bold cursor-pointer"
                                       >
                                         OK
                                       </button>
@@ -3395,10 +3782,10 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = React.memo(({
                               {isExamThirdTrim ? (
                                 <>
                                   <td
-                                    className={`py-2.5 px-2 text-center font-bold bg-[#F8F9FA] ${
+                                    className={`py-2.5 px-2 text-center font-bold bg-[var(--sigre-bg)] ${
                                       liveMt > 0 && !isPassingGradeForClass(liveMt, selectedMiniPautaClasse)
-                                        ? 'text-[#E05A4F]'
-                                        : 'text-[#232529]'
+                                        ? 'text-[var(--sigre-accent)]'
+                                        : 'text-[var(--sigre-ink)]'
                                     }`}
                                   >
                                     {formatGradeForClass(liveMt, selectedMiniPautaClasse)}
@@ -3416,17 +3803,17 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = React.memo(({
                                         if (!canEditCurrentMiniPauta) return;
                                         updateExamNumber('exameNacional', e.target.value);
                                       }}
-                                      className={`w-16 px-2 py-1.5 bg-white border border-[#E8E8ED] rounded-[14px] text-xs font-bold text-center focus:outline-none focus:ring-2 focus:ring-[#232529]/15 disabled:bg-[#F3F5F8] ${
+                                      className={`w-16 px-2 py-1.5 bg-white border border-[var(--sigre-border)] rounded-[14px] text-xs font-bold text-center focus:outline-none focus:ring-2 focus:ring-[var(--sigre-ink)]/15 disabled:bg-[var(--sigre-bg)] ${
                                         (currentExam.exameNacional ?? 0) > 0 &&
                                         !isPassingGradeForClass(currentExam.exameNacional ?? 0, selectedMiniPautaClasse)
-                                          ? 'text-[#E05A4F]'
-                                          : 'text-[#232529]'
+                                          ? 'text-[var(--sigre-accent)]'
+                                          : 'text-[var(--sigre-ink)]'
                                       }`}
                                     />
                                   </td>
                                   <td
-                                    className={`py-2.5 px-2 text-center font-bold bg-[#F3F5F8] ${
-                                      isEvaluated && !isPassed ? 'text-[#E05A4F]' : 'text-[#232529]'
+                                    className={`py-2.5 px-2 text-center font-bold bg-[var(--sigre-bg)] ${
+                                      isEvaluated && !isPassed ? 'text-[var(--sigre-accent)]' : 'text-[var(--sigre-ink)]'
                                     }`}
                                   >
                                     {formatGradeForClass(liveMfed, selectedMiniPautaClasse)}
@@ -3459,24 +3846,24 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = React.memo(({
                                           return copy;
                                         });
                                       }}
-                                      className={`w-16 px-2 py-1.5 bg-white border border-[#E8E8ED] rounded-[14px] text-xs font-bold text-center focus:outline-none focus:ring-2 focus:ring-[#232529]/15 disabled:bg-[#F3F5F8] ${
+                                      className={`w-16 px-2 py-1.5 bg-white border border-[var(--sigre-border)] rounded-[14px] text-xs font-bold text-center focus:outline-none focus:ring-2 focus:ring-[var(--sigre-ink)]/15 disabled:bg-[var(--sigre-bg)] ${
                                         currentEntry.nt > 0 && !isPassingGradeForClass(currentEntry.nt, selectedMiniPautaClasse)
-                                          ? 'text-[#E05A4F]'
-                                          : 'text-[#232529]'
+                                          ? 'text-[var(--sigre-accent)]'
+                                          : 'text-[var(--sigre-ink)]'
                                       }`}
                                     />
                                   </td>
 
                                   <td
-                                    className={`py-2.5 px-3 text-center font-bold bg-[#F3F5F8] ${
-                                      isEvaluated && !isPassed ? 'text-[#E05A4F]' : 'text-[#232529]'
+                                    className={`py-2.5 px-3 text-center font-bold bg-[var(--sigre-bg)] ${
+                                      isEvaluated && !isPassed ? 'text-[var(--sigre-accent)]' : 'text-[var(--sigre-ink)]'
                                     }`}
                                   >
                                     {liveMt > 0 ? formatNumericScoreClean(liveMt) : '—'}
                                   </td>
 
                                   {showQualCol && (
-                                    <td className="py-2 px-2 text-center bg-[#F8F9FA]">
+                                    <td className="py-2 px-2 text-center bg-[var(--sigre-bg)]">
                                       <select
                                         disabled={!canEditCurrentMiniPauta}
                                         value={effectiveQual}
@@ -3492,10 +3879,10 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = React.memo(({
                                             },
                                           }));
                                         }}
-                                        className={`w-full px-2.5 py-1.5 bg-white border rounded-[14px] text-[11px] font-bold focus:outline-none focus:ring-2 focus:ring-[#E05A4F]/30 disabled:bg-[#F3F5F8] disabled:text-[#6E6E73] ${
+                                        className={`w-full px-2.5 py-1.5 bg-white border rounded-[14px] text-[11px] font-bold focus:outline-none focus:ring-2 focus:ring-[var(--sigre-accent)]/30 disabled:bg-[var(--sigre-bg)] disabled:text-[var(--sigre-muted)] ${
                                           effectiveQual === 'Insuficiente'
-                                            ? 'border-[#E05A4F]/40 text-[#E05A4F]'
-                                            : 'border-[#E8E8ED] text-[#232529]'
+                                            ? 'border-[var(--sigre-accent)]/40 text-[var(--sigre-accent)]'
+                                            : 'border-[var(--sigre-border)] text-[var(--sigre-ink)]'
                                         }`}
                                       >
                                         <option value="">Selecionar…</option>
@@ -3527,7 +3914,7 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = React.memo(({
                                       [inputKey]: { ...currentEntry, faltasInjustificadas: val },
                                     }));
                                   }}
-                                  className="w-14 px-1.5 py-1.5 bg-white border border-[#E8E8ED] rounded-[14px] text-xs font-bold text-center text-[#232529] disabled:bg-[#F3F5F8]"
+                                  className="w-14 px-1.5 py-1.5 bg-white border border-[var(--sigre-border)] rounded-[14px] text-xs font-bold text-center text-[var(--sigre-ink)] disabled:bg-[var(--sigre-bg)]"
                                 />
                               </td>
 
@@ -3543,8 +3930,8 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = React.memo(({
                                     <span
                                       className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] border ${
                                         redNeg
-                                          ? 'bg-[#E05A4F]/10 text-[#E05A4F] font-bold border-[#E05A4F]/25'
-                                          : 'bg-[#F3F5F8] text-[#232529] font-semibold border-[#E8E8ED]'
+                                          ? 'bg-[var(--sigre-accent)]/10 text-[var(--sigre-accent)] font-bold border-[var(--sigre-accent)]/25'
+                                          : 'bg-[var(--sigre-bg)] text-[var(--sigre-ink)] font-semibold border-[var(--sigre-border)]'
                                       }`}
                                     >
                                       {label}
@@ -3561,15 +3948,15 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = React.memo(({
 
                   {/* Painel Opcional de Época Especial (Arts. 31.º–34.º), Exame Combinado (MEC) e Apreciação Descritiva (Art. 16.º n.º 3) — Desktop >= 768px */}
                   {showSpecialExamsPanel && (
-                    <div className="hidden md:block border border-[#E8E8ED] rounded-[20px] overflow-hidden bg-white">
-                      <div className="px-4 py-2.5 bg-[#F8F9FA] border-b border-[#E8E8ED] flex items-center justify-between">
-                        <span className="text-xs font-bold text-[#232529]">
+                    <div className="hidden md:block border border-[var(--sigre-border)] rounded-[20px] overflow-hidden bg-white">
+                      <div className="px-4 py-2.5 bg-[var(--sigre-bg)] border-b border-[var(--sigre-border)] flex items-center justify-between">
+                        <span className="text-xs font-bold text-[var(--sigre-ink)]">
                           Época Especial, Exames Combinados (MEC) e Apreciação Descritiva, {selectedDiscipline}
                         </span>
                       </div>
                       <div className="overflow-x-auto">
                         <table className="w-full text-left border-collapse text-xs tabular-nums">
-                          <thead className="bg-[#F8F9FA] border-b border-[#E8E8ED] text-[11px] font-semibold text-[#6E6E73]">
+                          <thead className="bg-[var(--sigre-bg)] border-b border-[var(--sigre-border)] text-[11px] font-semibold text-[var(--sigre-muted)]">
                             <tr>
                               <th className="py-2 px-3">Aluno</th>
                               <th className="py-2 px-2 text-center w-24" title="Art. 31.º — Substitui nota anterior">
@@ -3587,7 +3974,7 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = React.memo(({
                               <th className="py-2 px-3">Apreciação Descritiva (Art. 16.º)</th>
                             </tr>
                           </thead>
-                          <tbody className="divide-y divide-[#E8E8ED]">
+                          <tbody className="divide-y divide-[var(--sigre-border)]">
                             {safeConsolidatedStudents.map((stu, idx) => {
                               const existingDisc = stu?.byDiscipline?.[selectedDiscipline];
                               const examKey = `${stu.studentId || stu.nomeCompleto}::${selectedMiniPautaClasse}::${selectedMiniPautaTurma}::${selectedDiscipline}`;
@@ -3624,8 +4011,8 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = React.memo(({
                               };
 
                               return (
-                                <tr key={stu.studentId || idx} className="hover:bg-[#F8F9FA]">
-                                  <td className="py-2 px-3 font-bold text-[#232529] whitespace-nowrap">
+                                <tr key={stu.studentId || idx} className="hover:bg-[var(--sigre-bg)]">
+                                  <td className="py-2 px-3 font-bold text-[var(--sigre-ink)] whitespace-nowrap">
                                     {idx + 1}. {stu.nomeCompleto}
                                   </td>
                                   <td className="py-1.5 px-2 text-center">
@@ -3637,7 +4024,7 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = React.memo(({
                                       value={currentExam.exameRecurso ?? ''}
                                       placeholder="—"
                                       onChange={(e) => setNum('exameRecurso', e.target.value)}
-                                      className="w-16 px-1.5 py-1 bg-white border border-[#E8E8ED] rounded-[14px] text-xs font-bold text-center text-[#232529]"
+                                      className="w-16 px-1.5 py-1 bg-white border border-[var(--sigre-border)] rounded-[14px] text-xs font-bold text-center text-[var(--sigre-ink)]"
                                     />
                                   </td>
                                   <td className="py-1.5 px-2 text-center">
@@ -3649,7 +4036,7 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = React.memo(({
                                       value={currentExam.exameExtraordinario ?? ''}
                                       placeholder="—"
                                       onChange={(e) => setNum('exameExtraordinario', e.target.value)}
-                                      className="w-16 px-1.5 py-1 bg-white border border-[#E8E8ED] rounded-[14px] text-xs font-bold text-center text-[#232529]"
+                                      className="w-16 px-1.5 py-1 bg-white border border-[var(--sigre-border)] rounded-[14px] text-xs font-bold text-center text-[var(--sigre-ink)]"
                                     />
                                   </td>
                                   <td className="py-1.5 px-2 text-center">
@@ -3661,7 +4048,7 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = React.memo(({
                                       value={currentExam.exameMelhoria ?? ''}
                                       placeholder="—"
                                       onChange={(e) => setNum('exameMelhoria', e.target.value)}
-                                      className="w-16 px-1.5 py-1 bg-white border border-[#E8E8ED] rounded-[14px] text-xs font-bold text-center text-[#232529]"
+                                      className="w-16 px-1.5 py-1 bg-white border border-[var(--sigre-border)] rounded-[14px] text-xs font-bold text-center text-[var(--sigre-ink)]"
                                     />
                                   </td>
                                   <td className="py-1.5 px-2 text-center">
@@ -3674,9 +4061,9 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = React.memo(({
                                         value={currentExam.notaCombinada1 ?? ''}
                                         placeholder="N1"
                                         onChange={(e) => setNum('notaCombinada1', e.target.value)}
-                                        className="w-14 px-1 py-1 bg-white border border-[#E8E8ED] rounded-[14px] text-xs font-bold text-center text-[#232529]"
+                                        className="w-14 px-1 py-1 bg-white border border-[var(--sigre-border)] rounded-[14px] text-xs font-bold text-center text-[var(--sigre-ink)]"
                                       />
-                                      <span className="text-[#6E6E73]">/</span>
+                                      <span className="text-[var(--sigre-muted)]">/</span>
                                       <input
                                         type="number"
                                         min="0"
@@ -3685,7 +4072,7 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = React.memo(({
                                         value={currentExam.notaCombinada2 ?? ''}
                                         placeholder="N2"
                                         onChange={(e) => setNum('notaCombinada2', e.target.value)}
-                                        className="w-14 px-1 py-1 bg-white border border-[#E8E8ED] rounded-[14px] text-xs font-bold text-center text-[#232529]"
+                                        className="w-14 px-1 py-1 bg-white border border-[var(--sigre-border)] rounded-[14px] text-xs font-bold text-center text-[var(--sigre-ink)]"
                                       />
                                     </div>
                                   </td>
@@ -3704,7 +4091,7 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = React.memo(({
                                           },
                                         }));
                                       }}
-                                      className="w-full min-w-[200px] px-2.5 py-1 bg-white border border-[#E8E8ED] rounded-[14px] text-xs text-[#232529]"
+                                      className="w-full min-w-[200px] px-2.5 py-1 bg-white border border-[var(--sigre-border)] rounded-[14px] text-xs text-[var(--sigre-ink)]"
                                     />
                                   </td>
                                 </tr>
@@ -3716,7 +4103,7 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = React.memo(({
                     </div>
                   )}
                   {/* VISTA NATIVA MOBILE (< 768px) — CARTÕES INTERACTIVOS DE LANÇAMENTO DE NOTAS */}
-                  <div className="md:hidden space-y-3">
+                  <div className={`md:hidden space-y-3 ${isKeyboardOpen ? 'pb-16' : ''}`}>
                     {safeConsolidatedStudents.map((stu, idx) => {
                       const trimKey = selectedTrimestre === 'I' ? 't1' : selectedTrimestre === 'II' ? 't2' : 't3';
                       const existingDisc = stu?.byDiscipline?.[selectedDiscipline];
@@ -3850,34 +4237,34 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = React.memo(({
                       return (
                         <div
                           key={`mobile-grade-${stu.studentId || idx}`}
-                          className={`rounded-[16px] border p-4 space-y-3 ${
+                          className={`rounded-[16px] border p-4 space-y-3 transition-shadow ${
                             isDirtyRow
-                              ? 'border-[#E05A4F]/40 bg-[#FDECEB]/20'
-                              : 'border-[#E1E3E8] bg-[#FFFFFF]'
-                          }`}
+                              ? 'border-[var(--sigre-accent)]/40 bg-[var(--sigre-accent-soft)]/20'
+                              : 'border-[var(--sigre-border)] bg-[var(--sigre-surface)]'
+                          } ${isKeyboardOpen && activeGradeStudentIdx === idx ? 'ring-2 ring-[var(--sigre-accent)]/25' : ''}`}
                         >
                           {/* Cabeçalho do Cartão */}
                           <div className="flex items-start justify-between gap-2">
                             <div className="min-w-0">
                               <div className="flex flex-wrap items-center gap-1.5">
-                                <span className="text-[12px] font-mono font-bold text-[#5F6368]">
+                                <span className="text-[12px] font-mono font-bold text-[var(--sigre-muted)]">
                                   #{idx + 1}
                                 </span>
-                                <span className="text-[15px] font-semibold text-[#1F1F1F] break-words leading-snug">
+                                <span className="text-[15px] font-semibold text-[var(--sigre-ink)] break-words leading-snug">
                                   {stu.nomeCompleto}
                                 </span>
                               </div>
-                              <div className="flex flex-wrap items-center gap-2 mt-1 text-[12px] text-[#5F6368] tabular-nums">
+                              <div className="flex flex-wrap items-center gap-2 mt-1 text-[12px] text-[var(--sigre-muted)] tabular-nums">
                                 <span>Cód: {stu.codigo}</span>
                                 <span>· {stu.sala || activeTurmaInfo.sala}</span>
                                 {isDirtyRow ? (
-                                  <span className="px-2 py-0.5 rounded-full bg-[#FDECEB] text-[#C94237] text-[11px] font-bold">
+                                  <span className="px-2 py-0.5 rounded-full bg-[var(--sigre-accent-soft)] text-[var(--sigre-accent-hover)] text-[11px] font-bold">
                                     Editado
                                   </span>
                                 ) : safeArray<'I' | 'II' | 'III'>(existingDisc?.trimestresSubmetidos).includes(selectedTrimestre) ? (
-                                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#F3F5F8] text-[#1F1F1F] text-[11px] font-semibold">
+                                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[var(--sigre-bg)] text-[var(--sigre-ink)] text-[11px] font-semibold">
                                     Guardado
-                                    <Check className="w-3 h-3 text-[#E05A4F]" />
+                                    <Check className="w-3 h-3 text-[var(--sigre-accent)]" />
                                   </span>
                                 ) : null}
                               </div>
@@ -3887,10 +4274,10 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = React.memo(({
                               <span
                                 className={`text-[13px] font-bold px-2.5 py-1 rounded-full tabular-nums ${
                                   !isEvaluated
-                                    ? 'bg-[#F3F5F8] text-[#5F6368]'
+                                    ? 'bg-[var(--sigre-bg)] text-[var(--sigre-muted)]'
                                     : isPassed
-                                    ? 'bg-[#F3F5F8] text-[#1F1F1F]'
-                                    : 'bg-[#FDECEB] text-[#C94237]'
+                                    ? 'bg-[var(--sigre-bg)] text-[var(--sigre-ink)]'
+                                    : 'bg-[var(--sigre-accent-soft)] text-[var(--sigre-accent-hover)]'
                                 }`}
                               >
                                 {isExamThirdTrim ? 'MFED' : `MT${selectedTrimestre === 'I' ? '1' : selectedTrimestre === 'II' ? '2' : '3'}`}:{' '}
@@ -3898,7 +4285,7 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = React.memo(({
                               </span>
                               <span
                                 className={`text-[11px] font-semibold ${
-                                  isEvaluated && !isPassed ? 'text-[#C94237]' : 'text-[#5F6368]'
+                                  isEvaluated && !isPassed ? 'text-[var(--sigre-accent-hover)]' : 'text-[var(--sigre-muted)]'
                                 }`}
                               >
                                 {statusLabel}
@@ -3907,9 +4294,9 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = React.memo(({
                           </div>
 
                           {isExamThirdTrim && (
-                            <div className="flex items-center justify-between rounded-[10px] bg-[#F8F9FA] border border-[#E1E3E8] px-3 py-1.5 text-[12px]">
-                              <span className="font-medium text-[#5F6368]">MT3 calculada (MT1 + MT2 + MAC3) ÷ 3:</span>
-                              <strong className="font-mono text-[#1F1F1F] tabular-nums">
+                            <div className="flex items-center justify-between rounded-[10px] bg-[var(--sigre-bg)] border border-[var(--sigre-border)] px-3 py-1.5 text-[12px]">
+                              <span className="font-medium text-[var(--sigre-muted)]">MT3 calculada (MT1 + MT2 + MAC3) ÷ 3:</span>
+                              <strong className="font-mono text-[var(--sigre-ink)] tabular-nums">
                                 {formatGradeForClass(liveMt, selectedMiniPautaClasse)}
                               </strong>
                             </div>
@@ -3919,7 +4306,7 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = React.memo(({
                           <div className="grid grid-cols-3 gap-2.5">
                             <div>
                               <div className="flex items-center justify-between mb-1">
-                                <label className="text-[11px] font-semibold text-[#5F6368]">
+                                <label className="text-[11px] font-semibold text-[var(--sigre-muted)]">
                                   MAC ({selectedTrimestre}ºT)
                                 </label>
                                 {canEditCurrentMiniPauta && (
@@ -3929,7 +4316,7 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = React.memo(({
                                       setMacCalcRowKey(isMacCalcOpen ? null : inputKey);
                                       setMacCalcRaw('');
                                     }}
-                                    className="px-1.5 py-0.5 rounded-full border border-[#C4C7C5] bg-[#FFFFFF] text-[11px] font-bold text-[#E05A4F] cursor-pointer"
+                                    className="px-1.5 py-0.5 rounded-full border border-[var(--sigre-border)] bg-[var(--sigre-surface)] text-[11px] font-bold text-[var(--sigre-accent)] cursor-pointer"
                                     title="Calcular MAC de várias avaliações"
                                   >
                                     Σ
@@ -3943,11 +4330,13 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = React.memo(({
                                 max={modalScale.maxNumeric}
                                 step="1"
                                 disabled={!canEditCurrentMiniPauta}
+                                data-grade-student-index={idx}
                                 value={
                                   `${inputKey}::mac` in rawGradeStrings
                                     ? rawGradeStrings[`${inputKey}::mac`]
                                     : String(currentEntry.mac)
                                 }
+                                onFocus={(e) => handleMobileGradeInputFocus(idx, e.currentTarget)}
                                 onChange={(e) => {
                                   if (!canEditCurrentMiniPauta) return;
                                   updateScoreMobile('mac', e.target.value);
@@ -3961,16 +4350,16 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = React.memo(({
                                     return copy;
                                   });
                                 }}
-                                className={`w-full min-h-[48px] px-2 bg-[#FFFFFF] border border-[#C4C7C5] rounded-[12px] text-[16px] font-mono font-bold text-center outline-none focus:border-2 focus:border-[#E05A4F] disabled:bg-[#F3F5F8] ${
+                                className={`w-full min-h-[48px] px-2 bg-[var(--sigre-surface)] border border-[var(--sigre-border)] rounded-[12px] text-[16px] font-mono font-bold text-center outline-none focus:border-2 focus:border-[var(--sigre-accent)] disabled:bg-[var(--sigre-bg)] ${
                                   currentEntry.mac > 0 && !isPassingGradeForClass(currentEntry.mac, selectedMiniPautaClasse)
-                                    ? 'text-[#C94237]'
-                                    : 'text-[#1F1F1F]'
+                                    ? 'text-[var(--sigre-accent-hover)]'
+                                    : 'text-[var(--sigre-ink)]'
                                 }`}
                               />
                             </div>
 
                             <div>
-                              <label className="block text-[11px] font-semibold text-[#5F6368] mb-1">
+                              <label className="block text-[11px] font-semibold text-[var(--sigre-muted)] mb-1">
                                 {isExamThirdTrim ? 'EN (Exame)' : `NPT (${selectedTrimestre}ºT)`}
                               </label>
                               {isExamThirdTrim ? (
@@ -3983,15 +4372,16 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = React.memo(({
                                   disabled={!canEditCurrentMiniPauta}
                                   value={currentExam.exameNacional ?? ''}
                                   placeholder="EN"
+                                  onFocus={(e) => handleMobileGradeInputFocus(idx, e.currentTarget)}
                                   onChange={(e) => {
                                     if (!canEditCurrentMiniPauta) return;
                                     updateExamNumberMobile('exameNacional', e.target.value);
                                   }}
-                                  className={`w-full min-h-[48px] px-2 bg-[#FFFFFF] border border-[#C4C7C5] rounded-[12px] text-[16px] font-mono font-bold text-center outline-none focus:border-2 focus:border-[#E05A4F] disabled:bg-[#F3F5F8] ${
+                                  className={`w-full min-h-[48px] px-2 bg-[var(--sigre-surface)] border border-[var(--sigre-border)] rounded-[12px] text-[16px] font-mono font-bold text-center outline-none focus:border-2 focus:border-[var(--sigre-accent)] disabled:bg-[var(--sigre-bg)] ${
                                     (currentExam.exameNacional ?? 0) > 0 &&
                                     !isPassingGradeForClass(currentExam.exameNacional ?? 0, selectedMiniPautaClasse)
-                                      ? 'text-[#C94237]'
-                                      : 'text-[#1F1F1F]'
+                                      ? 'text-[var(--sigre-accent-hover)]'
+                                      : 'text-[var(--sigre-ink)]'
                                   }`}
                                 />
                               ) : (
@@ -4007,6 +4397,7 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = React.memo(({
                                       ? rawGradeStrings[`${inputKey}::nt`]
                                       : String(currentEntry.nt)
                                   }
+                                  onFocus={(e) => handleMobileGradeInputFocus(idx, e.currentTarget)}
                                   onChange={(e) => {
                                     if (!canEditCurrentMiniPauta) return;
                                     updateScoreMobile('nt', e.target.value);
@@ -4020,17 +4411,17 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = React.memo(({
                                       return copy;
                                     });
                                   }}
-                                  className={`w-full min-h-[48px] px-2 bg-[#FFFFFF] border border-[#C4C7C5] rounded-[12px] text-[16px] font-mono font-bold text-center outline-none focus:border-2 focus:border-[#E05A4F] disabled:bg-[#F3F5F8] ${
+                                  className={`w-full min-h-[48px] px-2 bg-[var(--sigre-surface)] border border-[var(--sigre-border)] rounded-[12px] text-[16px] font-mono font-bold text-center outline-none focus:border-2 focus:border-[var(--sigre-accent)] disabled:bg-[var(--sigre-bg)] ${
                                     currentEntry.nt > 0 && !isPassingGradeForClass(currentEntry.nt, selectedMiniPautaClasse)
-                                      ? 'text-[#C94237]'
-                                      : 'text-[#1F1F1F]'
+                                      ? 'text-[var(--sigre-accent-hover)]'
+                                      : 'text-[var(--sigre-ink)]'
                                   }`}
                                 />
                               )}
                             </div>
 
                             <div>
-                              <label className="block text-[11px] font-semibold text-[#5F6368] mb-1">
+                              <label className="block text-[11px] font-semibold text-[var(--sigre-muted)] mb-1">
                                 Faltas
                               </label>
                               <input
@@ -4041,6 +4432,7 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = React.memo(({
                                 step="1"
                                 disabled={!canEditCurrentMiniPauta}
                                 value={currentEntry.faltasInjustificadas ?? 0}
+                                onFocus={(e) => handleMobileGradeInputFocus(idx, e.currentTarget)}
                                 onChange={(e) => {
                                   if (!canEditCurrentMiniPauta) return;
                                   const val = Math.max(0, Math.min(60, parseInt(e.target.value || '0', 10) || 0));
@@ -4049,7 +4441,7 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = React.memo(({
                                     [inputKey]: { ...currentEntry, faltasInjustificadas: val },
                                   }));
                                 }}
-                                className="w-full min-h-[48px] px-2 bg-[#FFFFFF] border border-[#C4C7C5] rounded-[12px] text-[16px] font-mono font-bold text-center text-[#1F1F1F] outline-none focus:border-2 focus:border-[#E05A4F] disabled:bg-[#F3F5F8]"
+                                className="w-full min-h-[48px] px-2 bg-[var(--sigre-surface)] border border-[var(--sigre-border)] rounded-[12px] text-[16px] font-mono font-bold text-center text-[var(--sigre-ink)] outline-none focus:border-2 focus:border-[var(--sigre-accent)] disabled:bg-[var(--sigre-bg)]"
                               />
                             </div>
                           </div>
@@ -4061,7 +4453,7 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = React.memo(({
                                 placeholder={modalScale.maxNumeric === 10 ? 'Notas: 7, 8, 9' : 'Notas: 12, 14, 15'}
                                 value={macCalcRaw}
                                 onChange={(e) => setMacCalcRaw(e.target.value)}
-                                className="flex-1 min-h-[44px] px-3 text-[16px] bg-[#FFFFFF] border border-[#C4C7C5] rounded-[12px] text-[#1F1F1F] outline-none focus:border-2 focus:border-[#E05A4F]"
+                                className="flex-1 min-h-[44px] px-3 text-[16px] bg-[var(--sigre-surface)] border border-[var(--sigre-border)] rounded-[12px] text-[var(--sigre-ink)] outline-none focus:border-2 focus:border-[var(--sigre-accent)]"
                               />
                               <button
                                 type="button"
@@ -4090,7 +4482,7 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = React.memo(({
                                   setMacCalcRowKey(null);
                                   setMacCalcRaw('');
                                 }}
-                                className="min-h-[44px] px-4 rounded-full bg-[#E05A4F] text-white text-[13px] font-bold cursor-pointer"
+                                className="min-h-[44px] px-4 rounded-full bg-[var(--sigre-accent)] text-white text-[13px] font-bold cursor-pointer"
                               >
                                 Aplicar
                               </button>
@@ -4099,7 +4491,7 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = React.memo(({
 
                           {showQualCol && (
                             <div>
-                              <label className="block text-[11px] font-semibold text-[#5F6368] mb-1">
+                              <label className="block text-[11px] font-semibold text-[var(--sigre-muted)] mb-1">
                                 Avaliação Qualitativa
                               </label>
                               <select
@@ -4117,10 +4509,10 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = React.memo(({
                                     },
                                   }));
                                 }}
-                                className={`w-full min-h-[48px] px-3 bg-[#FFFFFF] border rounded-[12px] text-[16px] font-semibold outline-none focus:border-2 focus:border-[#E05A4F] disabled:bg-[#F3F5F8] disabled:text-[#5F6368] ${
+                                className={`w-full min-h-[48px] px-3 bg-[var(--sigre-surface)] border rounded-[12px] text-[16px] font-semibold outline-none focus:border-2 focus:border-[var(--sigre-accent)] disabled:bg-[var(--sigre-bg)] disabled:text-[var(--sigre-muted)] ${
                                   effectiveQual === 'Insuficiente'
-                                    ? 'border-[#E05A4F] text-[#C94237]'
-                                    : 'border-[#C4C7C5] text-[#1F1F1F]'
+                                    ? 'border-[var(--sigre-accent)] text-[var(--sigre-accent-hover)]'
+                                    : 'border-[var(--sigre-border)] text-[var(--sigre-ink)]'
                                 }`}
                               >
                                 <option value="">Selecionar…</option>
@@ -4134,13 +4526,13 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = React.memo(({
                           )}
 
                           {showSpecialExamsPanel && (
-                            <div className="pt-2.5 border-t border-[#E1E3E8] space-y-2.5">
-                              <span className="block text-[11px] font-bold uppercase tracking-wide text-[#5F6368]">
+                            <div className="pt-2.5 border-t border-[var(--sigre-border)] space-y-2.5">
+                              <span className="block text-[11px] font-bold uppercase tracking-wide text-[var(--sigre-muted)]">
                                 Época Especial & Apreciação
                               </span>
                               <div className="grid grid-cols-3 gap-2">
                                 <div>
-                                  <label className="block text-[11px] font-semibold text-[#5F6368] mb-1">Recurso</label>
+                                  <label className="block text-[11px] font-semibold text-[var(--sigre-muted)] mb-1">Recurso</label>
                                   <input
                                     type="number"
                                     inputMode="decimal"
@@ -4150,11 +4542,11 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = React.memo(({
                                     value={currentExam.exameRecurso ?? ''}
                                     placeholder="—"
                                     onChange={(e) => updateExamNumberMobile('exameRecurso', e.target.value)}
-                                    className="w-full min-h-[44px] px-2 bg-[#FFFFFF] border border-[#C4C7C5] rounded-[12px] text-[16px] font-mono font-bold text-center text-[#1F1F1F]"
+                                    className="w-full min-h-[44px] px-2 bg-[var(--sigre-surface)] border border-[var(--sigre-border)] rounded-[12px] text-[16px] font-mono font-bold text-center text-[var(--sigre-ink)]"
                                   />
                                 </div>
                                 <div>
-                                  <label className="block text-[11px] font-semibold text-[#5F6368] mb-1">Extraord.</label>
+                                  <label className="block text-[11px] font-semibold text-[var(--sigre-muted)] mb-1">Extraord.</label>
                                   <input
                                     type="number"
                                     inputMode="decimal"
@@ -4164,11 +4556,11 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = React.memo(({
                                     value={currentExam.exameExtraordinario ?? ''}
                                     placeholder="—"
                                     onChange={(e) => updateExamNumberMobile('exameExtraordinario', e.target.value)}
-                                    className="w-full min-h-[44px] px-2 bg-[#FFFFFF] border border-[#C4C7C5] rounded-[12px] text-[16px] font-mono font-bold text-center text-[#1F1F1F]"
+                                    className="w-full min-h-[44px] px-2 bg-[var(--sigre-surface)] border border-[var(--sigre-border)] rounded-[12px] text-[16px] font-mono font-bold text-center text-[var(--sigre-ink)]"
                                   />
                                 </div>
                                 <div>
-                                  <label className="block text-[11px] font-semibold text-[#5F6368] mb-1">Melhoria</label>
+                                  <label className="block text-[11px] font-semibold text-[var(--sigre-muted)] mb-1">Melhoria</label>
                                   <input
                                     type="number"
                                     inputMode="decimal"
@@ -4178,13 +4570,13 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = React.memo(({
                                     value={currentExam.exameMelhoria ?? ''}
                                     placeholder="—"
                                     onChange={(e) => updateExamNumberMobile('exameMelhoria', e.target.value)}
-                                    className="w-full min-h-[44px] px-2 bg-[#FFFFFF] border border-[#C4C7C5] rounded-[12px] text-[16px] font-mono font-bold text-center text-[#1F1F1F]"
+                                    className="w-full min-h-[44px] px-2 bg-[var(--sigre-surface)] border border-[var(--sigre-border)] rounded-[12px] text-[16px] font-mono font-bold text-center text-[var(--sigre-ink)]"
                                   />
                                 </div>
                               </div>
                               <div className="grid grid-cols-2 gap-2">
                                 <div>
-                                  <label className="block text-[11px] font-semibold text-[#5F6368] mb-1">Combinado N1</label>
+                                  <label className="block text-[11px] font-semibold text-[var(--sigre-muted)] mb-1">Combinado N1</label>
                                   <input
                                     type="number"
                                     inputMode="decimal"
@@ -4194,11 +4586,11 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = React.memo(({
                                     value={currentExam.notaCombinada1 ?? ''}
                                     placeholder="N1"
                                     onChange={(e) => updateExamNumberMobile('notaCombinada1', e.target.value)}
-                                    className="w-full min-h-[44px] px-2 bg-[#FFFFFF] border border-[#C4C7C5] rounded-[12px] text-[16px] font-mono font-bold text-center text-[#1F1F1F]"
+                                    className="w-full min-h-[44px] px-2 bg-[var(--sigre-surface)] border border-[var(--sigre-border)] rounded-[12px] text-[16px] font-mono font-bold text-center text-[var(--sigre-ink)]"
                                   />
                                 </div>
                                 <div>
-                                  <label className="block text-[11px] font-semibold text-[#5F6368] mb-1">Combinado N2</label>
+                                  <label className="block text-[11px] font-semibold text-[var(--sigre-muted)] mb-1">Combinado N2</label>
                                   <input
                                     type="number"
                                     inputMode="decimal"
@@ -4208,12 +4600,12 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = React.memo(({
                                     value={currentExam.notaCombinada2 ?? ''}
                                     placeholder="N2"
                                     onChange={(e) => updateExamNumberMobile('notaCombinada2', e.target.value)}
-                                    className="w-full min-h-[44px] px-2 bg-[#FFFFFF] border border-[#C4C7C5] rounded-[12px] text-[16px] font-mono font-bold text-center text-[#1F1F1F]"
+                                    className="w-full min-h-[44px] px-2 bg-[var(--sigre-surface)] border border-[var(--sigre-border)] rounded-[12px] text-[16px] font-mono font-bold text-center text-[var(--sigre-ink)]"
                                   />
                                 </div>
                               </div>
                               <div>
-                                <label className="block text-[11px] font-semibold text-[#5F6368] mb-1">
+                                <label className="block text-[11px] font-semibold text-[var(--sigre-muted)] mb-1">
                                   Apreciação Descritiva (Art. 16.º)
                                 </label>
                                 <input
@@ -4230,7 +4622,7 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = React.memo(({
                                       },
                                     }));
                                   }}
-                                  className="w-full min-h-[44px] px-3 bg-[#FFFFFF] border border-[#C4C7C5] rounded-[12px] text-[16px] text-[#1F1F1F]"
+                                  className="w-full min-h-[44px] px-3 bg-[var(--sigre-surface)] border border-[var(--sigre-border)] rounded-[12px] text-[16px] text-[var(--sigre-ink)]"
                                 />
                               </div>
                             </div>
@@ -4244,20 +4636,24 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = React.memo(({
             })()}
           </div>
 
-          {/* Rodapé com Acções de Gravação e Sincronização (Sticky no Mobile < 768px) */}
-          <div className="p-4 border-t border-[#E1E3E8] md:border-[#E8E8ED] flex flex-col-reverse sm:flex-row sm:flex-wrap items-stretch sm:items-center justify-between gap-2.5 sm:gap-3 bg-[#FFFFFF] md:bg-[#F8F9FA] max-md:sticky max-md:bottom-[calc(88px+env(safe-area-inset-bottom,0px))] max-md:z-20 max-md:bg-[#FFFFFF]/95 max-md:backdrop-blur-sm max-md:shadow-[0_-4px_16px_rgba(0,0,0,0.06)]">
-            <button
-              type="button"
-              onClick={() => {
-                setActiveWorkspaceTab('alunos');
-                setIsGradeModalOpen(false);
-              }}
-              className="min-h-[46px] md:min-h-0 text-[13.5px] md:text-xs font-bold text-[#1F1F1F] md:text-[#6E6E73] hover:text-[#232529] px-4 py-2 rounded-full border border-[#C4C7C5] md:border-0 hover:bg-[#F3F5F8] transition-colors cursor-pointer"
+          {/* Keyboard Accessory Bar compacta (h-12) quando o teclado virtual está aberto no mobile (< 768px) */}
+          {isKeyboardOpen && (
+            <div
+              className="md:hidden fixed left-0 right-0 z-40 h-12 px-3 bg-[var(--sigre-surface)]/95 backdrop-blur-md border-t border-[var(--sigre-border)] shadow-[0_-4px_16px_rgba(0,0,0,0.08)] flex items-center justify-between gap-2"
+              style={{ bottom: `${keyboardInset}px` }}
             >
-              Ver Lista de Alunos
-            </button>
-            <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-2.5">
               <button
+                id="btn-mobile-next-student-grade"
+                type="button"
+                disabled={safeConsolidatedStudents.length === 0 || !canEditCurrentMiniPauta}
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={handleFocusNextGradeStudent}
+                className="h-9 px-3.5 rounded-full border border-[var(--sigre-border)] bg-[var(--sigre-bg)] text-[13px] font-semibold text-[var(--sigre-ink)] hover:border-[#1E2024]/30 active:scale-[0.97] transition-all duration-150 disabled:opacity-40 cursor-pointer"
+              >
+                {isAtLastGradeStudent ? 'Concluir' : 'Próximo aluno ↵'}
+              </button>
+              <button
+                id="btn-mobile-save-grades-accessory"
                 type="button"
                 disabled={
                   isSavingGrades ||
@@ -4265,403 +4661,71 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = React.memo(({
                   !hasMandatoryGradeFilters ||
                   safeConsolidatedStudents.length === 0
                 }
-                onClick={async () => {
-                  if (
-                    isSavingGrades ||
-                    !canEditCurrentMiniPauta ||
-                    !hasMandatoryGradeFilters ||
-                    safeConsolidatedStudents.length === 0
-                  ) {
-                    return;
-                  }
-                  setIsSavingGrades(true);
-                  setGradeSaveError(null);
-                  setGradeSaveNotification(null);
-                  try {
-                  const modalScale = getGradingScaleForClass(selectedMiniPautaClasse);
-                  const evalRule = getEvaluationRule({ classe: selectedMiniPautaClasse });
-                  const examClassActive = isNationalExamClass(selectedMiniPautaClasse);
-                  const resolvedSchoolName =
-                    effectiveSchoolName ||
-                    activeConsolidatedPauta?.schoolName ||
-                    '';
-
-                  const validationInputs: Array<{
-                    studentName: string;
-                    scores: Array<{ label: string; value: number | null | undefined }>;
-                    qualitativa?: string | null;
-                    hasAnyNumericScore?: boolean;
-                  }> = [];
-
-                  const rows = safeConsolidatedStudents.map((stu, idx) => {
-                    const existingDisc = stu?.byDiscipline?.[selectedDiscipline];
-                    const prevT1 = existingDisc?.t1
-                      ? {
-                          mac: existingDisc.t1.mac,
-                          nt: existingDisc.t1.npt ?? existingDisc.t1.nt ?? 0,
-                          faltasInjustificadas: existingDisc.t1.faltasInjustificadas ?? 0,
-                          qualitativa: existingDisc.t1.qualitativa || '',
-                          qualitativaManual: Boolean(existingDisc.t1.qualitativaManual),
-                        }
-                      : { mac: 0, nt: 0, faltasInjustificadas: 0, qualitativa: '' as QualitativeGradeLabel | '', qualitativaManual: false };
-                    const prevT2 = existingDisc?.t2
-                      ? {
-                          mac: existingDisc.t2.mac,
-                          nt: existingDisc.t2.npt ?? existingDisc.t2.nt ?? 0,
-                          faltasInjustificadas: existingDisc.t2.faltasInjustificadas ?? 0,
-                          qualitativa: existingDisc.t2.qualitativa || '',
-                          qualitativaManual: Boolean(existingDisc.t2.qualitativaManual),
-                        }
-                      : { mac: 0, nt: 0, faltasInjustificadas: 0, qualitativa: '' as QualitativeGradeLabel | '', qualitativaManual: false };
-                    const prevT3 = existingDisc?.t3
-                      ? {
-                          mac: existingDisc.t3.mac,
-                          nt: existingDisc.t3.npt ?? existingDisc.t3.nt ?? 0,
-                          faltasInjustificadas: existingDisc.t3.faltasInjustificadas ?? 0,
-                          qualitativa: existingDisc.t3.qualitativa || '',
-                          qualitativaManual: Boolean(existingDisc.t3.qualitativaManual),
-                        }
-                      : { mac: 0, nt: 0, faltasInjustificadas: 0, qualitativa: '' as QualitativeGradeLabel | '', qualitativaManual: false };
-
-                    const getTrimInput = (
-                      trim: 'I' | 'II' | 'III',
-                      fallback: {
-                        mac: number;
-                        nt: number;
-                        faltasInjustificadas?: number;
-                        qualitativa?: QualitativeGradeLabel | '';
-                        qualitativaManual?: boolean;
-                      }
-                    ) => {
-                      const key = `${stu.studentId || stu.nomeCompleto}::${selectedMiniPautaClasse}::${selectedMiniPautaTurma}::${selectedDiscipline}::${trim}`;
-                      return gradeInputs[key] ?? fallback;
-                    };
-
-                    const t1Input = getTrimInput('I', prevT1);
-                    const t2Input = getTrimInput('II', prevT2);
-                    const t3Input = getTrimInput('III', prevT3);
-
-                    const examKey = `${stu.studentId || stu.nomeCompleto}::${selectedMiniPautaClasse}::${selectedMiniPautaTurma}::${selectedDiscipline}`;
-                    const examState = extraExamInputs[examKey] ?? {
-                      exameNacional: existingDisc?.exameNacional ?? null,
-                      isExameCombinado: Boolean(existingDisc?.isExameCombinado),
-                      notaCombinada1: existingDisc?.notaCombinada1 ?? null,
-                      notaCombinada2: existingDisc?.notaCombinada2 ?? null,
-                      exameRecurso: existingDisc?.exameRecurso ?? null,
-                      exameExtraordinario: existingDisc?.exameExtraordinario ?? null,
-                      exameMelhoria: existingDisc?.exameMelhoria ?? null,
-                      apreciacaoDescritiva: existingDisc?.apreciacaoDescritiva ?? '',
-                    };
-
-                    const mt1 = calcMT(t1Input.mac, t1Input.nt);
-                    const mt2 = calcMT(t2Input.mac, t2Input.nt);
-                    const mt3 =
-                      examClassActive && t3Input.nt <= 0
-                        ? calcOfficialMT3ExamClass(mt1, mt2, t3Input.mac)
-                        : calcMT(t3Input.mac, t3Input.nt);
-
-                    const resolveTrimQual = (
-                      inp: { qualitativa?: QualitativeGradeLabel | ''; qualitativaManual?: boolean },
-                      mtVal: number
-                    ): { qualitativa?: QualitativeGradeLabel | ''; qualitativaManual?: boolean } => {
-                      if (!modalScale.showQualitative) return {};
-                      if (inp.qualitativaManual) {
-                        return { qualitativa: inp.qualitativa || '', qualitativaManual: true };
-                      }
-                      const resolved = inp.qualitativa || (mtVal > 0 ? suggestQualitativeFromScore(mtVal, 10) : '');
-                      return resolved ? { qualitativa: resolved, qualitativaManual: false } : {};
-                    };
-
-                    const q1 = resolveTrimQual(t1Input, mt1);
-                    const q2 = resolveTrimQual(t2Input, mt2);
-                    const q3 = resolveTrimQual(t3Input, mt3);
-
-                    const activeTrimKey = `${stu.studentId || stu.nomeCompleto}::${selectedMiniPautaClasse}::${selectedMiniPautaTurma}::${selectedDiscipline}::${selectedTrimestre}`;
-                    const activeRawMac = rawGradeStrings[`${activeTrimKey}::mac`];
-                    const activeRawNt = rawGradeStrings[`${activeTrimKey}::nt`];
-                    const activeTrimInput =
-                      selectedTrimestre === 'I' ? t1Input : selectedTrimestre === 'II' ? t2Input : t3Input;
-                    const activeTrimQual =
-                      selectedTrimestre === 'I' ? q1.qualitativa : selectedTrimestre === 'II' ? q2.qualitativa : q3.qualitativa;
-
-                    const parsedRawMac =
-                      activeRawMac !== undefined && activeRawMac.trim() !== ''
-                        ? parseFloat(activeRawMac.replace(',', '.'))
-                        : activeTrimInput.mac;
-                    const parsedRawNt =
-                      activeRawNt !== undefined && activeRawNt.trim() !== ''
-                        ? parseFloat(activeRawNt.replace(',', '.'))
-                        : activeTrimInput.nt;
-
-                    validationInputs.push({
-                      studentName: stu.nomeCompleto,
-                      scores: [
-                        { label: 'MAC', value: parsedRawMac },
-                        { label: 'NPT', value: parsedRawNt },
-                        ...(examClassActive && selectedTrimestre === 'III' && examState.exameNacional !== null
-                          ? [{ label: 'EN', value: examState.exameNacional }]
-                          : []),
-                      ],
-                      qualitativa: activeTrimQual || '',
-                      hasAnyNumericScore: activeTrimInput.mac > 0 || activeTrimInput.nt > 0,
-                    });
-
-                    const submittedSet = Array.from(
-                      new Set<'I' | 'II' | 'III'>([
-                        ...(existingDisc?.trimestresSubmetidos || []),
-                        selectedTrimestre,
-                      ])
-                    );
-
-                    const hasComb =
-                      Boolean(examState.isExameCombinado) &&
-                      ((examState.notaCombinada1 ?? 0) > 0 || (examState.notaCombinada2 ?? 0) > 0);
-                    const mecVal = hasComb
-                      ? calcOfficialMEC(examState.notaCombinada1 ?? 0, examState.notaCombinada2 ?? 0)
-                      : null;
-                    const mfedVal =
-                      examClassActive && (examState.exameNacional ?? 0) > 0
-                        ? calcOfficialMFED(mt3, examState.exameNacional ?? 0, selectedMiniPautaClasse)
-                        : null;
-
-                    const baseFinal = hasComb && mecVal
-                      ? calcOfficialMFDCombined(t1Input.mac, t2Input.mac, t3Input.mac, mecVal)
-                      : mfedVal
-                      ? mfedVal
-                      : calcMFD(mt1, mt2, mt3, submittedSet);
-
-                    const mfd = applySpecialExamOverride(baseFinal, {
-                      exameRecurso: examState.exameRecurso,
-                      exameExtraordinario: examState.exameExtraordinario,
-                      exameMelhoria: examState.exameMelhoria,
-                    });
-                    const passed = isPassingGradeForClass(mfd, selectedMiniPautaClasse);
-
-                    return {
-                      studentId: stu.studentId,
-                      numero: idx + 1,
-                      codigo: stu.codigo || `SIGRE-${String(idx + 1).padStart(3, '0')}`,
-                      nomeCompleto: stu.nomeCompleto,
-                      genero: stu.genero,
-                      sala: stu.sala || activeTurmaInfo.sala,
-                      t1: {
-                        mac: t1Input.mac,
-                        nt: t1Input.nt,
-                        npt: t1Input.nt,
-                        mt: mt1,
-                        faltasInjustificadas: t1Input.faltasInjustificadas ?? 0,
-                        ...q1,
-                      },
-                      t2: {
-                        mac: t2Input.mac,
-                        nt: t2Input.nt,
-                        npt: t2Input.nt,
-                        mt: mt2,
-                        faltasInjustificadas: t2Input.faltasInjustificadas ?? 0,
-                        ...q2,
-                      },
-                      t3: {
-                        mac: t3Input.mac,
-                        nt: t3Input.nt,
-                        npt: t3Input.nt,
-                        mt: mt3,
-                        faltasInjustificadas: t3Input.faltasInjustificadas ?? 0,
-                        ...q3,
-                      },
-                      exameNacional: examState.exameNacional ?? null,
-                      isExameCombinado: hasComb,
-                      notaCombinada1: examState.notaCombinada1 ?? null,
-                      notaCombinada2: examState.notaCombinada2 ?? null,
-                      mec: mecVal,
-                      mfed: mfedVal,
-                      exameRecurso: examState.exameRecurso ?? null,
-                      exameExtraordinario: examState.exameExtraordinario ?? null,
-                      exameMelhoria: examState.exameMelhoria ?? null,
-                      apreciacaoDescritiva: examState.apreciacaoDescritiva || undefined,
-                      mfd,
-                      observacao: mfd <= 0 ? 'Em Avaliação' : passed ? 'Transita' : 'Não Transita',
-                    };
-                  });
-
-                  const validationResult = validateMiniPautaRows(evalRule, validationInputs, {
-                    isSubmitting: true,
-                  });
-                  if (!validationResult.valid) {
-                    setGradeSaveError(validationResult.errors.slice(0, 3).join(', '));
-                    return;
-                  }
-
-                  const targetPrefix = `::${selectedMiniPautaClasse}::${selectedMiniPautaTurma}::${selectedDiscipline}`;
-                  const sanitizedPayload = sanitizeMiniPautaPayloadForSubmit(
-                    {
-                      id: buildCanonicalMiniPautaId(
-                        resolvedSchoolName,
-                        selectedMiniPautaClasse,
-                        selectedMiniPautaTurma,
-                        selectedDiscipline,
-                        activeRegimePedagogico
-                      ),
-                      teacherId: activeTeacherId,
-                      teacherName: activeTeacherName,
-                      schoolName: resolvedSchoolName,
-                      classe: selectedMiniPautaClasse,
-                      turma: selectedMiniPautaTurma,
-                      sala: activeTurmaInfo?.sala || 'Sala 01',
-                      turno: activeTurmaInfo?.turno || 'Manhã',
-                      anoLectivo: '2026/2027',
-                      ...(activeRegimePedagogico
-                        ? {
-                            regimePedagogico: activeRegimePedagogico,
-                            regime_pedagogico: activeRegimePedagogico,
-                            nivelEnsino:
-                              activeRegimePedagogico === 'MONODOCENCIA_ASSISTIDA'
-                                ? 'primario_monodocencia_assistida'
-                                : 'primario_regular',
-                          }
-                        : {}),
-                      regimeClasse: isFifthOrSixthClass(selectedMiniPautaClasse)
-                        ? activeRegimePedagogico === 'MONODOCENCIA_ASSISTIDA'
-                          ? 'monodocencia_coadjuvada'
-                          : 'pluridocente'
-                        : [
-                            '7ª Classe',
-                            '8ª Classe',
-                            '9ª Classe',
-                            '10ª Classe',
-                            '11ª Classe',
-                            '12ª Classe',
-                            '13ª Classe',
-                            'Módulo 1',
-                            'Módulo 2',
-                            'Módulo 3',
-                          ].includes(selectedMiniPautaClasse)
-                        ? 'pluridocente'
-                        : 'monodocente',
-                      disciplina: selectedDiscipline,
-                      escalaAvaliacao: modalScale.escalaCodigo,
-                      trimestresSubmetidos: [selectedTrimestre],
-                      status: 'submetida',
-                      updatedAt: new Date().toISOString(),
-                      _updatedAt: Date.now(),
-                      rows,
-                    } as any,
-                    { maxNumeric: modalScale.maxNumeric, requireAtLeastOneRow: true }
-                  );
-
-                  if (!sanitizedPayload.ok || !sanitizedPayload.sanitizedRecord) {
-                    const errMsg =
-                      sanitizedPayload.errors.join(', ') ||
-                      'Dados de notas inválidos antes da gravação.';
-                    setGradeSaveError(errMsg);
-                    showGlobalSaveToast('error', errMsg);
-                    return;
-                  }
-
-                  const saveRes = await saveTeacherMiniPautaAsync(
-                    sanitizedPayload.sanitizedRecord,
-                    { activeTrimestre: selectedTrimestre }
-                  );
-
-                  if (!saveRes.ok) {
-                    const codePrefix = saveRes.code ? `[${saveRes.code}] ` : '';
-                    const errMsg = `${codePrefix}${saveRes.error || 'Falha ao confirmar gravação das notas no Supabase. As notas digitadas foram preservadas.'}`;
-                    setGradeSaveError(errMsg);
-                    showGlobalSaveToast('error', errMsg);
-                    return;
-                  }
-
-                  setGradeInputs((prev) => {
-                    const next: typeof prev = {};
-                    Object.entries(prev).forEach(([k, val]) => {
-                      if (!k.includes(`${targetPrefix}::`)) next[k] = val;
-                    });
-                    return next;
-                  });
-                  setExtraExamInputs((prev) => {
-                    const next: typeof prev = {};
-                    Object.entries(prev).forEach(([k, val]) => {
-                      if (!k.endsWith(targetPrefix)) next[k] = val;
-                    });
-                    return next;
-                  });
-                  setRawGradeStrings((prev) => {
-                    const next: typeof prev = {};
-                    Object.entries(prev).forEach(([k, val]) => {
-                      if (!k.includes(`${targetPrefix}::`)) next[k] = val;
-                    });
-                    return next;
-                  });
-                  setMiniPautasVersion((v) => v + 1);
-                  const okMsg = `Notas do ${selectedTrimestre}º Trimestre de ${selectedDiscipline} (${selectedMiniPautaClasse}, ${selectedMiniPautaTurma}, ${modalScale.badgeText}) guardadas e sincronizadas!`;
-                  setGradeSaveNotification(okMsg);
-                  showGlobalSaveToast('success', okMsg);
-                  setTimeout(() => {
-                    setGradeSaveNotification(null);
-                  }, 4500);
-                  } catch (err: any) {
-                    console.error('[TeacherClassPage] Erro inesperado ao gravar notas:', err);
-                    const errMsg =
-                      err?.message ||
-                      'Erro inesperado de rede ao gravar as notas. Os valores digitados continuam preservados no ecrã.';
-                    setGradeSaveError(errMsg);
-                    showGlobalSaveToast('error', errMsg);
-                  } finally {
-                    setIsSavingGrades(false);
-                  }
-                }}
-                className="w-full sm:w-auto min-h-[48px] md:min-h-0 inline-flex items-center justify-center gap-1.5 text-[14.5px] md:text-xs font-bold text-white bg-[#E05A4F] md:bg-[#E05A4F] hover:brightness-95 disabled:opacity-50 disabled:cursor-not-allowed px-5 py-2.5 rounded-full transition-all cursor-pointer active:scale-95"
+                onClick={handleSaveConsolidatedGrades}
+                className="h-9 px-4 rounded-full bg-[#E05A4F] hover:bg-[#C94237] text-white text-[13px] font-semibold shadow-xs active:scale-[0.97] transition-all duration-150 disabled:opacity-40 cursor-pointer"
               >
-                <Save className="w-4 h-4 md:w-3.5 md:h-3.5 text-white" />
-                <span>{isSavingGrades ? 'A gravar no servidor...' : `Guardar Notas (${selectedTrimestre}º Trimestre)`}</span>
+                {isSavingGrades ? 'A gravar...' : 'Guardar notas'}
               </button>
+            </div>
+          )}
 
-              {/* Submeter para Direcção (rascunho) ou Reenviar após correcção (devolvida) */}
+          {/* Rodapé com Acções de Gravação e Sincronização (Sticky no Mobile < 768px quando teclado fechado) */}
+          <div
+            className={`p-4 border-t border-[var(--sigre-border)] md:border-[var(--sigre-border)] flex flex-col-reverse sm:flex-row sm:flex-wrap items-stretch sm:items-center justify-between gap-2.5 sm:gap-3 bg-[var(--sigre-surface)] md:bg-[var(--sigre-bg)] max-md:sticky max-md:bottom-[calc(88px+env(safe-area-inset-bottom,0px))] max-md:z-20 max-md:bg-[var(--sigre-surface)]/95 max-md:backdrop-blur-sm max-md:shadow-[0_-4px_16px_rgba(0,0,0,0.06)] ${
+              isKeyboardOpen ? 'max-md:hidden' : ''
+            }`}
+          >
+            <button
+              type="button"
+              onClick={() => {
+                triggerHaptic('selection');
+                setActiveWorkspaceTab('alunos');
+                setIsGradeModalOpen(false);
+              }}
+              className="min-h-[46px] md:min-h-0 text-[13.5px] md:text-xs font-bold text-[var(--sigre-ink)] md:text-[var(--sigre-muted)] hover:text-[var(--sigre-ink)] px-4 py-2 rounded-full border border-[var(--sigre-border)] md:border-0 hover:bg-[var(--sigre-bg)] active:scale-[0.97] transition-all duration-150 cursor-pointer"
+            >
+              Ver Lista de Alunos
+            </button>
+            <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-2.5">
+              <ActionProgressButton
+                type="button"
+                variant="primary"
+                icon="save"
+                isLoading={isSavingGrades}
+                loadingLabel="A gravar notas..."
+                label={`Guardar Notas (${selectedTrimestre}º Trimestre)`}
+                disabled={
+                  isSavingGrades ||
+                  !canEditCurrentMiniPauta ||
+                  !hasMandatoryGradeFilters ||
+                  safeConsolidatedStudents.length === 0
+                }
+                className="max-md:w-full max-md:h-12 max-md:text-[14.5px]"
+                onClick={handleSaveConsolidatedGrades}
+              />
+
+              {/* Submeter para Direcção (rascunho) — abre Conferência Pré-Envio + Ritual de Selagem */}
               {existingMiniPautaForTarget && currentWorkflowStatus === 'rascunho' && (
                 <ActionProgressButton
                   type="button"
                   isLoading={isSubmittingWorkflow}
                   disabled={!canEditCurrentMiniPauta || isSavingGrades}
-                  label="Submeter para Direcção"
-                  loadingLabel="A submeter..."
-                  icon="send"
+                  label="Submeter Mini-Pauta à Direcção"
+                  loadingLabel="A selar mini-pauta..."
+                  icon="verified"
                   className="max-md:w-full max-md:h-12 max-md:text-[14.5px]"
-                  onClick={async () => {
-                    if (!existingMiniPautaForTarget) return;
-                    setIsSubmittingWorkflow(true);
-                    showGlobalSaveSpinner('A submeter mini-pauta para a Direcção...');
-                    try {
-                      const res = await transitionMiniPautaWorkflow({
-                        record: existingMiniPautaForTarget,
-                        trimestre: selectedTrimestre,
-                        action: 'submeter',
-                        user: currentUser,
-                        schoolId: effectiveSchoolId,
-                      });
-                      if (!res.ok) {
-                        setGradeSaveError(res.error || 'Não foi possível submeter a mini-pauta.');
-                        return;
-                      }
-                      setWorkflowVersion((v) => v + 1);
-                      showGlobalSaveToast(
-                        'success',
-                        'Mini-pauta submetida para a Direcção. Edição bloqueada até revisão.'
-                      );
-                    } finally {
-                      setIsSubmittingWorkflow(false);
-                      hideGlobalSaveSpinner();
-                    }
-                  }}
+                  onClick={() => setIsPreSubmitModalOpen(true)}
                 />
               )}
 
               {existingMiniPautaForTarget && currentWorkflowStatus === 'devolvida' && (
-                <div className="w-full mt-2 pt-3 border-t border-[#E1E3E8] md:border-[#E8E8ED] flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
+                <div className="w-full mt-2 pt-3 border-t border-[var(--sigre-border)] md:border-[var(--sigre-border)] flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
                   <input
                     type="text"
                     value={teacherCorrectionReply}
                     onChange={(e) => setTeacherCorrectionReply(e.target.value)}
                     placeholder="Nota curta de correcção para a Direcção (opcional)..."
-                    className="flex-1 min-h-[48px] md:min-h-0 md:h-10 px-3.5 rounded-[12px] md:rounded-full bg-[#FFFFFF] md:bg-[#F3F5F8] border border-[#C4C7C5] md:border-0 text-[16px] md:text-xs font-medium text-[#1F1F1F] md:text-[#232529] placeholder:text-[#5F6368] md:placeholder:text-[#6E6E73] outline-none focus:bg-white focus:border-2 focus:border-[#E05A4F] md:focus:border-0 md:focus:ring-2 md:focus:ring-[#E05A4F]/25"
+                    className="flex-1 min-h-[48px] md:min-h-0 md:h-10 px-3.5 rounded-[12px] md:rounded-full bg-[var(--sigre-surface)] md:bg-[var(--sigre-bg)] border border-[var(--sigre-border)] md:border-0 text-[16px] md:text-xs font-medium text-[var(--sigre-ink)] md:text-[var(--sigre-ink)] placeholder:text-[var(--sigre-muted)] md:placeholder:text-[var(--sigre-muted)] outline-none focus:bg-white focus:border-2 focus:border-[var(--sigre-accent)] md:focus:border-0 md:focus:ring-2 md:focus:ring-[var(--sigre-accent)]/25"
                   />
                   <ActionProgressButton
                     type="button"
@@ -4790,6 +4854,220 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = React.memo(({
           />
         </Suspense>
       )}
+      {/* Modal de Conferência Pré-Envio da Mini-Pauta (Fase 3 — Ritual de Submissão) */}
+      {(() => {
+        const rowsForDiag = safeArray(existingMiniPautaForTarget?.rows);
+        const totalAlunos = Math.max(activeTurmaStudents.length, rowsForDiag.length);
+        let avaliados = 0;
+        let positivas = 0;
+        let negativas = 0;
+        let somaNotas = 0;
+
+        rowsForDiag.forEach((row: any) => {
+          const trimObj =
+            selectedTrimestre === 'I'
+              ? row?.t1
+              : selectedTrimestre === 'II'
+                ? row?.t2
+                : row?.t3;
+          const score = Number(trimObj?.mt ?? row?.mfd ?? 0);
+          const hasQual = Boolean(trimObj?.qualitativa && String(trimObj.qualitativa).trim());
+          const isEvaluated = score > 0 || hasQual;
+          if (!isEvaluated) return;
+          avaliados += 1;
+          somaNotas += score;
+          if (isPassingGradeForClass(score, selectedMiniPautaClasse)) {
+            positivas += 1;
+          } else {
+            negativas += 1;
+          }
+        });
+
+        const pendentes = Math.max(0, totalAlunos - avaliados);
+        const avgNumeric = avaliados > 0 ? somaNotas / avaliados : 0;
+        const mediaTurmaFormatada =
+          avaliados > 0 ? formatGradeForClass(avgNumeric, selectedMiniPautaClasse) : '—';
+        const turmaLabel = `${selectedMiniPautaClasse} ${selectedMiniPautaTurma}`;
+
+        const handleConfirmSubmitMiniPauta = async () => {
+          if (!existingMiniPautaForTarget) return;
+          setIsSubmittingWorkflow(true);
+          showGlobalSaveSpinner('A selar e enviar mini-pauta para a Direcção...');
+          try {
+            const res = await transitionMiniPautaWorkflow({
+              record: existingMiniPautaForTarget,
+              trimestre: selectedTrimestre,
+              action: 'submeter',
+              user: currentUser,
+              schoolId: effectiveSchoolId,
+            });
+            if (!res.ok) {
+              setGradeSaveError(res.error || 'Não foi possível submeter a mini-pauta.');
+              return;
+            }
+            const timestampIso =
+              res.workflow?.historico?.[0]?.timestamp || new Date().toISOString();
+            const authenticityCode = generateSigreAuthenticityCode({
+              classe: selectedMiniPautaClasse,
+              turma: selectedMiniPautaTurma,
+              disciplina: selectedDiscipline,
+              periodo: `${selectedTrimestre}T`,
+              schoolName: effectiveSchoolName || schoolName || 'Unidade Escolar',
+              timestampIso,
+            });
+            setWorkflowVersion((v) => v + 1);
+            setIsPreSubmitModalOpen(false);
+            setSealedSubmissionModal({
+              title: `Mini-Pauta de ${selectedDiscipline} (${turmaLabel} · ${selectedTrimestre}º Trimestre) Selada e Enviada à Direcção`,
+              subtitle: `Registo oficial gravado na linha temporal da turma (v${res.workflow?.versao || 1}). A edição permanece protegida até validação da Direcção Escolar.`,
+              authenticityCode,
+              timestampIso,
+              metrics: [
+                { label: 'Alunos Avaliados', value: `${avaliados}/${totalAlunos}`, tone: pendentes > 0 ? 'warning' : 'neutral' },
+                { label: 'Média da Turma', value: mediaTurmaFormatada, tone: 'neutral' },
+                { label: 'Notas Positivas', value: positivas, tone: 'success' },
+                { label: 'Notas Negativas', value: negativas, tone: negativas > 0 ? 'danger' : 'neutral' },
+              ],
+            });
+          } finally {
+            setIsSubmittingWorkflow(false);
+            hideGlobalSaveSpinner();
+          }
+        };
+
+        return (
+          <>
+            <ModalShell
+              id="teacher-minipauta-presubmit-modal"
+              isOpen={isPreSubmitModalOpen}
+              onClose={() => !isSubmittingWorkflow && setIsPreSubmitModalOpen(false)}
+              title="Conferência Pré-Envio da Mini-Pauta"
+              subtitle={`${selectedDiscipline} · ${turmaLabel} · ${selectedTrimestre}º Trimestre`}
+              icon={<SigreIcon name="fact_check" size={20} className="text-[var(--sigre-accent)]" />}
+              maxWidthClass="max-w-lg"
+              closeOnBackdrop={!isSubmittingWorkflow}
+              closeOnEscape={!isSubmittingWorkflow}
+              footer={
+                <>
+                  <button
+                    type="button"
+                    disabled={isSubmittingWorkflow}
+                    onClick={() => setIsPreSubmitModalOpen(false)}
+                    className="h-10 px-4 rounded-full bg-[var(--sigre-bg)] hover:bg-[var(--sigre-border)] text-xs font-semibold text-[var(--sigre-ink)] transition-colors cursor-pointer disabled:opacity-50"
+                  >
+                    Rever Notas
+                  </button>
+                  <ActionProgressButton
+                    type="button"
+                    isLoading={isSubmittingWorkflow}
+                    label="Confirmar e Selar Mini-Pauta"
+                    loadingLabel="A selar e enviar..."
+                    icon="verified"
+                    onClick={handleConfirmSubmitMiniPauta}
+                  />
+                </>
+              }
+            >
+              <div className="space-y-4">
+                <p className="text-[13.5px] text-[var(--sigre-ink-secondary)] leading-relaxed">
+                  Verifique o diagnóstico real da grelha antes de selar e submeter à Direcção Escolar. Após o envio, o registo é autenticado na linha temporal da turma.
+                </p>
+
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                  <div className="rounded-[14px] bg-[var(--sigre-bg)] border border-[var(--sigre-border)] p-3">
+                    <p className="text-[11px] font-semibold text-[var(--sigre-muted)]">Avaliados</p>
+                    <p className="mt-0.5 text-[18px] font-bold text-[var(--sigre-ink)] tabular-nums">
+                      {avaliados}/{totalAlunos}
+                    </p>
+                  </div>
+                  <div className="rounded-[14px] bg-[var(--sigre-bg)] border border-[var(--sigre-border)] p-3">
+                    <p className="text-[11px] font-semibold text-[var(--sigre-muted)]">Pendentes</p>
+                    <p
+                      className={`mt-0.5 text-[18px] font-bold tabular-nums ${
+                        pendentes > 0 ? 'text-[#E05A4F]' : 'text-[#1E2024]'
+                      }`}
+                    >
+                      {pendentes}
+                    </p>
+                  </div>
+                  <div className="rounded-[14px] bg-[var(--sigre-bg)] border border-[var(--sigre-border)] p-3">
+                    <p className="text-[11px] font-semibold text-[var(--sigre-muted)]">Média</p>
+                    <p className="mt-0.5 text-[18px] font-bold text-[var(--sigre-ink)] tabular-nums">
+                      {mediaTurmaFormatada}
+                    </p>
+                  </div>
+                  <div className="rounded-[14px] bg-[var(--sigre-bg)] border border-[var(--sigre-border)] p-3">
+                    <p className="text-[11px] font-semibold text-[var(--sigre-muted)]">Pos. / Neg.</p>
+                    <p className="mt-0.5 text-[16px] font-bold tabular-nums">
+                      <span className="text-[#1E2024]">{positivas}</span>
+                      <span className="text-[var(--sigre-muted)] mx-1">/</span>
+                      <span className={negativas > 0 ? 'text-[#E05A4F]' : 'text-[var(--sigre-muted)]'}>
+                        {negativas}
+                      </span>
+                    </p>
+                  </div>
+                </div>
+
+                {pendentes > 0 ? (
+                  <div className="rounded-[14px] bg-[#FDECEB] border border-[#E05A4F]/25 p-3.5 flex items-start gap-2.5">
+                    <SigreIcon name="warning" size={18} filled className="text-[#E05A4F] shrink-0 mt-0.5" />
+                    <div className="text-[12.5px] text-[#1E2024] leading-relaxed">
+                      <strong className="font-semibold text-[#C94237]">
+                        {pendentes === 1
+                          ? '1 aluno ainda sem nota lançada nesta disciplina.'
+                          : `${pendentes} alunos ainda sem nota lançada nesta disciplina.`}
+                      </strong>{' '}
+                      Pode voltar atrás para preencher os campos em branco ou confirmar o envio mesmo assim se corresponder a alunos transferidos/desistentes.
+                    </div>
+                  </div>
+                ) : (
+                  <div className="rounded-[14px] bg-[#F3F5F8] border border-[#E8E8ED] p-3.5 flex items-start gap-2.5">
+                    <SigreIcon name="check_circle" size={18} filled className="text-[#1E2024] shrink-0 mt-0.5" />
+                    <p className="text-[12.5px] text-[#1E2024] leading-relaxed">
+                      Todos os <strong>{totalAlunos} alunos</strong> possuem avaliação registada neste trimestre. A mini-pauta está pronta para selagem institucional.
+                    </p>
+                  </div>
+                )}
+              </div>
+            </ModalShell>
+
+            {sealedSubmissionModal && (
+              <InstitutionalSealModal
+                isOpen={Boolean(sealedSubmissionModal)}
+                onClose={() => setSealedSubmissionModal(null)}
+                modalId="teacher-minipauta-sealed-modal"
+                badgeLabel="Mini-Pauta Selada e Enviada"
+                variant="success"
+                title={sealedSubmissionModal.title}
+                subtitle={sealedSubmissionModal.subtitle}
+                metrics={sealedSubmissionModal.metrics}
+                signerName={activeTeacherName || 'Docente Titular'}
+                signerRole="Docente Responsável"
+                schoolName={effectiveSchoolName || schoolName || 'Unidade Escolar'}
+                timestampIso={sealedSubmissionModal.timestampIso}
+                authenticityCode={sealedSubmissionModal.authenticityCode}
+                auditNote="Acto registado na linha temporal oficial da mini-pauta (wf.historico) com carimbo de autenticidade SIGRE."
+                primaryAction={{
+                  label: 'Emitir Cópia PDF da Mini-Pauta',
+                  icon: 'picture_as_pdf',
+                  onClick: () => {
+                    setSealedSubmissionModal(null);
+                    setIsPautaPdfModalOpen(true);
+                  },
+                }}
+                secondaryAction={{
+                  label: 'Voltar à Turma',
+                  icon: 'arrow_back',
+                  onClick: () => {
+                    setSealedSubmissionModal(null);
+                    setActiveWorkspaceTab('alunos');
+                  },
+                }}
+              />
+            )}
+          </>
+        );
+      })()}
     </div>
   );
 });

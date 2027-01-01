@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { SigreIcon, type SigreIconHoverEffect } from './SigreIcon';
+export { SigreIcon, type SigreIconHoverEffect };
 import { beginGuardedAction, buildSubmitFingerprint } from '../../utils/submitGuard';
 import {
   resolveNumericZIndex,
@@ -8,6 +9,7 @@ import {
   useModalStackEntry,
 } from '../../utils/modalStack';
 import { useAppEnvironment } from '../../utils/appEnvironment';
+import { triggerHaptic } from '../../utils/haptics';
 
 let openModalScrollLockCount = 0;
 let savedBodyOverflow = '';
@@ -47,16 +49,15 @@ function resolveModalZIndex(zIndexClass: string): string {
 }
 
 /* ==========================================================================
-   SIGRE SHARED UI PRIMITIVES (8-Token Closed Palette)
+   SIGRE SHARED UI PRIMITIVES (Closed Monochrome + Official Coral Palette)
    Tokens:
      Canvas / Card:   #FFFFFF
-     Soft Surface:    #F8F9FA
-     Input / Pill:    #F3F5F8
+     Background/Pill: #F3F5F8
      Hairline Border: #E8E8ED
-     Ink Primary:     #232529
+     Ink Primary:     #1E2024
      Ink Secondary:   #383B42
      Ink Muted:       #6E6E73
-     Brand Coral:     #E05A4F
+     Brand Coral:     #E05A4F / #C94237 / #FDECEB
    ========================================================================== */
 
 /* --------------------------------------------------------------------------
@@ -184,7 +185,11 @@ export const ModalShell: React.FC<ModalShellProps> = ({
       const visibleHeight = vv.height;
       const inset = Math.max(0, Math.round(layoutHeight - (visibleHeight + vv.offsetTop)));
       setKeyboardInset(inset > 60 ? inset : 0);
-      setViewportMaxHeight(Math.max(260, Math.round(visibleHeight * 0.92)));
+      setViewportMaxHeight(
+        effectiveMobileFullScreen
+          ? Math.max(260, Math.round(visibleHeight))
+          : Math.max(260, Math.round(visibleHeight * 0.92))
+      );
     };
 
     updateViewportMetrics();
@@ -196,7 +201,21 @@ export const ModalShell: React.FC<ModalShellProps> = ({
       vv.removeEventListener('scroll', updateViewportMetrics);
       window.removeEventListener('resize', updateViewportMetrics);
     };
-  }, [isOpen]);
+  }, [isOpen, effectiveMobileFullScreen]);
+
+  const handleModalFocusCapture = (e: React.FocusEvent<HTMLDivElement>) => {
+    const target = e.target as HTMLElement | null;
+    if (!target || typeof target.scrollIntoView !== 'function') return;
+    const tag = target.tagName;
+    if (tag !== 'INPUT' && tag !== 'TEXTAREA' && tag !== 'SELECT') return;
+    window.setTimeout(() => {
+      try {
+        target.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+      } catch {
+        // Fallback silencioso em ambientes de teste (jsdom)
+      }
+    }, 120);
+  };
 
   const isMobileViewport = () =>
     typeof window !== 'undefined' && window.innerWidth < 768;
@@ -350,14 +369,14 @@ export const ModalShell: React.FC<ModalShellProps> = ({
       data-no-sheet="true"
       className={`fixed inset-0 ${resolvedZIndex} flex ${
         effectiveMobileFullScreen
-          ? 'items-stretch md:items-center bg-[#FFFFFF] md:bg-[#232529]/50'
-          : 'items-end md:items-center bg-black/45 md:bg-[#232529]/50'
+          ? 'items-stretch md:items-center bg-[#FFFFFF] md:bg-[#1E2024]/50'
+          : 'items-end md:items-center bg-black/45 md:bg-[#1E2024]/50'
       } justify-center md:p-5 overflow-hidden sigre-modal-backdrop-in${
         printClean ? ' print:static print:inset-auto print:p-0 print:bg-white print:overflow-visible print:block' : ''
       }`}
       style={{
         zIndex: stackZIndex,
-        paddingBottom: keyboardInset > 0 ? `${keyboardInset}px` : undefined,
+        paddingBottom: !effectiveMobileFullScreen && keyboardInset > 0 ? `${keyboardInset}px` : undefined,
       }}
       role="dialog"
       aria-modal="true"
@@ -365,11 +384,12 @@ export const ModalShell: React.FC<ModalShellProps> = ({
     >
       <div
         data-native-sheet={effectiveMobileFullScreen ? undefined : 'true'}
+        onFocusCapture={handleModalFocusCapture}
         className={`relative w-full md:w-[94vw] ${resolvedWidth} ${
           effectiveMobileFullScreen
-            ? 'max-md:h-[100dvh] max-md:max-h-[100dvh] max-md:rounded-none max-md:shadow-none max-md:ring-0 md:max-h-[90dvh] md:rounded-[28px] md:shadow-[0_24px_64px_rgba(35,37,41,0.20)] md:ring-1 md:ring-[#232529]/[0.08]'
-            : 'max-md:max-h-[var(--modal-sheet-max-h,92dvh)] md:max-h-[90dvh] rounded-t-[28px] md:rounded-[28px] shadow-[0_-8px_32px_rgba(31,31,31,0.16)] md:shadow-[0_24px_64px_rgba(35,37,41,0.20)] ring-1 ring-[var(--md-outline-variant,#E1E3E8)] md:ring-[#232529]/[0.08]'
-        } bg-[var(--md-bg-base,#FFFFFF)] md:bg-white text-[var(--md-ink-primary,#1F1F1F)] md:text-[#232529] flex flex-col overflow-hidden ${
+            ? 'max-md:h-[var(--modal-sheet-max-h,100dvh)] max-md:max-h-[var(--modal-sheet-max-h,100dvh)] max-md:rounded-none max-md:shadow-none max-md:ring-0 md:max-h-[90dvh] md:rounded-[28px] md:shadow-[var(--shadow-soft-modal)] md:ring-1 md:ring-[var(--sigre-border)]'
+            : 'max-md:max-h-[var(--modal-sheet-max-h,92dvh)] md:max-h-[90dvh] rounded-t-[28px] md:rounded-[28px] shadow-[var(--shadow-soft-modal)] ring-1 ring-[var(--sigre-border)]'
+        } bg-[var(--sigre-surface)] text-[var(--sigre-ink)] flex flex-col overflow-hidden ${
           isDragging ? '' : 'sigre-modal-panel-in transition-transform duration-200 ease-out'
         }${
           printClean
@@ -378,7 +398,11 @@ export const ModalShell: React.FC<ModalShellProps> = ({
         }`}
         style={
           {
-            '--modal-sheet-max-h': viewportMaxHeight ? `${viewportMaxHeight}px` : '92dvh',
+            '--modal-sheet-max-h': viewportMaxHeight
+              ? `${viewportMaxHeight}px`
+              : effectiveMobileFullScreen
+                ? '100dvh'
+                : '92dvh',
             transform: dragOffsetY > 0 ? `translate3d(0, ${dragOffsetY}px, 0)` : undefined,
           } as React.CSSProperties
         }
@@ -396,7 +420,7 @@ export const ModalShell: React.FC<ModalShellProps> = ({
             <div className="md:hidden flex justify-center pt-3 pb-1 cursor-grab active:cursor-grabbing">
               <span
                 aria-hidden="true"
-                className="w-8 h-1 rounded-full bg-[var(--md-outline,#C4C7C5)]"
+                className="w-8 h-1 rounded-full bg-[var(--sigre-border)]"
               />
             </div>
           )}
@@ -406,28 +430,31 @@ export const ModalShell: React.FC<ModalShellProps> = ({
               effectiveMobileFullScreen
                 ? 'px-3 pt-[calc(0.5rem+env(safe-area-inset-top,0px))] pb-2.5 md:px-7 md:py-5 md:pt-5'
                 : 'px-5 pt-2 pb-3.5 md:px-7 md:py-5'
-            } bg-[var(--md-bg-base,#FFFFFF)] md:bg-white border-b border-[var(--md-outline-variant,#E1E3E8)] md:border-[#E8E8ED] flex items-center justify-between gap-2.5 md:gap-4`}
+            } bg-[var(--sigre-surface)] border-b border-[var(--sigre-border)] flex items-center justify-between gap-2.5 md:gap-4`}
           >
             <div className="flex items-center gap-2 md:gap-3.5 min-w-0">
               {effectiveMobileFullScreen && (
                 <button
                   type="button"
-                  onClick={onClose}
+                  onClick={() => {
+                    triggerHaptic('selection');
+                    onClose();
+                  }}
                   aria-label="Voltar"
-                  className="md:hidden w-11 h-11 rounded-full hover:bg-[#F3F5F8] text-[#1F1F1F] flex items-center justify-center transition-colors cursor-pointer shrink-0 -ml-1"
+                  className="md:hidden w-11 h-11 rounded-full hover:bg-[var(--sigre-bg)] text-[var(--sigre-ink)] flex items-center justify-center transition-all duration-150 active:scale-[0.97] cursor-pointer shrink-0 -ml-1"
                 >
                   <SigreIcon name="arrow_back" size={22} />
                 </button>
               )}
-              <div className={`${effectiveMobileFullScreen ? 'hidden md:flex' : 'flex'} w-10 h-10 md:w-11 md:h-11 rounded-full bg-[#E05A4F]/10 text-[#E05A4F] items-center justify-center shrink-0`}>
+              <div className={`${effectiveMobileFullScreen ? 'hidden md:flex' : 'flex'} w-10 h-10 md:w-11 md:h-11 rounded-full bg-[var(--sigre-accent-soft)] text-[var(--sigre-accent)] items-center justify-center shrink-0`}>
                 {typeof icon === 'string' ? <SigreIcon name={icon} size={22} filled /> : icon}
               </div>
               <div className="min-w-0">
-                <h2 className="text-[17px] md:text-[18px] font-semibold md:font-bold text-[var(--md-ink-primary,#1F1F1F)] md:text-[#232529] leading-snug tracking-tight truncate">
+                <h2 className="text-[17px] md:text-[18px] font-semibold md:font-bold text-[var(--sigre-ink)] leading-snug tracking-tight truncate">
                   {title}
                 </h2>
                 {subtitle && (
-                  <p className="text-[12px] md:text-[12.5px] text-[var(--md-ink-secondary,#5F6368)] md:text-[#6E6E73] leading-snug mt-0.5 truncate">
+                  <p className="text-[12px] md:text-[12.5px] text-[var(--sigre-muted)] leading-snug mt-0.5 truncate">
                     {subtitle}
                   </p>
                 )}
@@ -438,9 +465,12 @@ export const ModalShell: React.FC<ModalShellProps> = ({
               {headerRight}
               <button
                 type="button"
-                onClick={onClose}
+                onClick={() => {
+                  triggerHaptic('selection');
+                  onClose();
+                }}
                 aria-label="Fechar janela"
-                className={`${effectiveMobileFullScreen ? 'hidden md:flex' : 'flex'} w-10 h-10 md:w-9 md:h-9 rounded-full bg-[var(--md-surface-1,#F3F5F8)] md:bg-[#F3F5F8] text-[var(--md-ink-primary,#1F1F1F)] md:text-[#383B42] hover:bg-[#E8E8ED] hover:text-[#232529] items-center justify-center transition-colors cursor-pointer shrink-0`}
+                className={`${effectiveMobileFullScreen ? 'hidden md:flex' : 'flex'} w-10 h-10 md:w-9 md:h-9 rounded-full bg-[var(--sigre-bg)] text-[var(--sigre-ink-secondary)] hover:bg-[var(--sigre-border)] hover:text-[var(--sigre-ink)] items-center justify-center transition-all duration-150 active:scale-[0.97] cursor-pointer shrink-0`}
               >
                 <SigreIcon name="close" size={18} />
               </button>
@@ -464,7 +494,7 @@ export const ModalShell: React.FC<ModalShellProps> = ({
         {/* Optional Clean Pinned Light Footer */}
         {footer && (
           <div
-            className={`px-5 pt-3.5 pb-[calc(1rem+env(safe-area-inset-bottom,0px))] md:px-7 md:py-4 md:pb-4 bg-[var(--md-bg-base,#FFFFFF)] md:bg-[#F8F9FA] border-t border-[var(--md-outline-variant,#E1E3E8)] md:border-[#E8E8ED] flex flex-wrap items-center justify-between gap-3 shrink-0${
+            className={`px-5 pt-3.5 pb-[calc(1rem+env(safe-area-inset-bottom,0px))] md:px-7 md:py-4 md:pb-4 bg-[var(--sigre-surface)] border-t border-[var(--sigre-border)] flex flex-wrap items-center justify-between gap-3 shrink-0${
               printClean ? ' no-print print:hidden' : ''
             }`}
           >
@@ -478,7 +508,7 @@ export const ModalShell: React.FC<ModalShellProps> = ({
       id={id}
       data-modal-shell="true"
       data-no-sheet="true"
-      className={`fixed inset-0 ${resolvedZIndex} flex items-center justify-center bg-[#232529]/55 p-4 sm:p-5 overflow-hidden sigre-modal-backdrop-in${
+      className={`fixed inset-0 ${resolvedZIndex} flex max-md:items-end items-center justify-center bg-[#1E2024]/55 max-md:p-2 p-4 sm:p-5 overflow-hidden sigre-modal-backdrop-in${
         printClean ? ' print:static print:inset-auto print:p-0 print:bg-white print:overflow-visible print:block' : ''
       }`}
       style={{
@@ -490,7 +520,8 @@ export const ModalShell: React.FC<ModalShellProps> = ({
       onClick={closeOnBackdrop ? onClose : undefined}
     >
       <div
-        className={`relative w-full sm:w-[94vw] ${resolvedWidth} max-h-[var(--modal-sheet-max-h,90dvh)] rounded-[24px] md:rounded-[28px] bg-[#FFFFFF] text-[#232529] shadow-[var(--shadow-soft-modal,0_24px_64px_rgba(35,37,41,0.20))] ring-1 ring-[#232529]/[0.08] flex flex-col overflow-hidden sigre-modal-panel-in${
+        onFocusCapture={handleModalFocusCapture}
+        className={`relative w-full sm:w-[94vw] ${resolvedWidth} max-h-[var(--modal-sheet-max-h,92dvh)] rounded-[24px] md:rounded-[28px] bg-[var(--sigre-surface)] text-[var(--sigre-ink)] shadow-[var(--shadow-soft-modal)] ring-1 ring-[var(--sigre-border)] flex flex-col overflow-hidden sigre-modal-panel-in${
           printClean
             ? ' print:w-full print:max-w-none print:!max-h-none print:rounded-none print:ring-0 print:shadow-none print:bg-white print:overflow-visible print:!transform-none'
             : ''
@@ -504,20 +535,20 @@ export const ModalShell: React.FC<ModalShellProps> = ({
       >
         {/* Classic Centered Site Dialog Header */}
         <div
-          className={`px-5 py-4 sm:px-7 sm:py-5 bg-[#FFFFFF] border-b border-[#E8E8ED] flex items-center justify-between gap-3 shrink-0${
+          className={`px-5 py-4 sm:px-7 sm:py-5 bg-[var(--sigre-surface)] border-b border-[var(--sigre-border)] flex items-center justify-between gap-3 shrink-0${
             printClean ? ' no-print print:hidden' : ''
           }`}
         >
           <div className="flex items-center gap-3.5 min-w-0">
-            <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-[#f75142]/10 text-[#f75142] flex items-center justify-center shrink-0">
+            <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-[var(--sigre-accent-soft)] text-[var(--sigre-accent)] flex items-center justify-center shrink-0">
               {typeof icon === 'string' ? <SigreIcon name={icon} size={22} filled /> : icon}
             </div>
             <div className="min-w-0">
-              <h2 className="text-[17px] sm:text-[18px] font-bold text-[#232529] leading-snug tracking-tight truncate">
+              <h2 className="text-[17px] sm:text-[18px] font-bold text-[var(--sigre-ink)] leading-snug tracking-tight truncate">
                 {title}
               </h2>
               {subtitle && (
-                <p className="text-[12.5px] text-[#6E6E73] leading-snug mt-0.5 truncate">
+                <p className="text-[12.5px] text-[var(--sigre-muted)] leading-snug mt-0.5 truncate">
                   {subtitle}
                 </p>
               )}
@@ -528,9 +559,12 @@ export const ModalShell: React.FC<ModalShellProps> = ({
             {headerRight}
             <button
               type="button"
-              onClick={onClose}
+              onClick={() => {
+                triggerHaptic('selection');
+                onClose();
+              }}
               aria-label="Fechar janela"
-              className="w-9 h-9 rounded-full bg-[#F3F5F8] text-[#383B42] hover:bg-[#E8E8ED] hover:text-[#232529] flex items-center justify-center transition-colors cursor-pointer shrink-0"
+              className="w-9 h-9 rounded-full bg-[var(--sigre-bg)] text-[var(--sigre-ink-secondary)] hover:bg-[var(--sigre-border)] hover:text-[var(--sigre-ink)] flex items-center justify-center transition-all duration-150 active:scale-[0.97] cursor-pointer shrink-0"
             >
               <SigreIcon name="close" size={18} />
             </button>
@@ -549,7 +583,7 @@ export const ModalShell: React.FC<ModalShellProps> = ({
         {/* Classic Light Footer */}
         {footer && (
           <div
-            className={`px-5 py-4 sm:px-7 sm:py-4 bg-[#F8F9FA] border-t border-[#E8E8ED] flex flex-wrap items-center justify-between gap-3 shrink-0${
+            className={`px-5 py-4 sm:px-7 sm:py-4 bg-[var(--sigre-bg)]/60 border-t border-[var(--sigre-border)] flex flex-wrap items-center justify-between gap-3 shrink-0${
               printClean ? ' no-print print:hidden' : ''
             }`}
           >
@@ -581,7 +615,6 @@ export const SoftCard: React.FC<SoftCardProps> = ({
   children,
   ...rest
 }) => {
-  const { isNativeAppShell } = useAppEnvironment();
   const padClass =
     padding === 'none'
       ? ''
@@ -593,12 +626,8 @@ export const SoftCard: React.FC<SoftCardProps> = ({
 
   const surfaceClass =
     variant === 'inset'
-      ? isNativeAppShell
-        ? 'bg-[#F8F9FA] rounded-[20px] ring-1 ring-[#232529]/[0.04]'
-        : 'bg-[#FBFBFD] rounded-[18px] ring-1 ring-black/[0.04]'
-      : isNativeAppShell
-      ? 'bg-white rounded-[28px] shadow-[0_2px_12px_rgba(35,37,41,0.04)] ring-1 ring-[#232529]/[0.04]'
-      : 'bg-white rounded-[24px] shadow-[var(--shadow-soft-card)] border border-black/[0.04]';
+      ? 'bg-[var(--sigre-bg)] rounded-[20px] border border-[var(--sigre-border)]'
+      : 'bg-[var(--sigre-surface)] rounded-[24px] shadow-[var(--shadow-soft-card)] border border-[var(--sigre-border)]';
 
   return (
     <div className={`${surfaceClass} ${padClass} ${className}`.trim()} {...rest}>
@@ -637,18 +666,10 @@ export function SoftTabs<T extends string = string>({
   size = 'md',
   fullWidth = false,
 }: SoftTabsProps<T>) {
-  const { isNativeAppShell } = useAppEnvironment();
-  const accentTextClass = isNativeAppShell ? 'text-[#E05A4F]' : 'text-[#f75142]';
-  const accentBadgeClass = isNativeAppShell
-    ? 'bg-[#E05A4F]/10 text-[#E05A4F]'
-    : 'bg-[#f75142]/10 text-[#f75142]';
-
   return (
     <div
       role="tablist"
-      className={`inline-flex items-center gap-1 p-1 rounded-full ${
-        isNativeAppShell ? 'bg-[#F3F5F8]' : 'bg-[#F2F2F7]'
-      } overflow-x-auto max-w-full ${
+      className={`inline-flex items-center gap-1 p-1 rounded-full bg-[var(--sigre-bg)] border border-[var(--sigre-border)] overflow-x-auto max-w-full ${
         fullWidth ? 'w-full' : ''
       } ${className}`.trim()}
     >
@@ -660,13 +681,16 @@ export function SoftTabs<T extends string = string>({
             type="button"
             role="tab"
             aria-selected={isActive}
-            onClick={() => onChange(item.id)}
-            className={`inline-flex items-center justify-center gap-1.5 rounded-full font-semibold transition-all whitespace-nowrap shrink-0 cursor-pointer ${
+            onClick={() => {
+              if (!isActive) triggerHaptic('selection');
+              onChange(item.id);
+            }}
+            className={`inline-flex items-center justify-center gap-1.5 rounded-full font-semibold transition-all duration-150 active:scale-[0.97] whitespace-nowrap shrink-0 cursor-pointer ${
               fullWidth ? 'flex-1' : ''
             } ${size === 'sm' ? 'px-3.5 py-1.5 text-[12px]' : 'px-4 py-2 text-[13px]'} ${
               isActive
-                ? 'bg-white text-[#232529] shadow-[0_2px_8px_rgba(35,37,41,0.06)]'
-                : 'text-[#6E6E73] hover:text-[#232529]'
+                ? 'bg-[var(--sigre-surface)] text-[var(--sigre-ink)] shadow-[var(--shadow-soft-pill)]'
+                : 'text-[var(--sigre-muted)] hover:text-[var(--sigre-ink)]'
             }`}
           >
             {item.icon &&
@@ -675,7 +699,7 @@ export function SoftTabs<T extends string = string>({
                   name={item.icon}
                   size={16}
                   filled={isActive}
-                  className={isActive ? accentTextClass : 'text-[#6E6E73]'}
+                  className={isActive ? 'text-[var(--sigre-accent)]' : 'text-[var(--sigre-muted)]'}
                 />
               ) : (
                 item.icon
@@ -685,8 +709,8 @@ export function SoftTabs<T extends string = string>({
               <span
                 className={`ml-0.5 inline-flex items-center justify-center min-w-[18px] h-[18px] px-1.5 rounded-full text-[11px] font-bold tabular-nums ${
                   isActive
-                    ? accentBadgeClass
-                    : 'bg-white/80 text-[#383B42]'
+                    ? 'bg-[var(--sigre-accent-soft)] text-[var(--sigre-accent)]'
+                    : 'bg-[var(--sigre-surface)] text-[var(--sigre-ink-secondary)]'
                 }`}
               >
                 {item.badge}
@@ -732,7 +756,7 @@ export const FilterToolbar: React.FC<FilterToolbarProps> = ({
     <div className={`flex flex-wrap items-center gap-3 ${className}`.trim()}>
       {onSearchChange !== undefined && (
         <div className="relative w-full sm:w-auto sm:flex-1 sm:min-w-[220px] min-w-0">
-          <span className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-[#6E6E73] flex items-center">
+          <span className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-[var(--sigre-muted)] flex items-center">
             <SigreIcon name="search" size={18} />
           </span>
           <input
@@ -740,14 +764,14 @@ export const FilterToolbar: React.FC<FilterToolbarProps> = ({
             value={searchValue ?? ''}
             onChange={(e) => onSearchChange(e.target.value)}
             placeholder={searchPlaceholder}
-            className="w-full h-10 pl-11 pr-9 rounded-full bg-[#F3F5F8] border-0 text-[13.5px] font-medium text-[#232529] placeholder:text-[#6E6E73] focus:outline-none focus:ring-2 focus:ring-[#E05A4F]/25 transition"
+            className="w-full h-10 pl-11 pr-9 rounded-full bg-[var(--sigre-bg)] border border-transparent text-[13.5px] font-medium text-[var(--sigre-ink)] placeholder:text-[var(--sigre-muted)] focus:outline-none focus:bg-[var(--sigre-surface)] focus:border-[var(--sigre-accent)]/40 focus:ring-2 focus:ring-[var(--sigre-accent)]/20 transition"
           />
           {searchValue && (
             <button
               type="button"
               onClick={() => onSearchChange('')}
               aria-label="Limpar pesquisa"
-              className="absolute right-2 top-1/2 -translate-y-1/2 w-7 h-7 rounded-full text-[#6E6E73] hover:bg-[#E8E8ED] hover:text-[#232529] flex items-center justify-center cursor-pointer"
+              className="absolute right-2 top-1/2 -translate-y-1/2 w-7 h-7 rounded-full text-[var(--sigre-muted)] hover:bg-[var(--sigre-border)] hover:text-[var(--sigre-ink)] flex items-center justify-center cursor-pointer"
             >
               <SigreIcon name="close" size={14} />
             </button>
@@ -761,7 +785,7 @@ export const FilterToolbar: React.FC<FilterToolbarProps> = ({
             value={sel.value}
             onChange={(e) => sel.onChange(e.target.value)}
             aria-label={sel.ariaLabel || sel.id}
-            className="no-soft-select appearance-none max-w-full h-10 pl-4 pr-9 rounded-full bg-[#F3F5F8] border-0 text-[13px] font-medium text-[#232529] focus:outline-none focus:ring-2 focus:ring-[#E05A4F]/25 transition cursor-pointer"
+            className="no-soft-select appearance-none max-w-full h-10 pl-4 pr-9 rounded-full bg-[var(--sigre-bg)] border border-transparent text-[13px] font-medium text-[var(--sigre-ink)] focus:outline-none focus:bg-[var(--sigre-surface)] focus:border-[var(--sigre-accent)]/40 focus:ring-2 focus:ring-[var(--sigre-accent)]/20 transition cursor-pointer"
           >
             {sel.options.map((opt) => (
               <option key={opt.value} value={opt.value}>
@@ -769,7 +793,7 @@ export const FilterToolbar: React.FC<FilterToolbarProps> = ({
               </option>
             ))}
           </select>
-          <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[#6E6E73] flex items-center">
+          <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[var(--sigre-muted)] flex items-center">
             <SigreIcon name="expand_more" size={18} />
           </span>
         </div>
@@ -781,12 +805,9 @@ export const FilterToolbar: React.FC<FilterToolbarProps> = ({
 };
 
 /* --------------------------------------------------------------------------
-   5. StatusPill — Strict semantics:
-      - neutral: 0, 0%, Concluído / Emitido, Activo, Normal, Informação
-      - warning: Em análise, Pendente, Aviso
-      - alert:   Erro crítico, alerta real > 0, Crítico
+   5. StatusPill — Strict semantics mapped to official SIGRE tokens
    -------------------------------------------------------------------------- */
-export type StatusPillTone = 'neutral' | 'warning' | 'alert' | 'alert-soft';
+export type StatusPillTone = 'neutral' | 'success' | 'warning' | 'alert' | 'alert-soft';
 
 export interface StatusPillProps {
   tone?: StatusPillTone;
@@ -797,17 +818,11 @@ export interface StatusPillProps {
 }
 
 const STATUS_PILL_TONE_CLASSES: Record<StatusPillTone, string> = {
-  neutral: 'bg-[#F3F5F8] text-[#232529]',
-  warning: 'bg-[#E05A4F]/10 text-[#E05A4F]',
-  alert: 'bg-[#E05A4F] text-white',
-  'alert-soft': 'bg-[#E05A4F]/15 text-[#E05A4F]',
-};
-
-const WEB_STATUS_PILL_TONE_CLASSES: Record<StatusPillTone, string> = {
-  neutral: 'bg-[#F2F2F7] text-[#232529]',
-  warning: 'bg-[#f75142]/10 text-[#f75142]',
-  alert: 'bg-[#f75142] text-white',
-  'alert-soft': 'bg-[#f75142]/15 text-[#f75142]',
+  neutral: 'bg-[var(--sigre-bg)] text-[var(--sigre-ink-secondary)] border border-[var(--sigre-border)]',
+  success: 'bg-[var(--sigre-ink)] text-white',
+  warning: 'bg-[var(--sigre-bg)] text-[var(--sigre-ink-secondary)] border border-[var(--sigre-border)]',
+  alert: 'bg-[var(--sigre-accent)] text-white',
+  'alert-soft': 'bg-[var(--sigre-accent-soft)] text-[var(--sigre-accent-hover)] border border-[var(--sigre-accent)]/25',
 };
 
 export const StatusPill: React.FC<StatusPillProps> = ({
@@ -817,14 +832,12 @@ export const StatusPill: React.FC<StatusPillProps> = ({
   children,
   className = '',
 }) => {
-  const { isNativeAppShell } = useAppEnvironment();
   const resolvedTone: StatusPillTone =
-    tone ?? (variant === 'coral' ? 'warning' : variant) ?? 'neutral';
-  const toneMap = isNativeAppShell ? STATUS_PILL_TONE_CLASSES : WEB_STATUS_PILL_TONE_CLASSES;
+    tone ?? (variant === 'coral' ? 'alert-soft' : variant) ?? 'neutral';
 
   return (
     <span
-      className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11.5px] font-semibold leading-none whitespace-nowrap shrink-0 tabular-nums ${toneMap[resolvedTone]} ${className}`.trim()}
+      className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11.5px] font-semibold leading-none whitespace-nowrap shrink-0 tabular-nums ${STATUS_PILL_TONE_CLASSES[resolvedTone]} ${className}`.trim()}
     >
       {icon && (typeof icon === 'string' ? <SigreIcon name={icon} size={14} /> : icon)}
       <span>{children}</span>
@@ -850,14 +863,14 @@ export const SoftTableShell: React.FC<SoftTableShellProps> = ({
 }) => {
   return (
     <div
-      className={`bg-white rounded-[28px] shadow-[0_2px_12px_rgba(35,37,41,0.04)] ring-1 ring-[#232529]/[0.04] overflow-hidden ${className}`.trim()}
+      className={`bg-[var(--sigre-surface)] rounded-[28px] shadow-[var(--shadow-soft-card)] border border-[var(--sigre-border)] overflow-hidden ${className}`.trim()}
     >
       {header && (
-        <div className="px-5 sm:px-6 py-4 border-b border-[#E8E8ED]">{header}</div>
+        <div className="px-5 sm:px-6 py-4 border-b border-[var(--sigre-border)]">{header}</div>
       )}
       <div className="overflow-x-auto">{children}</div>
       {footer && (
-        <div className="px-5 sm:px-6 py-3.5 bg-[#F8F9FA] border-t border-[#E8E8ED]">
+        <div className="px-5 sm:px-6 py-3.5 bg-[var(--sigre-bg)]/60 border-t border-[var(--sigre-border)]">
           {footer}
         </div>
       )}
@@ -908,7 +921,6 @@ export const ActionProgressButton: React.FC<ActionProgressButtonProps> = ({
   type = 'button',
   ...rest
 }) => {
-  const { isNativeAppShell } = useAppEnvironment();
   const [internalBusy, setInternalBusy] = useState(false);
   const [internalProgress, setInternalProgress] = useState(0);
   const lockRef = useRef(false);
@@ -931,16 +943,14 @@ export const ActionProgressButton: React.FC<ActionProgressButtonProps> = ({
       : 0;
 
   const variantClasses: Record<NonNullable<ActionProgressButtonProps['variant']>, string> = {
-    primary: isNativeAppShell
-      ? 'bg-[#E05A4F] text-white hover:brightness-95 active:scale-[0.97] shadow-[0_4px_14px_rgba(247,81,66,0.22)]'
-      : 'bg-[#f75142] text-white hover:brightness-95 active:scale-[0.97] shadow-[var(--shadow-soft-cta,0_6px_18px_rgba(247,81,66,0.24))]',
-    secondary: isNativeAppShell
-      ? 'bg-[#F3F5F8] text-[#232529] hover:bg-[#E8E8ED]'
-      : 'bg-[#F2F2F7] text-[#232529] hover:bg-[#E5E5EA]',
-    ghost: 'bg-white text-[#383B42] ring-1 ring-[#E8E8ED] hover:bg-[#F3F5F8]',
-    danger: isNativeAppShell
-      ? 'bg-[#E05A4F]/10 text-[#E05A4F] hover:bg-[#E05A4F]/15'
-      : 'bg-[#f75142]/10 text-[#f75142] hover:bg-[#f75142]/15',
+    primary:
+      'bg-[var(--sigre-accent)] text-white hover:bg-[var(--sigre-accent-hover)] active:scale-[0.97] shadow-[var(--shadow-soft-cta)]',
+    secondary:
+      'bg-[var(--sigre-bg)] text-[var(--sigre-ink)] hover:bg-[var(--sigre-border)] active:scale-[0.97]',
+    ghost:
+      'bg-[var(--sigre-surface)] text-[var(--sigre-ink-secondary)] border border-[var(--sigre-border)] hover:bg-[var(--sigre-bg)] active:scale-[0.97]',
+    danger:
+      'bg-[var(--sigre-accent-soft)] text-[var(--sigre-accent-hover)] border border-[var(--sigre-accent)]/25 hover:bg-[var(--sigre-accent)] hover:text-white active:scale-[0.97]',
   };
 
   const sizeClasses: Record<NonNullable<ActionProgressButtonProps['size']>, string> = {
@@ -957,6 +967,7 @@ export const ActionProgressButton: React.FC<ActionProgressButtonProps> = ({
     const guard = beginGuardedAction(guardKey, fp, 1500);
     if (!guard.allowed) return;
 
+    triggerHaptic(variant === 'danger' ? 'warning' : 'selection');
     lockRef.current = true;
     setInternalBusy(true);
     setInternalProgress(18);
@@ -996,7 +1007,7 @@ export const ActionProgressButton: React.FC<ActionProgressButtonProps> = ({
         <span
           aria-hidden="true"
           className={`pointer-events-none absolute inset-y-0 left-0 transition-[width] duration-150 ease-out ${
-            variant === 'primary' ? 'bg-white/20' : 'bg-[#E05A4F]/15'
+            variant === 'primary' ? 'bg-white/20' : 'bg-[var(--sigre-accent)]/15'
           }`}
           style={{ width: `${pct}%` }}
         />
@@ -1026,13 +1037,19 @@ export const ActionProgressButton: React.FC<ActionProgressButtonProps> = ({
 export interface ConfirmDestructiveActionProps {
   isOpen: boolean;
   onClose: () => void;
-  onConfirm: () => void | Promise<void>;
+  onConfirm: (reason?: string) => void | Promise<void>;
   title: string;
   description: string;
   confirmLabel?: string;
   cancelLabel?: string;
   busyLabel?: string;
+  confirmIcon?: string;
   requireKeyword?: string;
+  requireReason?: boolean;
+  reasonLabel?: string;
+  reasonPlaceholder?: string;
+  minReasonLength?: number;
+  zIndexClass?: string;
 }
 
 export const ConfirmDestructiveAction: React.FC<ConfirmDestructiveActionProps> = ({
@@ -1044,42 +1061,58 @@ export const ConfirmDestructiveAction: React.FC<ConfirmDestructiveActionProps> =
   confirmLabel = 'Confirmar eliminação',
   cancelLabel = 'Cancelar',
   busyLabel = 'A eliminar...',
+  confirmIcon = 'delete_forever',
   requireKeyword,
+  requireReason = false,
+  reasonLabel = 'Motivo oficial obrigatório',
+  reasonPlaceholder = 'Indique o motivo desta acção para o registo de auditoria...',
+  minReasonLength = 6,
+  zIndexClass = 'z-[70]',
 }) => {
   const [typed, setTyped] = useState('');
+  const [reason, setReason] = useState('');
 
   useEffect(() => {
-    if (!isOpen) setTyped('');
+    if (isOpen) {
+      triggerHaptic('warning');
+    } else {
+      setTyped('');
+      setReason('');
+    }
   }, [isOpen]);
 
   const keywordMatched =
     !requireKeyword || typed.trim().toUpperCase() === requireKeyword.trim().toUpperCase();
+  const reasonMatched = !requireReason || reason.trim().length >= minReasonLength;
+  const canConfirm = keywordMatched && reasonMatched;
 
   return (
     <ModalShell
       isOpen={isOpen}
       onClose={onClose}
       title={title}
-      subtitle="Esta acção requer confirmação explícita"
       icon="warning"
       maxWidthClass="max-w-md"
-      zIndexClass="z-[70]"
+      zIndexClass={zIndexClass}
       footer={
         <>
           <button
             type="button"
-            onClick={onClose}
-            className="h-10 px-5 rounded-full bg-[#F3F5F8] text-[#232529] text-[13.5px] font-semibold hover:bg-[#E8E8ED] transition-colors cursor-pointer"
+            onClick={() => {
+              triggerHaptic('selection');
+              onClose();
+            }}
+            className="h-10 px-5 rounded-full bg-[var(--sigre-bg)] text-[var(--sigre-ink)] text-[13.5px] font-semibold hover:bg-[var(--sigre-border)] active:scale-[0.97] transition-all duration-150 cursor-pointer"
           >
             {cancelLabel}
           </button>
           <ActionProgressButton
             variant="primary"
-            icon="delete_forever"
+            icon={confirmIcon}
             busyLabel={busyLabel}
-            disabled={!keywordMatched}
+            disabled={!canConfirm}
             onClick={async () => {
-              await onConfirm();
+              await onConfirm(requireReason ? reason.trim() : undefined);
               onClose();
             }}
           >
@@ -1089,18 +1122,37 @@ export const ConfirmDestructiveAction: React.FC<ConfirmDestructiveActionProps> =
       }
     >
       <div className="space-y-4">
-        <p className="text-[14px] text-[#383B42] leading-relaxed">{description}</p>
+        <p className="text-[14px] text-[var(--sigre-ink-secondary)] leading-relaxed">{description}</p>
+        {requireReason && (
+          <div className="space-y-1.5">
+            <label className="block text-[12px] font-semibold text-[var(--sigre-ink)]">
+              {reasonLabel} <span className="text-[var(--sigre-accent)]">*</span>
+            </label>
+            <textarea
+              rows={3}
+              value={reason}
+              onChange={(e) => setReason(e.target.value)}
+              placeholder={reasonPlaceholder}
+              className="w-full px-3.5 py-2.5 rounded-[14px] bg-[var(--sigre-bg)] border border-[var(--sigre-border)] text-[13.5px] text-[var(--sigre-ink)] placeholder:text-[var(--sigre-muted)] focus:outline-none focus:bg-[var(--sigre-surface)] focus:border-[var(--sigre-accent)]/40 focus:ring-2 focus:ring-[var(--sigre-accent)]/20 resize-none"
+            />
+            <p className="text-[11px] text-[var(--sigre-muted)] tabular-nums">
+              {reason.trim().length < minReasonLength
+                ? `Mín. ${minReasonLength} caracteres`
+                : 'Válido'}
+            </p>
+          </div>
+        )}
         {requireKeyword && (
           <div className="space-y-1.5">
-            <label className="block text-[12px] font-semibold text-[#6E6E73]">
-              Escreva <span className="font-mono text-[#232529]">{requireKeyword}</span> para confirmar
+            <label className="block text-[12px] font-semibold text-[var(--sigre-muted)]">
+              Escreva <span className="font-mono text-[var(--sigre-ink)]">{requireKeyword}</span> para confirmar
             </label>
             <input
               type="text"
               value={typed}
               onChange={(e) => setTyped(e.target.value)}
               placeholder={requireKeyword}
-              className="w-full h-10 px-4 rounded-[14px] bg-[#F3F5F8] border-0 text-[13.5px] font-mono text-[#232529] focus:outline-none focus:ring-2 focus:ring-[#E05A4F]/30"
+              className="w-full h-10 px-4 rounded-[14px] bg-[var(--sigre-bg)] border border-[var(--sigre-border)] text-[13.5px] font-mono text-[var(--sigre-ink)] focus:outline-none focus:bg-[var(--sigre-surface)] focus:border-[var(--sigre-accent)]/40 focus:ring-2 focus:ring-[var(--sigre-accent)]/20"
             />
           </div>
         )}

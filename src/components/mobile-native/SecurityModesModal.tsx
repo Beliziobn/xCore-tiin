@@ -310,7 +310,7 @@ export const SecurityModesModal: React.FC<SecurityModesModalProps> = ({
                         <span
                           className={`text-[11px] font-semibold px-2 py-0.5 rounded-full shrink-0 ${
                             isLinked
-                              ? 'bg-[#ECFDF3] text-[#067647]'
+                              ? 'bg-[#F3F5F8] text-[#1E2024]'
                               : 'bg-[#FFFFFF] text-[#6E6E73] border border-[#E5E5EA]'
                           }`}
                         >
@@ -374,8 +374,8 @@ export const SecurityModesModal: React.FC<SecurityModesModalProps> = ({
             role="status"
             className={`flex items-start gap-2.5 p-3 rounded-[12px] border text-[12px] leading-snug ${
               feedback.kind === 'success'
-                ? 'bg-[#ECFDF3] border-[#ABEFC6] text-[#067647]'
-                : 'bg-[#FDECEB] border-[#FECDCA] text-[#C94237]'
+                ? 'bg-[#F3F5F8] border-[#F3F5F8] text-[#1E2024]'
+                : 'bg-[#FDECEB] border-[#FDECEB] text-[#C94237]'
             }`}
           >
             {feedback.kind === 'success' ? (

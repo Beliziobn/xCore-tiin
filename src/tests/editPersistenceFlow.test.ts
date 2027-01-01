@@ -460,7 +460,7 @@ describe('Edit & Update Persistence Flow (Express + Cloud)', () => {
     const firestoreSyncSrc = fs.readFileSync(path.resolve('src/utils/firestoreSync.ts'), 'utf8');
     assert.match(firestoreSyncSrc, /DEFAULT_COLLECTION_CACHE_TTL_MS\s*=\s*180_000/);
     assert.match(firestoreSyncSrc, /LONG_COLLECTION_CACHE_TTL_MS\s*=\s*600_000/);
-    assert.match(firestoreSyncSrc, /COUNT_CACHE_TTL_MS\s*=\s*120_000/);
+    assert.match(firestoreSyncSrc, /COUNT_CACHE_TTL_MS\s*=\s*300_000/);
     assert.match(firestoreSyncSrc, /STATS_FLUSH_DEBOUNCE_MS\s*=\s*500/);
     assert.match(firestoreSyncSrc, /const effectiveTtlMs\s*=\s*Math\.max\(10_000,\s*ttlMs\)/);
 

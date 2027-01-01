@@ -1,5 +1,4 @@
 import React, { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
-import { Trash2 } from 'lucide-react';
 import { Hero } from '../../Hero';
 import { SigreIcon } from '../../ui/SigreIcon';
 import {
@@ -764,7 +763,7 @@ export const DirectorRoomsPage: React.FC<DirectorRoomsPageProps> = React.memo(({
                                             className="max-md:min-h-[44px] h-8 px-3 rounded-full bg-[#FDECEB]/75 hover:bg-[#FDECEB] text-[#C94237] text-[11px] font-semibold inline-flex items-center justify-center gap-1 cursor-pointer"
                                             title="Apagar esta turma com segurança"
                                           >
-                                            <Trash2 className="w-3.5 h-3.5" />
+                                            <SigreIcon name="delete" size={14} />
                                             <span>Apagar</span>
                                           </button>
                                         )}

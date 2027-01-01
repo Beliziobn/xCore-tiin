@@ -1,10 +1,10 @@
 import React, { ErrorInfo, ReactNode } from 'react';
-import { AlertTriangle, RefreshCw, Home, ShieldAlert } from 'lucide-react';
 import {
   isChunkOrModuleLoadError,
   performHardCacheResetAndReload,
   triggerControlledCacheBustingReload,
 } from '../../utils/runtimeRecovery';
+import { SigreIcon } from '../ui/SigreIcon';
 
 interface GlobalErrorBoundaryProps {
   children: ReactNode;
@@ -14,7 +14,6 @@ interface GlobalErrorBoundaryProps {
 interface GlobalErrorBoundaryState {
   hasError: boolean;
   error: Error | null;
-  errorInfo: string;
   isCleaning: boolean;
 }
 
@@ -27,7 +26,6 @@ export class GlobalErrorBoundary extends React.Component<
   state: GlobalErrorBoundaryState = {
     hasError: false,
     error: null,
-    errorInfo: '',
     isCleaning: false,
   };
 
@@ -46,16 +44,9 @@ export class GlobalErrorBoundary extends React.Component<
     const recoverableChunk = isChunkOrModuleLoadError(error);
     if (recoverableChunk) {
       console.warn('[SIGRE GlobalErrorBoundary] Módulo desatualizado detectado, a recarregar:', error.message);
+      triggerControlledCacheBustingReload(error.message || 'ErrorBoundary ChunkLoadError');
     } else {
       console.error('[SIGRE GlobalErrorBoundary] Exceção capturada:', error, errorInfo);
-    }
-    this.setState({
-      errorInfo: errorInfo?.componentStack ? errorInfo.componentStack.slice(0, 500) : '',
-    });
-
-    // Se for erro de chunk desatualizado após deploy (Cloudflare Workers / browser cache), tenta recarregar automaticamente 1 vez
-    if (recoverableChunk) {
-      triggerControlledCacheBustingReload(error.message || 'ErrorBoundary ChunkLoadError');
     }
   }
 
@@ -64,18 +55,24 @@ export class GlobalErrorBoundary extends React.Component<
     await performHardCacheResetAndReload();
   };
 
-  handleTryRecoverInPlace = (): void => {
+  handleReload = (): void => {
+    const isChunkError = isChunkOrModuleLoadError(this.state.error);
+    if (isChunkError) {
+      void this.handleHardReset();
+      return;
+    }
     try {
       sessionStorage.removeItem('ucore_session_view');
     } catch {}
     this.setState({
       hasError: false,
       error: null,
-      errorInfo: '',
       isCleaning: false,
     });
     if (this.props.onResetToHome) {
       this.props.onResetToHome();
+    } else if (typeof window !== 'undefined') {
+      window.location.reload();
     }
   };
 
@@ -84,70 +81,38 @@ export class GlobalErrorBoundary extends React.Component<
       return this.props.children;
     }
 
-    const rawMessage = this.state.error?.message || 'Erro inesperado durante a renderização do módulo.';
-    const isChunkError = isChunkOrModuleLoadError(this.state.error || rawMessage);
-
     return (
-      <div className="min-h-screen w-full bg-[#FFFFFF] text-[#232529] flex items-center justify-center p-4 sm:p-6">
-        <div className="max-w-lg w-full bg-[#FFFFFF] border border-[#E8E8ED] rounded-[28px] p-6 sm:p-8 shadow-[var(--shadow-soft-card)]">
-          <div className="flex items-center gap-3.5 mb-5">
-            <div className="w-12 h-12 rounded-full bg-[#E05A4F]/10 flex items-center justify-center text-[#E05A4F] shrink-0">
-              {isChunkError ? (
-                <RefreshCw className="w-6 h-6" />
-              ) : (
-                <AlertTriangle className="w-6 h-6" />
-              )}
-            </div>
-            <div>
-              <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[#6E6E73] bg-[#F3F5F8] px-2.5 py-0.5 rounded-full">
-                <ShieldAlert className="w-3.5 h-3.5 text-[#E05A4F]" />
-                Protecção de Carregamento SIGRE
-              </span>
-              <h1 className="text-lg sm:text-xl font-bold text-[#232529] mt-1">
-                {isChunkError
-                  ? 'Nova Actualização do Sistema Detectada'
-                  : 'Recuperação Automática da Interface'}
-              </h1>
-            </div>
+      <div className="min-h-screen w-full bg-[#F3F5F8] text-[#1E2024] flex items-center justify-center p-4 sm:p-6">
+        <div className="w-full max-w-[400px] bg-[#FFFFFF] border border-[#E8E8ED] rounded-[24px] p-8 text-center shadow-[var(--shadow-soft-card)]">
+          <div className="w-12 h-12 mx-auto rounded-full bg-[#FDECEB] text-[#E05A4F] flex items-center justify-center">
+            <SigreIcon name="error" size={24} filled />
           </div>
 
-          <p className="text-sm text-[#383B42] leading-relaxed mb-5">
-            {isChunkError
-              ? 'Foi publicada uma nova versão do portal SIGRE, mas o navegador ou o cache da rede tentou carregar ficheiros de uma versão anterior. Clique abaixo para limpar o cache antigo e abrir a versão actualizada.'
-              : 'Ocorreu uma interrupção inesperada ao carregar este módulo no seu navegador. Os seus dados institucionais estão seguros — limpe o cache temporário para restaurar o carregamento normal.'}
+          <h1 className="mt-5 text-[19px] font-semibold tracking-[-0.02em] text-[#1E2024] leading-snug">
+            Ocorreu um erro inesperado
+          </h1>
+
+          <p className="mt-2 text-[13.5px] text-[#6E6E73]">
+            Os seus dados estão seguros.
           </p>
 
-          <div className="bg-[#F8F9FA] border border-[#E8E8ED] rounded-[20px] p-3.5 mb-6">
-            <div className="text-[11px] font-semibold text-[#6E6E73] mb-1">
-              Diagnóstico técnico resumido
-            </div>
-            <code className="block text-xs text-[#383B42] font-mono break-words leading-relaxed">
-              {rawMessage.slice(0, 280)}
-            </code>
-          </div>
-
-          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
+          <div className="mt-7 flex flex-col items-center gap-3">
             <button
               type="button"
-              onClick={this.handleHardReset}
+              onClick={this.handleReload}
               disabled={this.state.isCleaning}
-              className="flex-1 inline-flex items-center justify-center gap-2 px-5 py-3 rounded-full bg-[#E05A4F] hover:brightness-95 active:scale-[0.97] text-white font-semibold text-sm transition-all cursor-pointer disabled:opacity-60"
+              className="w-full h-11 px-5 rounded-full bg-[#E05A4F] hover:bg-[#C94237] active:scale-[0.98] text-[#FFFFFF] text-[13.5px] font-semibold transition-all cursor-pointer disabled:opacity-60 inline-flex items-center justify-center gap-2"
             >
-              <RefreshCw className={`w-4 h-4 ${this.state.isCleaning ? 'animate-spin' : ''}`} />
-              <span>
-                {this.state.isCleaning
-                  ? 'A limpar cache e recarregar...'
-                  : 'Limpar Cache e Recarregar'}
-              </span>
+              <span>{this.state.isCleaning ? 'A recarregar...' : 'Recarregar'}</span>
             </button>
 
             <button
               type="button"
-              onClick={this.handleTryRecoverInPlace}
-              className="inline-flex items-center justify-center gap-2 px-5 py-3 rounded-full bg-[#F3F5F8] hover:bg-[#E8E8ED] text-[#232529] font-semibold text-sm transition-colors cursor-pointer"
+              onClick={this.handleHardReset}
+              disabled={this.state.isCleaning}
+              className="text-[12.5px] font-medium text-[#6E6E73] hover:text-[#1E2024] transition-colors cursor-pointer disabled:opacity-60 py-1"
             >
-              <Home className="w-4 h-4" />
-              <span>Voltar ao Início</span>
+              Limpar cache
             </button>
           </div>
         </div>

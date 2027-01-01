@@ -91,7 +91,7 @@ export const OfficialAnnouncementA4Sheet: React.FC<OfficialAnnouncementA4SheetPr
   const scaledHeight = Math.round(1123 * scale);
 
   const highlight = (field: NonNullable<OfficialAnnouncementA4SheetProps['activeField']>) =>
-    activeField === field ? 'bg-[#fff3f1] ring-1 ring-[#f75142]/35 rounded-md px-1 -mx-1 transition-colors' : '';
+    activeField === field ? 'bg-[#FDECEB] ring-1 ring-[#E05A4F]/35 rounded-md px-1 -mx-1 transition-colors' : '';
 
   return (
     <div ref={containerRef} className={`w-full relative overflow-hidden ${className}`} style={{ height: `${scaledHeight}px` }}>
@@ -162,7 +162,7 @@ export const OfficialAnnouncementA4Sheet: React.FC<OfficialAnnouncementA4SheetPr
                   {dueDate ? formatDatePt(dueDate) : <span className="italic text-[#6E6E73]">Por definir</span>}
                 </span>
                 {priority === 'urgente' && (
-                  <span className="font-bold text-[#c83a2d]">Carácter Urgente</span>
+                  <span className="font-bold text-[#C94237]">Carácter Urgente</span>
                 )}
                 {priority === 'alta' && (
                   <span className="font-bold text-[#232529]">Prioridade Alta</span>
@@ -462,7 +462,7 @@ export const AdminAnnouncementsStudio: React.FC<AdminAnnouncementsStudioProps> =
                   className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold transition-all cursor-pointer ${
                     priority === opt.id
                       ? opt.id === 'urgente'
-                        ? 'bg-white text-[#c83a2d] shadow-xs'
+                        ? 'bg-white text-[#C94237] shadow-xs'
                         : 'bg-white text-[#232529] shadow-xs'
                       : 'text-[#6E6E73] hover:text-[#232529]'
                   }`}
@@ -470,7 +470,7 @@ export const AdminAnnouncementsStudio: React.FC<AdminAnnouncementsStudioProps> =
                   {opt.dot && (
                     <span
                       className={`w-1.5 h-1.5 rounded-full ${
-                        priority === 'urgente' ? 'bg-[#f75142]' : 'bg-[#6E6E73]/50'
+                        priority === 'urgente' ? 'bg-[#E05A4F]' : 'bg-[#6E6E73]/50'
                       }`}
                     />
                   )}
@@ -494,7 +494,7 @@ export const AdminAnnouncementsStudio: React.FC<AdminAnnouncementsStudioProps> =
               onFocus={() => setActiveField('title')}
               onBlur={() => setActiveField(null)}
               placeholder="Ex.: Entrega das Pautas do 2.º Trimestre"
-              className="w-full h-11 px-4 rounded-xl bg-[#F5F5F7] border border-transparent text-sm text-[#232529] placeholder:text-[#8E8E93] focus:outline-none focus:bg-white focus:border-[#f75142]/45 transition-colors"
+              className="w-full h-11 px-4 rounded-xl bg-[#F5F5F7] border border-transparent text-sm text-[#232529] placeholder:text-[#8E8E93] focus:outline-none focus:bg-white focus:border-[#E05A4F]/45 transition-colors"
             />
           </div>
 
@@ -512,7 +512,7 @@ export const AdminAnnouncementsStudio: React.FC<AdminAnnouncementsStudioProps> =
               onFocus={() => setActiveField('description')}
               onBlur={() => setActiveField(null)}
               placeholder="Indique o objectivo e as acções solicitadas às escolas"
-              className="w-full p-4 rounded-xl bg-[#F5F5F7] border border-transparent text-sm text-[#232529] placeholder:text-[#8E8E93] focus:outline-none focus:bg-white focus:border-[#f75142]/45 transition-colors resize-y min-h-[116px]"
+              className="w-full p-4 rounded-xl bg-[#F5F5F7] border border-transparent text-sm text-[#232529] placeholder:text-[#8E8E93] focus:outline-none focus:bg-white focus:border-[#E05A4F]/45 transition-colors resize-y min-h-[116px]"
             />
 
             {/* Atalhos rápidos de termos e artigos institucionais */}
@@ -531,7 +531,7 @@ export const AdminAnnouncementsStudio: React.FC<AdminAnnouncementsStudioProps> =
                     className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#F5F5F7] hover:bg-[#ECECF0] text-[11px] font-medium text-[#232529] transition-colors cursor-pointer"
                     title={`Inserir "${item.phrase}"`}
                   >
-                    <span className="font-bold text-[#f75142]">{item.badge}</span>
+                    <span className="font-bold text-[#E05A4F]">{item.badge}</span>
                     <span>{item.label}</span>
                   </button>
                 ))}
@@ -543,7 +543,7 @@ export const AdminAnnouncementsStudio: React.FC<AdminAnnouncementsStudioProps> =
               <div className="mt-2 rounded-xl bg-[#F3F5F8] border border-[#E8E8ED] p-3 space-y-2">
                 <div className="flex items-center justify-between gap-2">
                   <span className="inline-flex items-center gap-1.5 text-[11.5px] font-semibold text-[#232529]">
-                    <Sparkles className="w-3.5 h-3.5 text-[#f75142] shrink-0" />
+                    <Sparkles className="w-3.5 h-3.5 text-[#E05A4F] shrink-0" />
                     <span>
                       {articleIssues.length === 1
                         ? 'Sugestão de artigo institucional'
@@ -631,7 +631,7 @@ export const AdminAnnouncementsStudio: React.FC<AdminAnnouncementsStudioProps> =
                       type="button"
                       onClick={() => setSelectedSchoolIds([])}
                       className={`w-full flex items-center justify-between px-2.5 py-2 rounded-lg text-xs text-left cursor-pointer ${
-                        selectedSchoolIds.length === 0 ? 'bg-[#fff3f1] text-[#f75142] font-semibold' : 'text-[#232529] hover:bg-[#F5F5F7]'
+                        selectedSchoolIds.length === 0 ? 'bg-[#FDECEB] text-[#E05A4F] font-semibold' : 'text-[#232529] hover:bg-[#F5F5F7]'
                       }`}
                     >
                       <span>Todas as Escolas do Município</span>
@@ -645,7 +645,7 @@ export const AdminAnnouncementsStudio: React.FC<AdminAnnouncementsStudioProps> =
                           type="button"
                           onClick={() => toggleSchool(sc.id)}
                           className={`w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg text-xs text-left cursor-pointer ${
-                            checked ? 'bg-[#fff3f1] text-[#c83a2d] font-semibold' : 'text-[#232529] hover:bg-[#F5F5F7]'
+                            checked ? 'bg-[#FDECEB] text-[#C94237] font-semibold' : 'text-[#232529] hover:bg-[#F5F5F7]'
                           }`}
                         >
                           <span className="truncate">{sc.name}</span>
@@ -680,14 +680,14 @@ export const AdminAnnouncementsStudio: React.FC<AdminAnnouncementsStudioProps> =
                 <div className="absolute right-0 mt-1.5 w-64 z-40 rounded-2xl bg-white border border-black/[0.08] shadow-xl p-3 space-y-2.5">
                   <div className="flex items-center justify-between">
                     <span className="text-xs font-semibold text-[#232529] inline-flex items-center gap-1.5">
-                      <Calendar className="w-3.5 h-3.5 text-[#f75142]" />
+                      <Calendar className="w-3.5 h-3.5 text-[#E05A4F]" />
                       Prazo oficial
                     </span>
                     {dueDate && (
                       <button
                         type="button"
                         onClick={() => setDueDate('')}
-                        className="text-[11px] font-semibold text-[#6E6E73] hover:text-[#f75142] cursor-pointer"
+                        className="text-[11px] font-semibold text-[#6E6E73] hover:text-[#E05A4F] cursor-pointer"
                       >
                         Limpar
                       </button>
@@ -700,7 +700,7 @@ export const AdminAnnouncementsStudio: React.FC<AdminAnnouncementsStudioProps> =
                       setDueDate(e.target.value);
                       setDatePopoverOpen(false);
                     }}
-                    className="w-full h-9 px-3 rounded-lg bg-[#F5F5F7] text-xs text-[#232529] focus:outline-none focus:ring-1 focus:ring-[#f75142]"
+                    className="w-full h-9 px-3 rounded-lg bg-[#F5F5F7] text-xs text-[#232529] focus:outline-none focus:ring-1 focus:ring-[#E05A4F]"
                   />
                 </div>
               )}
@@ -750,7 +750,7 @@ export const AdminAnnouncementsStudio: React.FC<AdminAnnouncementsStudioProps> =
               <span className="text-[11px] font-semibold text-[#6E6E73]">
                 Tratamento e artigo automático
               </span>
-              <span className="text-[11px] font-bold text-[#f75142] bg-[#fff3f1] px-2 py-0.5 rounded-md">
+              <span className="text-[11px] font-bold text-[#E05A4F] bg-[#FDECEB] px-2 py-0.5 rounded-md">
                 {targetAddress.articleBadge}
               </span>
             </div>
@@ -767,7 +767,7 @@ export const AdminAnnouncementsStudio: React.FC<AdminAnnouncementsStudioProps> =
               type="checkbox"
               checked={publishToBroadcast}
               onChange={(e) => setPublishToBroadcast(e.target.checked)}
-              className="mt-0.5 h-4 w-4 rounded accent-[#f75142] cursor-pointer"
+              className="mt-0.5 h-4 w-4 rounded accent-[#E05A4F] cursor-pointer"
             />
             <span className="text-xs text-[#232529] leading-snug">
               <strong className="font-semibold block">Espelhar no Canal Comunicados Oficiais DME</strong>
@@ -778,7 +778,7 @@ export const AdminAnnouncementsStudio: React.FC<AdminAnnouncementsStudioProps> =
           </label>
 
           {errorMsg && (
-            <div className="flex items-start gap-2 px-3.5 py-2.5 rounded-xl bg-[#fff3f1] border border-[#f75142]/25 text-xs text-[#c83a2d]">
+            <div className="flex items-start gap-2 px-3.5 py-2.5 rounded-xl bg-[#FDECEB] border border-[#E05A4F]/25 text-xs text-[#C94237]">
               <X className="w-3.5 h-3.5 shrink-0 mt-0.5" />
               <span>{errorMsg}</span>
             </div>
@@ -788,7 +788,7 @@ export const AdminAnnouncementsStudio: React.FC<AdminAnnouncementsStudioProps> =
             <button
               type="submit"
               disabled={submitting}
-              className="inline-flex items-center justify-center gap-2 h-11 px-6 rounded-full bg-[#f75142] hover:bg-[#e14334] text-white text-sm font-semibold transition-all shadow-sm active:scale-[0.98] disabled:opacity-60 cursor-pointer"
+              className="inline-flex items-center justify-center gap-2 h-11 px-6 rounded-full bg-[#E05A4F] hover:bg-[#C94237] text-white text-sm font-semibold transition-all shadow-sm active:scale-[0.98] disabled:opacity-60 cursor-pointer"
             >
               {submitting && <Loader2 className="w-4 h-4 animate-spin" />}
               <span>{submitting ? 'A publicar...' : 'Publicar Anúncio'}</span>

@@ -679,7 +679,8 @@ async function persistAbsenceReportEverywhere(report: AbsenceReportRecord): Prom
         errorMsg = res.error || 'Erro ao persistir na nuvem';
       }
     } catch (err: any) {
-      errorMsg = err?.message || 'Erro de ligação ao Supabase';
+      console.warn('[SIGRE AbsenceReport] Falha técnica ao sincronizar relatório de faltas:', err);
+      errorMsg = 'Não foi possível confirmar o envio para o servidor central agora — o relatório permanece protegido localmente.';
     }
   }
 

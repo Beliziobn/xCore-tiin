@@ -106,7 +106,7 @@ const CoverThumb: React.FC<{
   }
 
   return (
-    <div className="w-14 h-20 rounded-xl shrink-0 flex flex-col items-center justify-center bg-[#fff5f4] text-[#f75142] border border-[#f75142]/15">
+    <div className="w-14 h-20 rounded-xl shrink-0 flex flex-col items-center justify-center bg-[#FDECEB] text-[#E05A4F] border border-[#E05A4F]/15">
       <BookOpen className="w-6 h-6 mb-1" />
       <span className="text-[9px] font-bold uppercase tracking-wide">PDF</span>
     </div>
@@ -160,11 +160,11 @@ const HoldToDeleteButton: React.FC<{
       onTouchStart={startHold}
       onTouchEnd={stopHold}
       onTouchCancel={stopHold}
-      className="relative overflow-hidden inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-red-50 text-red-700 hover:bg-red-100 text-xs font-semibold transition-colors cursor-pointer select-none disabled:opacity-50"
+      className="relative overflow-hidden inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-[#FDECEB] text-[#C94237] hover:bg-[#E05A4F]/15 border border-[#E05A4F]/25 text-xs font-semibold transition-colors cursor-pointer select-none disabled:opacity-50"
       title="Mantenha pressionado para remover este documento"
     >
       <span
-        className="absolute inset-y-0 left-0 bg-red-600/20 transition-[width] duration-75 pointer-events-none"
+        className="absolute inset-y-0 left-0 bg-[#E05A4F]/20 transition-[width] duration-75 pointer-events-none"
         style={{ width: `${progress}%` }}
       />
       {busy ? <Loader2 className="w-3.5 h-3.5 animate-spin relative z-10" /> : <Trash2 className="w-3.5 h-3.5 relative z-10" />}
@@ -581,10 +581,10 @@ export const InideMaterialsPanel: React.FC<InideMaterialsPanelProps> = ({
           className={`fixed top-20 left-4 right-4 sm:left-auto sm:right-6 z-50 px-4 py-3 rounded-2xl shadow-lg border text-xs sm:text-sm font-medium flex items-center gap-2.5 ${
             notice.type === 'success'
               ? 'bg-[#232529] border-[#232529] text-white'
-              : 'bg-white border-[#f75142]/30 text-[#c83a2d]'
+              : 'bg-white border-[#E05A4F]/30 text-[#C94237]'
           }`}
         >
-          {notice.type === 'success' ? <Check className="w-4 h-4 shrink-0 text-[#f75142]" /> : <X className="w-4 h-4 shrink-0" />}
+          {notice.type === 'success' ? <Check className="w-4 h-4 shrink-0 text-[#E05A4F]" /> : <X className="w-4 h-4 shrink-0" />}
           <span className="min-w-0 break-words">{notice.text}</span>
         </div>
       )}
@@ -630,7 +630,7 @@ export const InideMaterialsPanel: React.FC<InideMaterialsPanelProps> = ({
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder="Pesquisar disciplina, classe..."
                   autoFocus
-                  className="w-full h-10 pl-9 pr-8 rounded-full bg-white border border-black/[0.08] text-sm text-[#232529] focus:outline-none focus:border-[#f75142]"
+                  className="w-full h-10 pl-9 pr-8 rounded-full bg-white border border-black/[0.08] text-sm text-[#232529] focus:outline-none focus:border-[#E05A4F]"
                 />
                 <button
                   type="button"
@@ -661,7 +661,7 @@ export const InideMaterialsPanel: React.FC<InideMaterialsPanelProps> = ({
 
       {isLoading && (
         <div className="mb-4 flex items-center gap-2 text-xs text-[#6E6E73]">
-          <Loader2 className="w-3.5 h-3.5 animate-spin text-[#f75142]" />
+          <Loader2 className="w-3.5 h-3.5 animate-spin text-[#E05A4F]" />
           <span>A sincronizar materiais do servidor...</span>
         </div>
       )}
@@ -701,11 +701,11 @@ export const InideMaterialsPanel: React.FC<InideMaterialsPanelProps> = ({
                         setSearchQuery('');
                         setSearchOpen(false);
                       }}
-                      className="w-full flex items-start gap-3.5 p-4 rounded-[20px] bg-white border border-black/[0.06] hover:border-[#f75142]/40 hover:shadow-md transition-all text-left cursor-pointer"
+                      className="w-full flex items-start gap-3.5 p-4 rounded-[20px] bg-white border border-black/[0.06] hover:border-[#E05A4F]/40 hover:shadow-md transition-all text-left cursor-pointer"
                     >
                       <CoverThumb item={item} />
                       <div className="min-w-0 flex-1">
-                        <p className="text-xs font-semibold text-[#f75142] mb-0.5">
+                        <p className="text-xs font-semibold text-[#E05A4F] mb-0.5">
                           {INIDE_KIND_META[item.kind].shortLabel}
                         </p>
                         <h3 className="text-sm font-bold text-[#232529] leading-snug line-clamp-2">
@@ -725,7 +725,7 @@ export const InideMaterialsPanel: React.FC<InideMaterialsPanelProps> = ({
           <div className="flex flex-wrap items-center justify-between gap-2.5 py-2 border-b border-black/[0.06]">
             <div className="flex flex-wrap items-center gap-2 min-w-0">
               {selectedMaterial.targetSchoolName && (
-                <span className="text-xs font-semibold text-[#c83a2d] truncate max-w-[240px]">
+                <span className="text-xs font-semibold text-[#C94237] truncate max-w-[240px]">
                   Exclusivo: {selectedMaterial.targetSchoolName}
                 </span>
               )}
@@ -739,7 +739,7 @@ export const InideMaterialsPanel: React.FC<InideMaterialsPanelProps> = ({
                         setSelectedKind(cp.kind);
                         setSelectedMaterialId(cp.id);
                       }}
-                      className="px-3 py-1.5 rounded-full bg-[#F5F5F7] hover:bg-[#f75142]/10 hover:text-[#f75142] text-xs font-semibold text-[#232529] transition-colors cursor-pointer"
+                      className="px-3 py-1.5 rounded-full bg-[#F5F5F7] hover:bg-[#E05A4F]/10 hover:text-[#E05A4F] text-xs font-semibold text-[#232529] transition-colors cursor-pointer"
                     >
                       Ver {INIDE_KIND_META[cp.kind].shortLabel}
                     </button>
@@ -775,7 +775,7 @@ export const InideMaterialsPanel: React.FC<InideMaterialsPanelProps> = ({
                 className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-[#F5F5F7] hover:bg-[#EAEAEF] disabled:opacity-50 text-[#232529] text-xs font-semibold transition-colors cursor-pointer"
               >
                 {downloadingPdf ? (
-                  <Loader2 className="w-3.5 h-3.5 animate-spin text-[#f75142]" />
+                  <Loader2 className="w-3.5 h-3.5 animate-spin text-[#E05A4F]" />
                 ) : (
                   <Download className="w-3.5 h-3.5" />
                 )}
@@ -806,7 +806,7 @@ export const InideMaterialsPanel: React.FC<InideMaterialsPanelProps> = ({
                       onClick={() => setSelectedMaterialId(sib.id)}
                       className={`w-full text-left px-3 py-2 rounded-xl text-xs sm:text-sm flex items-center justify-between gap-2 transition-colors cursor-pointer ${
                         active
-                          ? 'bg-[#f75142]/10 text-[#f75142] font-bold'
+                          ? 'bg-[#E05A4F]/10 text-[#E05A4F] font-bold'
                           : 'text-[#232529] hover:bg-white font-medium'
                       }`}
                     >
@@ -822,7 +822,7 @@ export const InideMaterialsPanel: React.FC<InideMaterialsPanelProps> = ({
               <Suspense
                 fallback={
                   <div className="rounded-[24px] bg-[#FAFAFC] border border-black/[0.06] min-h-[420px] flex flex-col items-center justify-center gap-2.5 p-8">
-                    <Loader2 className="w-6 h-6 animate-spin text-[#f75142]" />
+                    <Loader2 className="w-6 h-6 animate-spin text-[#E05A4F]" />
                     <span className="text-xs font-medium text-[#6E6E73]">
                       A preparar leitor PDF oficial...
                     </span>
@@ -918,7 +918,7 @@ export const InideMaterialsPanel: React.FC<InideMaterialsPanelProps> = ({
                     key={item.id}
                     type="button"
                     onClick={() => setSelectedMaterialId(item.id)}
-                    className="w-full flex items-start gap-3.5 p-4 rounded-[22px] bg-white border border-black/[0.06] hover:border-[#f75142]/40 hover:shadow-md transition-all text-left cursor-pointer"
+                    className="w-full flex items-start gap-3.5 p-4 rounded-[22px] bg-white border border-black/[0.06] hover:border-[#E05A4F]/40 hover:shadow-md transition-all text-left cursor-pointer"
                   >
                     <CoverThumb item={item} />
                     <div className="min-w-0 flex-1 flex flex-col justify-center min-h-[80px]">
@@ -1056,12 +1056,12 @@ export const InideMaterialsPanel: React.FC<InideMaterialsPanelProps> = ({
                       value={extQuery}
                       onChange={(e) => setExtQuery(e.target.value)}
                       placeholder="Ex: Matemática 6ª Classe Angola"
-                      className="flex-1 min-w-0 h-11 px-4 rounded-xl bg-[#F2F2F7] text-sm text-[#232529] border border-transparent focus:border-[#f75142] focus:bg-white focus:outline-none"
+                      className="flex-1 min-w-0 h-11 px-4 rounded-xl bg-[#F2F2F7] text-sm text-[#232529] border border-transparent focus:border-[#E05A4F] focus:bg-white focus:outline-none"
                     />
                     <button
                       type="submit"
                       disabled={extLoading}
-                      className="px-4 h-11 rounded-xl bg-[#f75142] text-white text-sm font-semibold hover:bg-[#e04133] disabled:opacity-60 cursor-pointer shrink-0 inline-flex items-center gap-1.5"
+                      className="px-4 h-11 rounded-xl bg-[#E05A4F] text-white text-sm font-semibold hover:bg-[#C94237] disabled:opacity-60 cursor-pointer shrink-0 inline-flex items-center gap-1.5"
                     >
                       {extLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Search className="w-4 h-4" />}
                       <span>Pesquisar</span>
@@ -1093,7 +1093,7 @@ export const InideMaterialsPanel: React.FC<InideMaterialsPanelProps> = ({
                         <button
                           type="button"
                           onClick={() => handlePickExternalResult(res)}
-                          className="px-3 py-1.5 rounded-full bg-white border border-black/[0.08] text-xs font-semibold text-[#232529] hover:border-[#f75142] hover:text-[#f75142] shrink-0 cursor-pointer"
+                          className="px-3 py-1.5 rounded-full bg-white border border-black/[0.08] text-xs font-semibold text-[#232529] hover:border-[#E05A4F] hover:text-[#E05A4F] shrink-0 cursor-pointer"
                         >
                           Importar
                         </button>
@@ -1112,7 +1112,7 @@ export const InideMaterialsPanel: React.FC<InideMaterialsPanelProps> = ({
                         value={formTitle}
                         onChange={(e) => setFormTitle(e.target.value)}
                         placeholder="Ex: Programa de Matemática — 6.ª Classe"
-                        className="w-full h-11 px-3.5 rounded-xl bg-[#F2F2F7] text-sm text-[#232529] focus:bg-white focus:outline-none border border-transparent focus:border-[#f75142]"
+                        className="w-full h-11 px-3.5 rounded-xl bg-[#F2F2F7] text-sm text-[#232529] focus:bg-white focus:outline-none border border-transparent focus:border-[#E05A4F]"
                       />
                     </label>
 
@@ -1121,7 +1121,7 @@ export const InideMaterialsPanel: React.FC<InideMaterialsPanelProps> = ({
                       <select
                         value={formKind}
                         onChange={(e) => setFormKind(e.target.value as InideMaterialKind)}
-                        className="w-full h-11 px-3 rounded-xl bg-[#F2F2F7] text-sm text-[#232529] focus:bg-white focus:outline-none border border-transparent focus:border-[#f75142]"
+                        className="w-full h-11 px-3 rounded-xl bg-[#F2F2F7] text-sm text-[#232529] focus:bg-white focus:outline-none border border-transparent focus:border-[#E05A4F]"
                       >
                         <option value="programa">Programa de Ensino</option>
                         <option value="manual">Manual Escolar</option>
@@ -1135,7 +1135,7 @@ export const InideMaterialsPanel: React.FC<InideMaterialsPanelProps> = ({
                         type="text"
                         value={formSubject}
                         onChange={(e) => setFormSubject(e.target.value)}
-                        className="w-full h-11 px-3.5 rounded-xl bg-[#F2F2F7] text-sm text-[#232529] focus:bg-white focus:outline-none border border-transparent focus:border-[#f75142]"
+                        className="w-full h-11 px-3.5 rounded-xl bg-[#F2F2F7] text-sm text-[#232529] focus:bg-white focus:outline-none border border-transparent focus:border-[#E05A4F]"
                       />
                     </label>
 
@@ -1146,7 +1146,7 @@ export const InideMaterialsPanel: React.FC<InideMaterialsPanelProps> = ({
                         value={formGrade}
                         onChange={(e) => setFormGrade(e.target.value)}
                         placeholder="Ex: 1.ª Classe, Pré-Escolar"
-                        className="w-full h-11 px-3.5 rounded-xl bg-[#F2F2F7] text-sm text-[#232529] focus:bg-white focus:outline-none border border-transparent focus:border-[#f75142]"
+                        className="w-full h-11 px-3.5 rounded-xl bg-[#F2F2F7] text-sm text-[#232529] focus:bg-white focus:outline-none border border-transparent focus:border-[#E05A4F]"
                       />
                     </label>
 
@@ -1155,7 +1155,7 @@ export const InideMaterialsPanel: React.FC<InideMaterialsPanelProps> = ({
                       <select
                         value={formCycle}
                         onChange={(e) => setFormCycle(e.target.value as InideEducationCycle)}
-                        className="w-full h-11 px-3 rounded-xl bg-[#F2F2F7] text-sm text-[#232529] focus:bg-white focus:outline-none border border-transparent focus:border-[#f75142]"
+                        className="w-full h-11 px-3 rounded-xl bg-[#F2F2F7] text-sm text-[#232529] focus:bg-white focus:outline-none border border-transparent focus:border-[#E05A4F]"
                       >
                         {INIDE_EDUCATION_CYCLES.map((c) => (
                           <option key={c} value={c}>
@@ -1171,7 +1171,7 @@ export const InideMaterialsPanel: React.FC<InideMaterialsPanelProps> = ({
                         type="text"
                         value={formYear}
                         onChange={(e) => setFormYear(e.target.value)}
-                        className="w-full h-11 px-3.5 rounded-xl bg-[#F2F2F7] text-sm text-[#232529] focus:bg-white focus:outline-none border border-transparent focus:border-[#f75142]"
+                        className="w-full h-11 px-3.5 rounded-xl bg-[#F2F2F7] text-sm text-[#232529] focus:bg-white focus:outline-none border border-transparent focus:border-[#E05A4F]"
                       />
                     </label>
 
@@ -1181,7 +1181,7 @@ export const InideMaterialsPanel: React.FC<InideMaterialsPanelProps> = ({
                         type="text"
                         value={formCode}
                         onChange={(e) => setFormCode(e.target.value)}
-                        className="w-full h-11 px-3.5 rounded-xl bg-[#F2F2F7] text-sm text-[#232529] focus:bg-white focus:outline-none border border-transparent focus:border-[#f75142]"
+                        className="w-full h-11 px-3.5 rounded-xl bg-[#F2F2F7] text-sm text-[#232529] focus:bg-white focus:outline-none border border-transparent focus:border-[#E05A4F]"
                       />
                     </label>
 
@@ -1191,7 +1191,7 @@ export const InideMaterialsPanel: React.FC<InideMaterialsPanelProps> = ({
                         <select
                           value={formScope}
                           onChange={(e) => setFormScope(e.target.value as 'rede' | 'escola')}
-                          className="w-full h-11 px-3 rounded-xl bg-[#F2F2F7] text-sm text-[#232529] focus:bg-white focus:outline-none border border-transparent focus:border-[#f75142]"
+                          className="w-full h-11 px-3 rounded-xl bg-[#F2F2F7] text-sm text-[#232529] focus:bg-white focus:outline-none border border-transparent focus:border-[#E05A4F]"
                         >
                           <option value="rede">Toda a rede municipal</option>
                           <option value="escola">Apenas escola seleccionada ({schoolName})</option>
@@ -1210,7 +1210,7 @@ export const InideMaterialsPanel: React.FC<InideMaterialsPanelProps> = ({
                           value={formUrl}
                           onChange={(e) => setFormUrl(e.target.value)}
                           placeholder="https://.../documento.pdf"
-                          className="w-full h-11 px-3.5 rounded-xl bg-[#F2F2F7] text-sm text-[#232529] focus:bg-white focus:outline-none border border-transparent focus:border-[#f75142]"
+                          className="w-full h-11 px-3.5 rounded-xl bg-[#F2F2F7] text-sm text-[#232529] focus:bg-white focus:outline-none border border-transparent focus:border-[#E05A4F]"
                         />
                       </label>
                     ) : (
@@ -1251,7 +1251,7 @@ export const InideMaterialsPanel: React.FC<InideMaterialsPanelProps> = ({
                   type="submit"
                   form="inide-supply-form"
                   disabled={submitting}
-                  className="inline-flex items-center gap-2 px-5 py-2 rounded-full bg-[#f75142] text-white text-xs sm:text-sm font-semibold hover:bg-[#e04133] disabled:opacity-60 cursor-pointer"
+                  className="inline-flex items-center gap-2 px-5 py-2 rounded-full bg-[#E05A4F] text-white text-xs sm:text-sm font-semibold hover:bg-[#C94237] disabled:opacity-60 cursor-pointer"
                 >
                   {submitting && <Loader2 className="w-4 h-4 animate-spin" />}
                   <span>{supplyTab === 'url' ? 'Importar PDF' : 'Guardar no Acervo'}</span>

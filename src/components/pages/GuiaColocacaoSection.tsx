@@ -1,26 +1,11 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { SigreDatePicker } from '../ui/SigreDatePicker';
-import { ModalShell } from '../ui/SigrePrimitives';
-import {
-  FileText,
-  Printer,
-  FileDown,
-  Check,
-  Plus,
-  Edit,
-  Trash2,
-  Search,
-  Download,
-  AlertTriangle,
-  Eye,
-  MapPin,
-  ShieldCheck,
-  Database,
-  RotateCcw,
-  School,
-  ChevronDown,
-  X,
-} from 'lucide-react';
+import { ModalShell, SigreIcon, SoftTableShell, ActionProgressButton } from '../ui/SigrePrimitives';
+import { useSaveFeedback } from '../ui/SaveFeedbackProvider';
+import { triggerHaptic } from '../../utils/haptics';
+import { A4ScaledPreviewShell } from '../documents/A4ScaledPreviewShell';
+import { useVisualViewportKeyboard } from '../../hooks/useVisualViewportKeyboard';
+import { getUserFriendlyExportError } from '../../utils/safeDynamicImport';
 import emblemAngolaImg from '../../assets/images/Emblem_of_Angola.svg.webp';
 import {
   GuiaColocacaoRecord,
@@ -148,7 +133,25 @@ export const GuiaColocacaoSection: React.FC<GuiaColocacaoSectionProps> = ({
   const [searchQuery, setSearchQuery] = useState('');
   const [anoFilter, setAnoFilter] = useState('ALL');
   const [recordToDelete, setRecordToDelete] = useState<GuiaColocacaoRecord | null>(null);
-  const [toastMsg, setToastMsg] = useState<string | null>(null);
+  const { notifySuccess, notifyInfo, notifyError } = useSaveFeedback();
+  const { isKeyboardOpen } = useVisualViewportKeyboard();
+  const [downloadingRecordId, setDownloadingRecordId] = useState<string | null>(null);
+  const handleDownloadRowPdf = async (rec: GuiaColocacaoRecord) => {
+    if (downloadingRecordId) return;
+    triggerHaptic('selection');
+    setSubmittedRecord(rec);
+    setDownloadingRecordId(rec.id);
+    try {
+      await downloadGuiaColocacaoPdf(rec);
+      triggerHaptic('success');
+      notifySuccess(`Guia de Colocação de ${rec.nome} transferida em PDF.`);
+    } catch (err) {
+      triggerHaptic('warning');
+      notifyError(getUserFriendlyExportError(err, 'Não foi possível gerar o PDF. Tente novamente ou utilize Imprimir A4.'));
+    } finally {
+      setDownloadingRecordId(null);
+    }
+  };
   const [colocacaoSubView, setColocacaoSubView] = useState<'database' | 'preview' | 'form'>('form');
 
   // Combobox state for Escola de destino
@@ -158,8 +161,7 @@ export const GuiaColocacaoSection: React.FC<GuiaColocacaoSectionProps> = ({
   const todayISO = useMemo(() => getTodayIsoColocacao(), []);
 
   const showToast = (msg: string) => {
-    setToastMsg(msg);
-    setTimeout(() => setToastMsg(null), 3500);
+    notifySuccess(msg);
   };
 
   const reloadRecords = () => {
@@ -390,6 +392,7 @@ export const GuiaColocacaoSection: React.FC<GuiaColocacaoSectionProps> = ({
           sigreGuiaColocacao: fullColocacaoRecord,
         },
       });
+      triggerHaptic('success');
       handleResetForm();
       showToast(
         'O seu pedido de Guia de Colocação foi enviado com sucesso para a Administração Municipal (DME)!'
@@ -417,6 +420,7 @@ export const GuiaColocacaoSection: React.FC<GuiaColocacaoSectionProps> = ({
     reloadRecords();
     setSubmittedRecord(saveRes.record);
     setColocacaoSubView('preview');
+    triggerHaptic('success');
     showToast(
       formData.id
         ? `Guia de Colocação de ${saveRes.record.nome} actualizada!`
@@ -426,7 +430,7 @@ export const GuiaColocacaoSection: React.FC<GuiaColocacaoSectionProps> = ({
 
   const handleExportCsv = () => {
     if (!records.length) {
-      showToast('Não há guias para descarregar.');
+      notifyInfo('Não há guias para descarregar.');
       return;
     }
     const cols: (keyof GuiaColocacaoRecord)[] = [
@@ -535,32 +539,24 @@ export const GuiaColocacaoSection: React.FC<GuiaColocacaoSectionProps> = ({
   }, [scopedRecords, searchQuery, anoFilter]);
 
   const pillInputClass = (hasError?: boolean) =>
-    `w-full min-h-[50px] md:min-h-0 h-auto md:h-11 px-4 rounded-[12px] md:rounded-[14px] border bg-[#FFFFFF] text-[16px] text-[#1F1F1F] placeholder:text-[#5F6368] outline-none transition-all ${
+    `w-full min-h-[50px] md:min-h-0 h-auto md:h-11 px-4 rounded-[12px] md:rounded-[14px] border bg-[#FFFFFF] text-[16px] text-[#1E2024] placeholder:text-[#6E6E73] outline-none transition-all ${
       hasError
         ? 'border-[#E05A4F] bg-[#E05A4F]/5 focus:border-2 focus:border-[#E05A4F] focus:ring-2 focus:ring-[#E05A4F]/15'
-        : 'border-[#C4C7C5] border-[#E1E3E8] focus:bg-[#FFFFFF] focus:border-2 focus:border-[#E05A4F] focus:ring-2 focus:ring-[#1F1F1F]/10'
+        : 'border-[#E8E8ED] focus:bg-[#FFFFFF] focus:border-2 focus:border-[#E05A4F] focus:ring-2 focus:ring-[#1E2024]/10'
     }`;
 
   return (
     <div id="guia-colocacao-module" className="w-full space-y-6 animate-in fade-in duration-150">
-      {/* Toast Feedback */}
-      {toastMsg && (
-        <div className="no-print fixed top-20 left-4 right-4 sm:left-auto sm:right-6 z-50 bg-[#FFFFFF] text-[#1F1F1F] px-4 py-3 rounded-[20px] border border-[#E1E3E8] border border-[#E1E3E8] flex items-center gap-2.5 text-xs sm:text-sm font-semibold">
-          <Check className="w-4 h-4 text-[#E05A4F] shrink-0" />
-          <span className="min-w-0 break-words">{toastMsg}</span>
-        </div>
-      )}
-
       {/* ================================================================= */}
       {/* EXEMPLAR HEADER: Circular Icon + Title + Actions + Hairline       */}
       {/* ================================================================= */}
-      <div className="no-print flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-[#E1E3E8]">
+      <div className="no-print flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-[#E8E8ED]">
         <div className="flex items-center gap-3.5">
-          <div className="w-11 h-11 rounded-full bg-[#F3F5F8] flex items-center justify-center text-[#1F1F1F] shrink-0">
-            <MapPin className="w-5 h-5" />
+          <div className="w-11 h-11 rounded-full bg-[#F3F5F8] flex items-center justify-center text-[#1E2024] shrink-0">
+            <SigreIcon name="location_on" size={20} />
           </div>
           <div>
-            <h1 className="text-xl sm:text-2xl font-bold text-[#1F1F1F] tracking-tight">
+            <h1 className="text-xl sm:text-2xl font-bold text-[#1E2024] tracking-tight">
               Guia de Colocação
             </h1>
           </div>
@@ -570,32 +566,41 @@ export const GuiaColocacaoSection: React.FC<GuiaColocacaoSectionProps> = ({
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
-              onClick={handleResetForm}
-              className="h-10 px-4 rounded-full bg-[#F3F5F8] hover:bg-[#E1E3E8] text-xs font-semibold text-[#1F1F1F] flex items-center gap-1.5 transition-colors cursor-pointer"
+              onClick={() => {
+                triggerHaptic('selection');
+                handleResetForm();
+              }}
+              className="h-10 px-4 rounded-full bg-[#F3F5F8] hover:bg-[#E8E8ED] text-xs font-semibold text-[#1E2024] flex items-center gap-1.5 transition-all active:scale-[0.97] cursor-pointer"
             >
-              <Plus className="w-3.5 h-3.5" />
+              <SigreIcon name="add" size={14} />
               <span>Novo Registo</span>
             </button>
-            <button
+            <ActionProgressButton
               type="button"
+              variant="primary"
+              size="md"
+              icon="download"
+              actionKey="guia-colocacao-pdf-top"
+              busyLabel="A gerar..."
               onClick={() => downloadGuiaColocacaoPdf(livePreviewRecord)}
-              className="h-10 px-4 rounded-full bg-[#E05A4F] hover:brightness-95 text-white text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer"
             >
-              <FileDown className="w-3.5 h-3.5" />
-              <span>Transferir PDF</span>
-            </button>
+              Transferir PDF
+            </ActionProgressButton>
             <button
               type="button"
-              onClick={() => printSinglePageA4Clean('guia-colocacao-a4-sheet')}
-              className="h-10 px-4 rounded-full bg-[#F3F5F8] hover:bg-[#E1E3E8] text-[#1F1F1F] text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer"
+              onClick={() => {
+                triggerHaptic('selection');
+                printSinglePageA4Clean('guia-colocacao-a4-sheet');
+              }}
+              className="h-10 px-4 rounded-full bg-[#F3F5F8] hover:bg-[#E8E8ED] text-[#1E2024] text-xs font-semibold flex items-center gap-1.5 transition-all active:scale-[0.97] cursor-pointer"
             >
-              <Printer className="w-3.5 h-3.5" />
+              <SigreIcon name="print" size={14} />
               <span>Imprimir A4</span>
             </button>
           </div>
         ) : (
-          <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#F3F5F8] text-[#1F1F1F] border border-[#E1E3E8] text-xs font-bold">
-            <ShieldCheck className="w-3.5 h-3.5 text-[#E05A4F]" />
+          <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#F3F5F8] text-[#1E2024] border border-[#E8E8ED] text-xs font-bold">
+            <SigreIcon name="verified_user" size={14} className="text-[#E05A4F]" />
             <span>Envio Directo para a Administração Municipal</span>
           </div>
         )}
@@ -605,43 +610,52 @@ export const GuiaColocacaoSection: React.FC<GuiaColocacaoSectionProps> = ({
       {/* BARRA DE OPÇÕES NO TOPO: Base de Dados | Pré-visualização | Formulário */}
       {/* ================================================================= */}
       {isAdminOrDirector && (
-        <div className="no-print flex flex-wrap items-center gap-1.5 sm:gap-2 bg-[#FFFFFF] p-1.5 sm:p-2 rounded-[20px] sm:rounded-full border border-[#E1E3E8] w-full sm:w-fit border border-[#E1E3E8]">
+        <div className="no-print flex flex-wrap items-center gap-1.5 sm:gap-2 bg-[#FFFFFF] p-1.5 sm:p-2 rounded-[20px] sm:rounded-full border border-[#E8E8ED] shadow-[var(--shadow-soft-pill)] w-full sm:w-fit">
           <button
             type="button"
-            onClick={() => setColocacaoSubView('database')}
-            className={`flex-1 sm:flex-initial justify-center h-10 px-3.5 sm:px-5 rounded-full text-xs sm:text-sm font-semibold flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap ${
+            onClick={() => {
+              triggerHaptic('selection');
+              setColocacaoSubView('database');
+            }}
+            className={`flex-1 sm:flex-initial justify-center h-10 px-3.5 sm:px-5 rounded-full text-xs sm:text-sm font-semibold flex items-center gap-2 transition-all active:scale-[0.97] cursor-pointer whitespace-nowrap ${
               colocacaoSubView === 'database'
-                ? 'bg-[#F3F5F8] text-[#1F1F1F] font-bold'
-                : 'text-[#5F6368] hover:text-[#1F1F1F] hover:bg-[#F3F5F8]'
+                ? 'bg-[#F3F5F8] text-[#1E2024] font-bold'
+                : 'text-[#6E6E73] hover:text-[#1E2024] hover:bg-[#F3F5F8]'
             }`}
           >
-            <Database className="w-4 h-4 shrink-0" />
+            <SigreIcon name="database" size={16} className="shrink-0" />
             <span>Base de Dados ({records.length})</span>
           </button>
 
           <button
             type="button"
-            onClick={() => setColocacaoSubView('preview')}
-            className={`flex-1 sm:flex-initial justify-center h-10 px-3.5 sm:px-5 rounded-full text-xs sm:text-sm font-semibold flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap ${
+            onClick={() => {
+              triggerHaptic('selection');
+              setColocacaoSubView('preview');
+            }}
+            className={`flex-1 sm:flex-initial justify-center h-10 px-3.5 sm:px-5 rounded-full text-xs sm:text-sm font-semibold flex items-center gap-2 transition-all active:scale-[0.97] cursor-pointer whitespace-nowrap ${
               colocacaoSubView === 'preview'
-                ? 'bg-[#F3F5F8] text-[#1F1F1F] font-bold'
-                : 'text-[#5F6368] hover:text-[#1F1F1F] hover:bg-[#F3F5F8]'
+                ? 'bg-[#F3F5F8] text-[#1E2024] font-bold'
+                : 'text-[#6E6E73] hover:text-[#1E2024] hover:bg-[#F3F5F8]'
             }`}
           >
-            <FileText className="w-4 h-4 shrink-0" />
+            <SigreIcon name="description" size={16} className="shrink-0" />
             <span>Pré-visualização</span>
           </button>
 
           <button
             type="button"
-            onClick={() => setColocacaoSubView('form')}
-            className={`flex-1 sm:flex-initial justify-center h-10 px-3.5 sm:px-5 rounded-full text-xs sm:text-sm font-semibold flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap ${
+            onClick={() => {
+              triggerHaptic('selection');
+              setColocacaoSubView('form');
+            }}
+            className={`flex-1 sm:flex-initial justify-center h-10 px-3.5 sm:px-5 rounded-full text-xs sm:text-sm font-semibold flex items-center gap-2 transition-all active:scale-[0.97] cursor-pointer whitespace-nowrap ${
               colocacaoSubView === 'form'
-                ? 'bg-[#F3F5F8] text-[#1F1F1F] font-bold'
-                : 'text-[#5F6368] hover:text-[#1F1F1F] hover:bg-[#F3F5F8]'
+                ? 'bg-[#F3F5F8] text-[#1E2024] font-bold'
+                : 'text-[#6E6E73] hover:text-[#1E2024] hover:bg-[#F3F5F8]'
             }`}
           >
-            <Edit className="w-4 h-4 shrink-0" />
+            <SigreIcon name="edit" size={16} className="shrink-0" />
             <span>Formulário</span>
           </button>
         </div>
@@ -653,38 +667,41 @@ export const GuiaColocacaoSection: React.FC<GuiaColocacaoSectionProps> = ({
       {colocacaoSubView === 'database' && (
         <section
           id="guia-colocacao-admin-list"
-          className="no-print bg-[#FFFFFF] rounded-[28px] border border-[#E1E3E8] p-4 sm:p-6 border border-[#E1E3E8] space-y-4"
+          className="no-print bg-[#FFFFFF] rounded-[28px] border border-[#E8E8ED] shadow-[var(--shadow-soft-card)] p-4 sm:p-6 space-y-4"
         >
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2.5">
-              <div className="w-8 h-8 rounded-full bg-[#F3F5F8] flex items-center justify-center text-[#1F1F1F]">
-                <Database className="w-4 h-4" />
+              <div className="w-8 h-8 rounded-full bg-[#F3F5F8] flex items-center justify-center text-[#1E2024]">
+                <SigreIcon name="database" size={16} />
               </div>
-              <h2 className="text-sm sm:text-base font-bold text-[#1F1F1F]">
+              <h2 className="text-sm sm:text-base font-bold text-[#1E2024]">
                 Registos ({records.length})
               </h2>
             </div>
 
             <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
               <div className="relative w-full sm:w-64">
-                <Search className="w-4 h-4 text-[#5F6368] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <SigreIcon name="search" size={16} className="text-[#6E6E73] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
                   type="search"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder="Pesquisar professor, guia, agente ou escola..."
                   aria-label="Pesquisar registos de guia de colocação"
-                  className="w-full min-h-[48px] h-12 pl-10 pr-3.5 rounded-full border border-[#C4C7C5] bg-[#FFFFFF] text-[16px] text-[#1F1F1F] placeholder:text-[#5F6368] outline-none focus:bg-[#FFFFFF] focus:border-2 focus:border-[#E05A4F]"
+                  className="w-full min-h-[48px] h-12 pl-10 pr-3.5 rounded-full border border-[#E8E8ED] bg-[#FFFFFF] text-[16px] text-[#1E2024] placeholder:text-[#6E6E73] outline-none focus:bg-[#FFFFFF] focus:border-2 focus:border-[#E05A4F]"
                 />
               </div>
 
               {records.length > 0 && (
                 <button
                   type="button"
-                  onClick={handleExportCsv}
-                  className="min-h-[48px] h-12 px-3.5 rounded-full bg-[#F3F5F8] hover:bg-[#E1E3E8] text-xs font-semibold text-[#1F1F1F] inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+                  onClick={() => {
+                    triggerHaptic('success');
+                    handleExportCsv();
+                  }}
+                  className="min-h-[48px] h-12 px-3.5 rounded-full bg-[#F3F5F8] hover:bg-[#E8E8ED] text-xs font-semibold text-[#1E2024] inline-flex items-center gap-1.5 transition-all active:scale-[0.97] cursor-pointer"
                 >
-                  <Download className="w-3.5 h-3.5" />
+                  <SigreIcon name="download" size={14} />
                   <span>Exportar CSV</span>
                 </button>
               )}
@@ -704,80 +721,83 @@ export const GuiaColocacaoSection: React.FC<GuiaColocacaoSectionProps> = ({
           {/* Mobile Compact Cards (< 768px) */}
           <div className="md:hidden space-y-3">
             {safeArray(filteredRecords).length === 0 ? (
-              <div className="p-6 text-center text-sm text-[#5F6368] bg-[#F8F9FA] rounded-[16px] border border-[#E1E3E8]">
+              <div className="p-6 text-center text-sm text-[#6E6E73] bg-[#F3F5F8] rounded-[16px] border border-[#E8E8ED]">
                 Ainda não há guias registadas. Preencha o formulário e escolha Guardar.
               </div>
             ) : (
               safeArray(filteredRecords).map((r) => (
                 <div
                   key={r.id}
-                  className={`rounded-[16px] bg-[#FFFFFF] border p-4 space-y-3 ${
+                  className={`rounded-[16px] bg-[#FFFFFF] border shadow-[var(--shadow-soft-card)] p-4 space-y-3 ${
                     formData.id === r.id || submittedRecord?.id === r.id
                       ? 'border-[#E05A4F] ring-1 ring-[#E05A4F]/20'
-                      : 'border-[#E1E3E8]'
+                      : 'border-[#E8E8ED]'
                   }`}
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
-                      <h3 className="text-[16px] font-semibold text-[#1F1F1F] leading-snug break-words">
+                      <h3 className="text-[16px] font-semibold text-[#1E2024] leading-snug break-words">
                         {r.nome}
                       </h3>
-                      <p className="text-xs text-[#5F6368] mt-0.5 truncate">
+                      <p className="text-xs text-[#6E6E73] mt-0.5 truncate">
                         {formatCategoriaGrauColocacao(r.cat, r.grau)}
                       </p>
                     </div>
-                    <span className="shrink-0 px-2.5 py-1 rounded-full text-[11px] font-mono font-semibold bg-[#F3F4F6] text-[#1F1F1F]">
+                    <span className="shrink-0 px-2.5 py-1 rounded-full text-[11px] font-mono font-semibold bg-[#F3F5F8] text-[#1E2024]">
                       {r.num || '—'}/{r.ano}
                     </span>
                   </div>
 
-                  <div className="space-y-1 text-xs text-[#1F1F1F]">
+                  <div className="space-y-1 text-xs text-[#1E2024]">
                     <p className="font-mono">
-                      Agente <strong className="text-[#1F1F1F]">{r.agente}</strong> ·{' '}
+                      Agente <strong className="text-[#1E2024]">{r.agente}</strong> ·{' '}
                       {formatColocacaoDateShort(r.data)}
                     </p>
-                    <p className="text-[#5F6368] line-clamp-1">{r.escola}</p>
+                    <p className="text-[#6E6E73] line-clamp-1">{r.escola}</p>
                   </div>
 
-                  <div className="grid grid-cols-2 gap-2 pt-2 border-t border-[#E1E3E8]">
+                  <div className="grid grid-cols-2 gap-2 pt-2 border-t border-[#E8E8ED]">
                     <button
                       type="button"
                       onClick={() => {
+                        triggerHaptic('selection');
                         handleEditRecord(r);
                         setColocacaoSubView('preview');
                       }}
-                      className="min-h-[44px] px-3 rounded-[12px] bg-[#F3F4F6] text-[#1F1F1F] text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                      className="min-h-[44px] px-3 rounded-[12px] bg-[#F3F5F8] text-[#1E2024] text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-all active:scale-[0.97] cursor-pointer"
                     >
-                      <Eye className="w-4 h-4" />
+                      <SigreIcon name="visibility" size={16} />
                       <span>Ver Documento</span>
                     </button>
                     <button
                       type="button"
-                      onClick={() => {
-                        setSubmittedRecord(r);
-                        setTimeout(() => {
-                          downloadGuiaColocacaoPdf(r);
-                        }, 60);
-                      }}
-                      className="min-h-[44px] px-3 rounded-[12px] bg-[#E05A4F] text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                      disabled={downloadingRecordId === r.id}
+                      onClick={() => handleDownloadRowPdf(r)}
+                      className="min-h-[44px] px-3 rounded-[12px] bg-[#E05A4F] disabled:opacity-55 text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-all active:scale-[0.97] cursor-pointer"
                     >
-                      <FileDown className="w-4 h-4" />
-                      <span>PDF</span>
+                      <SigreIcon name={downloadingRecordId === r.id ? 'progress_activity' : 'download'} spinning={downloadingRecordId === r.id} size={16} />
+                      <span>{downloadingRecordId === r.id ? 'A gerar...' : 'PDF'}</span>
                     </button>
                     <button
                       type="button"
-                      onClick={() => handleEditRecord(r)}
-                      className="min-h-[44px] px-3 rounded-[12px] border border-[#E1E3E8] bg-white text-[#1F1F1F] text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                      onClick={() => {
+                        triggerHaptic('selection');
+                        handleEditRecord(r);
+                      }}
+                      className="min-h-[44px] px-3 rounded-[12px] border border-[#E8E8ED] bg-white text-[#1E2024] text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-all active:scale-[0.97] cursor-pointer"
                     >
-                      <Edit className="w-4 h-4" />
+                      <SigreIcon name="edit" size={16} />
                       <span>Editar</span>
                     </button>
                     <button
                       type="button"
-                      onClick={() => setRecordToDelete(r)}
-                      className="min-h-[44px] px-3 rounded-[12px] border border-[#E05A4F]/30 bg-[#E05A4F]/5 text-[#E05A4F] text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                      onClick={() => {
+                        triggerHaptic('warning');
+                        setRecordToDelete(r);
+                      }}
+                      className="min-h-[44px] px-3 rounded-[12px] border border-[#E05A4F]/30 bg-[#E05A4F]/5 text-[#E05A4F] text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-all active:scale-[0.97] cursor-pointer"
                     >
-                      <Trash2 className="w-4 h-4" />
+                      <SigreIcon name="delete" size={16} />
                       <span>Eliminar</span>
                     </button>
                   </div>
@@ -786,120 +806,125 @@ export const GuiaColocacaoSection: React.FC<GuiaColocacaoSectionProps> = ({
             )}
           </div>
 
-          <div className="hidden md:block overflow-x-auto max-h-[460px] overflow-y-auto rounded-[20px] border border-[#E1E3E8]">
-            <table className="w-full border-collapse text-xs min-w-[780px]">
-              <thead className="sticky top-0 z-10 bg-[#F3F5F8]">
-                <tr>
-                  <th className="text-left px-3.5 py-2.5 border-b border-[#E1E3E8] font-semibold text-[#5F6368]">
-                    Guia
-                  </th>
-                  <th className="text-left px-3.5 py-2.5 border-b border-[#E1E3E8] font-semibold text-[#5F6368]">
-                    Professor
-                  </th>
-                  <th className="text-left px-3.5 py-2.5 border-b border-[#E1E3E8] font-semibold text-[#5F6368]">
-                    Categoria
-                  </th>
-                  <th className="text-left px-3.5 py-2.5 border-b border-[#E1E3E8] font-semibold text-[#5F6368]">
-                    Agente
-                  </th>
-                  <th className="text-left px-3.5 py-2.5 border-b border-[#E1E3E8] font-semibold text-[#5F6368]">
-                    Escola de Destino
-                  </th>
-                  <th className="text-left px-3.5 py-2.5 border-b border-[#E1E3E8] font-semibold text-[#5F6368]">
-                    Data
-                  </th>
-                  <th className="text-right px-3.5 py-2.5 border-b border-[#E1E3E8] font-semibold text-[#5F6368]">
-                    Acções
-                  </th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[#E1E3E8]">
-                {filteredRecords.length === 0 ? (
+          <SoftTableShell className="hidden md:block">
+            <div className="max-h-[460px] overflow-y-auto">
+              <table className="w-full border-collapse text-xs min-w-[780px]">
+                <thead className="sticky top-0 z-10 bg-[#F3F5F8]">
                   <tr>
-                    <td colSpan={7} className="px-4 py-8 text-center text-[#5F6368]">
-                      Ainda não há guias registadas. Preencha o formulário e escolha Guardar.
-                    </td>
+                    <th className="text-left px-3.5 py-2.5 border-b border-[#E8E8ED] font-semibold text-[#6E6E73]">
+                      Guia
+                    </th>
+                    <th className="text-left px-3.5 py-2.5 border-b border-[#E8E8ED] font-semibold text-[#6E6E73]">
+                      Professor
+                    </th>
+                    <th className="text-left px-3.5 py-2.5 border-b border-[#E8E8ED] font-semibold text-[#6E6E73]">
+                      Categoria
+                    </th>
+                    <th className="text-left px-3.5 py-2.5 border-b border-[#E8E8ED] font-semibold text-[#6E6E73]">
+                      Agente
+                    </th>
+                    <th className="text-left px-3.5 py-2.5 border-b border-[#E8E8ED] font-semibold text-[#6E6E73]">
+                      Escola de Destino
+                    </th>
+                    <th className="text-left px-3.5 py-2.5 border-b border-[#E8E8ED] font-semibold text-[#6E6E73]">
+                      Data
+                    </th>
+                    <th className="text-right px-3.5 py-2.5 border-b border-[#E8E8ED] font-semibold text-[#6E6E73]">
+                      Acções
+                    </th>
                   </tr>
-                ) : (
-                  filteredRecords.map((r) => (
-                    <tr
-                      key={r.id}
-                      className={`hover:bg-[#F3F5F8] transition-colors ${
-                        formData.id === r.id || submittedRecord?.id === r.id
-                          ? 'bg-[#F3F5F8]/70'
-                          : ''
-                      }`}
-                    >
-                      <td className="px-3.5 py-2.5 font-mono text-xs whitespace-nowrap font-semibold text-[#1F1F1F]">
-                        {r.num || '—'}/{r.ano}
-                      </td>
-                      <td className="px-3.5 py-2.5 whitespace-nowrap font-bold text-[#1F1F1F]">
-                        {r.nome}
-                      </td>
-                      <td className="px-3.5 py-2.5 whitespace-nowrap text-[#1F1F1F]">
-                        {formatCategoriaGrauColocacao(r.cat, r.grau)}
-                      </td>
-                      <td className="px-3.5 py-2.5 font-mono text-xs whitespace-nowrap text-[#1F1F1F]">
-                        {r.agente}
-                      </td>
-                      <td className="px-3.5 py-2.5 whitespace-nowrap text-[#1F1F1F] max-w-[260px] truncate">
-                        {r.escola}
-                      </td>
-                      <td className="px-3.5 py-2.5 whitespace-nowrap text-[#1F1F1F]">
-                        {formatColocacaoDateShort(r.data)}
-                      </td>
-                      <td className="px-3.5 py-2.5 whitespace-nowrap text-right">
-                        <div className="inline-flex items-center gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              handleEditRecord(r);
-                              setColocacaoSubView('preview');
-                            }}
-                            className="px-2.5 py-1 rounded-full bg-[#F3F5F8] text-[#1F1F1F] text-[11px] font-semibold hover:bg-[#E1E3E8] transition-colors cursor-pointer inline-flex items-center gap-1"
-                            title="Ver pré-visualização da guia de colocação"
-                          >
-                            <Eye className="w-3 h-3" />
-                            <span>Ver Documento</span>
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setSubmittedRecord(r);
-                              setTimeout(() => {
-                                downloadGuiaColocacaoPdf(r);
-                              }, 60);
-                            }}
-                            className="px-2.5 py-1 rounded-full bg-[#E05A4F] text-white text-[11px] font-semibold hover:brightness-95 cursor-pointer inline-flex items-center gap-1"
-                            title="Transferir PDF (1 Página A4)"
-                          >
-                            <FileDown className="w-3 h-3" />
-                            <span>PDF</span>
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleEditRecord(r)}
-                            className="p-1.5 rounded-full border border-[#E1E3E8] text-[#1F1F1F] hover:bg-[#F3F5F8] cursor-pointer"
-                            title="Editar no formulário"
-                          >
-                            <Edit className="w-3.5 h-3.5" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setRecordToDelete(r)}
-                            className="p-1.5 rounded-full border border-[#E05A4F]/30 text-[#E05A4F] hover:bg-[#E05A4F]/10 cursor-pointer"
-                            title="Eliminar registo"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
-                        </div>
+                </thead>
+                <tbody className="divide-y divide-[#E8E8ED]">
+                  {filteredRecords.length === 0 ? (
+                    <tr>
+                      <td colSpan={7} className="px-4 py-8 text-center text-[#6E6E73]">
+                        Ainda não há guias registadas. Preencha o formulário e escolha Guardar.
                       </td>
                     </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
-          </div>
+                  ) : (
+                    filteredRecords.map((r) => (
+                      <tr
+                        key={r.id}
+                        className={`hover:bg-[#F3F5F8] transition-colors ${
+                          formData.id === r.id || submittedRecord?.id === r.id
+                            ? 'bg-[#F3F5F8]/70'
+                            : ''
+                        }`}
+                      >
+                        <td className="px-3.5 py-2.5 font-mono text-xs whitespace-nowrap font-semibold text-[#1E2024]">
+                          {r.num || '—'}/{r.ano}
+                        </td>
+                        <td className="px-3.5 py-2.5 whitespace-nowrap font-bold text-[#1E2024]">
+                          {r.nome}
+                        </td>
+                        <td className="px-3.5 py-2.5 whitespace-nowrap text-[#1E2024]">
+                          {formatCategoriaGrauColocacao(r.cat, r.grau)}
+                        </td>
+                        <td className="px-3.5 py-2.5 font-mono text-xs whitespace-nowrap text-[#1E2024]">
+                          {r.agente}
+                        </td>
+                        <td className="px-3.5 py-2.5 whitespace-nowrap text-[#1E2024] max-w-[260px] truncate">
+                          {r.escola}
+                        </td>
+                        <td className="px-3.5 py-2.5 whitespace-nowrap text-[#1E2024]">
+                          {formatColocacaoDateShort(r.data)}
+                        </td>
+                        <td className="px-3.5 py-2.5 whitespace-nowrap text-right">
+                          <div className="inline-flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                triggerHaptic('selection');
+                                handleEditRecord(r);
+                                setColocacaoSubView('preview');
+                              }}
+                              className="px-2.5 py-1 rounded-full bg-[#F3F5F8] text-[#1E2024] text-[11px] font-semibold hover:bg-[#E8E8ED] transition-all active:scale-[0.97] cursor-pointer inline-flex items-center gap-1"
+                              title="Ver pré-visualização da guia de colocação"
+                            >
+                              <SigreIcon name="visibility" size={12} />
+                              <span>Ver Documento</span>
+                            </button>
+                            <button
+                              type="button"
+                              disabled={downloadingRecordId === r.id}
+                              onClick={() => handleDownloadRowPdf(r)}
+                              className="px-2.5 py-1 rounded-full bg-[#E05A4F] disabled:opacity-55 text-white text-[11px] font-semibold hover:brightness-95 transition-all active:scale-[0.97] cursor-pointer inline-flex items-center gap-1"
+                              title="Transferir PDF (1 Página A4)"
+                            >
+                              <SigreIcon name={downloadingRecordId === r.id ? 'progress_activity' : 'download'} spinning={downloadingRecordId === r.id} size={12} />
+                              <span>{downloadingRecordId === r.id ? '...' : 'PDF'}</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                triggerHaptic('selection');
+                                handleEditRecord(r);
+                              }}
+                              className="p-1.5 rounded-full border border-[#E8E8ED] text-[#1E2024] hover:bg-[#F3F5F8] transition-all active:scale-[0.97] cursor-pointer"
+                              title="Editar no formulário"
+                            >
+                              <SigreIcon name="edit" size={14} />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                triggerHaptic('warning');
+                                setRecordToDelete(r);
+                              }}
+                              className="p-1.5 rounded-full border border-[#E05A4F]/30 text-[#E05A4F] hover:bg-[#E05A4F]/10 transition-all active:scale-[0.97] cursor-pointer"
+                              title="Eliminar registo"
+                            >
+                              <SigreIcon name="delete" size={14} />
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </SoftTableShell>
         </section>
       )}
 
@@ -911,18 +936,18 @@ export const GuiaColocacaoSection: React.FC<GuiaColocacaoSectionProps> = ({
         aria-live="polite"
         className={`${
           colocacaoSubView === 'preview' ? 'block' : 'hidden print:block'
-        } bg-[#FFFFFF] rounded-[28px] border border-[#E1E3E8] p-5 sm:p-6 border border-[#E1E3E8] space-y-4 print:border-0 print:p-0 print:shadow-none`}
+        } bg-[#FFFFFF] rounded-[28px] border border-[#E8E8ED] shadow-[var(--shadow-soft-card)] p-5 sm:p-6 space-y-4 print:border-0 print:p-0 print:shadow-none`}
       >
-        <div className="no-print flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[#E1E3E8]">
+        <div className="no-print flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[#E8E8ED]">
           <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-full bg-[#F3F5F8] flex items-center justify-center text-[#1F1F1F]">
-              <FileText className="w-4 h-4" />
+            <div className="w-8 h-8 rounded-full bg-[#F3F5F8] flex items-center justify-center text-[#1E2024]">
+              <SigreIcon name="description" size={16} />
             </div>
             <div className="flex items-center gap-2">
-              <h2 className="text-sm sm:text-base font-bold text-[#1F1F1F]">
+              <h2 className="text-sm sm:text-base font-bold text-[#1E2024]">
                 Pré-visualização A4
               </h2>
-              <span className="text-xs font-semibold text-[#5F6368]">— {livePreviewRecord.nome}</span>
+              <span className="text-xs font-semibold text-[#6E6E73]">— {livePreviewRecord.nome}</span>
             </div>
           </div>
 
@@ -930,10 +955,11 @@ export const GuiaColocacaoSection: React.FC<GuiaColocacaoSectionProps> = ({
             <select
               aria-label="Seleccionar tratamento na pré-visualização"
               value={livePreviewRecord.trat}
-              onChange={(e) =>
-                handleFieldChange('trat', e.target.value as GuiaColocacaoTratamento)
-              }
-              className="min-h-[48px] h-12 px-3 rounded-full bg-[#FFFFFF] border border-[#C4C7C5] text-[16px] font-semibold text-[#1F1F1F] cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#1F1F1F]/10"
+              onChange={(e) => {
+                triggerHaptic('selection');
+                handleFieldChange('trat', e.target.value as GuiaColocacaoTratamento);
+              }}
+              className="min-h-[48px] h-12 px-3 rounded-full bg-[#FFFFFF] border border-[#E8E8ED] text-[16px] font-semibold text-[#1E2024] cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#1E2024]/10"
             >
               {GUIA_COLOCACAO_TRATAMENTO_OPTIONS.map((opt) => (
                 <option key={opt.value} value={opt.value}>
@@ -942,30 +968,41 @@ export const GuiaColocacaoSection: React.FC<GuiaColocacaoSectionProps> = ({
               ))}
             </select>
 
-            <button
+            <ActionProgressButton
               type="button"
+              variant="primary"
+              size="sm"
+              icon="download"
+              actionKey="guia-colocacao-pdf-preview"
+              busyLabel="A gerar..."
               onClick={() => downloadGuiaColocacaoPdf(livePreviewRecord)}
-              className="hidden md:inline-flex h-9 px-3.5 rounded-full bg-[#E05A4F] hover:brightness-95 text-white text-xs font-semibold items-center gap-1.5 cursor-pointer"
+              className="hidden md:inline-flex"
             >
-              <FileDown className="w-3.5 h-3.5" />
-              <span>Transferir PDF</span>
-            </button>
+              Transferir PDF
+            </ActionProgressButton>
 
             <button
               type="button"
-              onClick={() => printSinglePageA4Clean('guia-colocacao-a4-sheet')}
-              className="hidden md:inline-flex h-9 px-3.5 rounded-full bg-[#F3F5F8] hover:bg-[#E1E3E8] text-[#1F1F1F] text-xs font-semibold items-center gap-1.5 cursor-pointer"
+              onClick={() => {
+                triggerHaptic('selection');
+                printSinglePageA4Clean('guia-colocacao-a4-sheet');
+              }}
+              className="hidden md:inline-flex h-9 px-3.5 rounded-full bg-[#F3F5F8] hover:bg-[#E8E8ED] text-[#1E2024] text-xs font-semibold items-center gap-1.5 transition-all active:scale-[0.97] cursor-pointer"
             >
-              <Printer className="w-3.5 h-3.5" />
+              <SigreIcon name="print" size={14} />
               <span>Imprimir A4</span>
             </button>
           </div>
         </div>
 
-        <div className="flex justify-start sm:justify-center overflow-x-auto w-full bg-[#F3F5F8] p-2.5 sm:p-6 rounded-[20px] border border-[#E1E3E8] print:overflow-visible print:bg-white print:block print:m-0 print:p-0 print:border-0">
+        <A4ScaledPreviewShell
+          orientation="portrait"
+          title="Guia de Colocação (A4)"
+          onPrint={() => printSinglePageA4Clean('guia-colocacao-a4-sheet')}
+        >
           <div
             id="guia-colocacao-a4-sheet"
-            className="bg-white w-full min-w-[640px] md:min-w-0 print:min-w-0 max-w-[210mm] p-6 sm:p-10 md:px-[20mm] md:py-[14mm] border border-slate-200/90 print:border-0 shadow-xs print:shadow-none text-black mx-auto"
+            className="bg-white w-[794px] max-w-none p-10 md:px-[20mm] md:py-[14mm] border border-[#E8E8ED] print:border-0 print:w-full print:max-w-none shadow-[var(--shadow-soft-card)] print:shadow-none text-black mx-auto"
             style={{ fontFamily: "'Times New Roman', Times, Georgia, serif" }}
           >
             <div style={{ lineHeight: 1.5 }}>
@@ -1031,7 +1068,7 @@ export const GuiaColocacaoSection: React.FC<GuiaColocacaoSectionProps> = ({
                         Por esta Direcção, se faz constar às autoridades a quem o conhecimento
                         desta competir que, segue viagem desta Direcção para{' '}
                         <strong>{livePreviewRecord.escola}</strong>, {tratTexto}{' '}
-                        <strong className="a4-cadastrado-nome" style={{ color: '#c00000' }}>{livePreviewRecord.nome}</strong>, com a categoria de{' '}
+                        <strong className="a4-cadastrado-nome" style={{ color: '#C94237' }}>{livePreviewRecord.nome}</strong>, com a categoria de{' '}
                         <strong>{catGrau}</strong>, titular de agente nº{' '}
                         <strong>{livePreviewRecord.agente}</strong>, para reiniciar as suas
                         funções de {tratInfo.funcao}.
@@ -1097,24 +1134,27 @@ export const GuiaColocacaoSection: React.FC<GuiaColocacaoSectionProps> = ({
               })()}
             </div>
           </div>
-        </div>
+        </A4ScaledPreviewShell>
 
-        <div className="md:hidden no-print sticky bottom-3 z-20 pt-1">
-          <div className="bg-white/95 backdrop-blur-xs rounded-[18px] p-2 border border-[#E1E3E8]">
+        <div className={`md:hidden no-print sticky bottom-3 z-20 pt-1 ${isKeyboardOpen ? 'hidden' : ''}`}>
+          <div className="bg-white/95 backdrop-blur-xs rounded-[18px] p-2 border border-[#E8E8ED] shadow-[var(--shadow-soft-pill)]">
             <NativeActionButtons direction="row">
               <NativeActionButton
                 variant="primary"
                 fullWidth
-                icon={<FileDown className="w-4 h-4" />}
-                onClick={() => downloadGuiaColocacaoPdf(livePreviewRecord)}
+                icon={<SigreIcon name="download" size={16} />}
+                onClick={() => handleDownloadRowPdf(livePreviewRecord)}
               >
                 Transferir PDF
               </NativeActionButton>
               <NativeActionButton
                 variant="outlined"
                 fullWidth
-                icon={<Printer className="w-4 h-4" />}
-                onClick={() => printSinglePageA4Clean('guia-colocacao-a4-sheet')}
+                icon={<SigreIcon name="print" size={16} />}
+                onClick={() => {
+                  triggerHaptic('selection');
+                  printSinglePageA4Clean('guia-colocacao-a4-sheet');
+                }}
               >
                 Imprimir A4
               </NativeActionButton>
@@ -1127,22 +1167,22 @@ export const GuiaColocacaoSection: React.FC<GuiaColocacaoSectionProps> = ({
       {/* OPÇÃO 3: FORMULÁRIO NO ESTILO DO EXEMPLAR                         */}
       {/* ================================================================= */}
       {colocacaoSubView === 'form' && (
-        <div className="no-print bg-[#FFFFFF] rounded-[28px] border border-[#E1E3E8] p-4 sm:p-6 md:p-8 border border-[#E1E3E8] space-y-6 sm:space-y-7">
+        <div className="no-print bg-[#FFFFFF] rounded-[28px] border border-[#E8E8ED] shadow-[var(--shadow-soft-card)] p-4 sm:p-6 md:p-8 space-y-6 sm:space-y-7">
           {/* Duplicate Alert */}
           {duplicateWarning && duplicateWarning.duplicateRecord && (
             <div
               role="alert"
-              className="bg-[#F3F5F8] border border-[#E1E3E8] rounded-[20px] p-4 flex items-start gap-3 text-[#1F1F1F]"
+              className="bg-[#F3F5F8] border border-[#E8E8ED] rounded-[20px] p-4 flex items-start gap-3 text-[#1E2024]"
             >
-              <AlertTriangle className="w-5 h-5 text-[#E05A4F] shrink-0 mt-0.5" />
+              <SigreIcon name="warning" size={20} className="text-[#E05A4F] shrink-0 mt-0.5" />
               <div className="text-xs sm:text-sm space-y-1 flex-1">
                 <p className="font-bold">
                   Esta guia já foi registada (N.º{' '}
                   {duplicateWarning.duplicateRecord.num || '—'}/
                   {duplicateWarning.duplicateRecord.ano})
                 </p>
-                <p className="text-[#1F1F1F]">
-                  Já consta <strong className="text-[#1F1F1F]">{duplicateWarning.duplicateRecord.nome}</strong>{' '}
+                <p className="text-[#1E2024]">
+                  Já consta <strong className="text-[#1E2024]">{duplicateWarning.duplicateRecord.nome}</strong>{' '}
                   {duplicateWarning.reason === 'guia'
                     ? 'com o mesmo número e ano de guia.'
                     : `registado para o mesmo agente, escola (${duplicateWarning.duplicateRecord.escola}) e data.`}
@@ -1150,8 +1190,11 @@ export const GuiaColocacaoSection: React.FC<GuiaColocacaoSectionProps> = ({
                 <div className="pt-1 flex gap-2">
                   <button
                     type="button"
-                    onClick={() => handleEditRecord(duplicateWarning.duplicateRecord!)}
-                    className="px-3.5 py-1.5 bg-[#F3F5F8] hover:bg-[#E1E3E8] text-[#1F1F1F] rounded-full text-xs font-semibold cursor-pointer"
+                    onClick={() => {
+                      triggerHaptic('selection');
+                      handleEditRecord(duplicateWarning.duplicateRecord!);
+                    }}
+                    className="px-3.5 py-1.5 bg-[#FFFFFF] hover:bg-[#E8E8ED] text-[#1E2024] rounded-full text-xs font-semibold transition-all active:scale-[0.97] cursor-pointer border border-[#E8E8ED]"
                   >
                     Carregar Registo Existente
                   </button>
@@ -1162,7 +1205,7 @@ export const GuiaColocacaoSection: React.FC<GuiaColocacaoSectionProps> = ({
 
           {formData.id && (
             <div className="flex items-center justify-end gap-4">
-              <span className="text-xs font-semibold text-[#1F1F1F]">
+              <span className="text-xs font-semibold text-[#1E2024]">
                 A editar Guia N.º {formData.num || '—'}/{formData.ano}
               </span>
             </div>
@@ -1172,17 +1215,17 @@ export const GuiaColocacaoSection: React.FC<GuiaColocacaoSectionProps> = ({
             {/* SECÇÃO 1: Guia */}
             <div className="space-y-5">
               <div className="flex items-center gap-3">
-                <h3 className="text-[13px] font-bold text-[#1F1F1F] whitespace-nowrap">
+                <h3 className="text-[13px] font-bold text-[#1E2024] whitespace-nowrap">
                   Guia
                 </h3>
-                <div className="h-px bg-[#E1E3E8] flex-1" />
+                <div className="h-px bg-[#E8E8ED] flex-1" />
               </div>
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-5">
                 <div>
                   <label
                     htmlFor="f-colocacao-num"
-                    className="block text-[13px] font-semibold text-[#1F1F1F] mb-1.5"
+                    className="block text-[13px] font-semibold text-[#1E2024] mb-1.5"
                   >
                     Número da guia
                   </label>
@@ -1196,7 +1239,7 @@ export const GuiaColocacaoSection: React.FC<GuiaColocacaoSectionProps> = ({
                     placeholder="Ex.: 112"
                     className={`${pillInputClass(false)} font-mono`}
                   />
-                  <p className="text-[11px] text-[#5F6368] mt-1">
+                  <p className="text-[11px] text-[#6E6E73] mt-1">
                     Pode ficar em branco e ser preenchido na assinatura.
                   </p>
                 </div>
@@ -1204,7 +1247,7 @@ export const GuiaColocacaoSection: React.FC<GuiaColocacaoSectionProps> = ({
                 <div>
                   <label
                     htmlFor="f-colocacao-ano"
-                    className="block text-[13px] font-semibold text-[#1F1F1F] mb-1.5"
+                    className="block text-[13px] font-semibold text-[#1E2024] mb-1.5"
                   >
                     Ano
                   </label>
@@ -1229,17 +1272,17 @@ export const GuiaColocacaoSection: React.FC<GuiaColocacaoSectionProps> = ({
             {/* SECÇÃO 2: Professor */}
             <div className="space-y-5">
               <div className="flex items-center gap-3">
-                <h3 className="text-[13px] font-bold text-[#1F1F1F] whitespace-nowrap">
+                <h3 className="text-[13px] font-bold text-[#1E2024] whitespace-nowrap">
                   Professor
                 </h3>
-                <div className="h-px bg-[#E1E3E8] flex-1" />
+                <div className="h-px bg-[#E8E8ED] flex-1" />
               </div>
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-5">
                 <div>
                   <label
                     htmlFor="f-colocacao-trat"
-                    className="block text-[13px] font-semibold text-[#1F1F1F] mb-1.5"
+                    className="block text-[13px] font-semibold text-[#1E2024] mb-1.5"
                   >
                     Tratamento
                   </label>
@@ -1262,7 +1305,7 @@ export const GuiaColocacaoSection: React.FC<GuiaColocacaoSectionProps> = ({
                 <div>
                   <label
                     htmlFor="f-colocacao-agente"
-                    className="block text-[13px] font-semibold text-[#1F1F1F] mb-1.5"
+                    className="block text-[13px] font-semibold text-[#1E2024] mb-1.5"
                   >
                     Número de agente
                   </label>
@@ -1277,7 +1320,7 @@ export const GuiaColocacaoSection: React.FC<GuiaColocacaoSectionProps> = ({
                     placeholder="Ex.: 88212320"
                     className={`${pillInputClass(Boolean(errors.agente))} font-mono`}
                   />
-                  <p className="text-[11px] text-[#5F6368] mt-1">Apenas algarismos.</p>
+                  <p className="text-[11px] text-[#6E6E73] mt-1">Apenas algarismos.</p>
                   {errors.agente && (
                     <p className="text-xs text-[#E05A4F] mt-1 font-medium">{errors.agente}</p>
                   )}
@@ -1286,7 +1329,7 @@ export const GuiaColocacaoSection: React.FC<GuiaColocacaoSectionProps> = ({
                 <div className="md:col-span-2">
                   <label
                     htmlFor="f-colocacao-nome"
-                    className="block text-[13px] font-semibold text-[#1F1F1F] mb-1.5"
+                    className="block text-[13px] font-semibold text-[#1E2024] mb-1.5"
                   >
                     Nome completo
                   </label>
@@ -1308,7 +1351,7 @@ export const GuiaColocacaoSection: React.FC<GuiaColocacaoSectionProps> = ({
                 <div>
                   <label
                     htmlFor="f-colocacao-cat"
-                    className="block text-[13px] font-semibold text-[#1F1F1F] mb-1.5"
+                    className="block text-[13px] font-semibold text-[#1E2024] mb-1.5"
                   >
                     Categoria
                   </label>
@@ -1321,7 +1364,7 @@ export const GuiaColocacaoSection: React.FC<GuiaColocacaoSectionProps> = ({
                     placeholder="Ex.: P.E.P.E.S."
                     className={pillInputClass(Boolean(errors.cat))}
                   />
-                  <p className="text-[11px] text-[#5F6368] mt-1">Categoria profissional.</p>
+                  <p className="text-[11px] text-[#6E6E73] mt-1">Categoria profissional.</p>
                   {errors.cat && (
                     <p className="text-xs text-[#E05A4F] mt-1 font-medium">{errors.cat}</p>
                   )}
@@ -1330,7 +1373,7 @@ export const GuiaColocacaoSection: React.FC<GuiaColocacaoSectionProps> = ({
                 <div>
                   <label
                     htmlFor="f-colocacao-grau"
-                    className="block text-[13px] font-semibold text-[#1F1F1F] mb-1.5"
+                    className="block text-[13px] font-semibold text-[#1E2024] mb-1.5"
                   >
                     Grau
                   </label>
@@ -1354,8 +1397,11 @@ export const GuiaColocacaoSection: React.FC<GuiaColocacaoSectionProps> = ({
                       <button
                         key={g}
                         type="button"
-                        onClick={() => handleFieldChange('grau', g)}
-                        className="text-[11px] bg-[#F3F5F8] hover:bg-[#E1E3E8] text-[#1F1F1F] font-medium rounded-full px-3 py-1 transition-colors cursor-pointer"
+                        onClick={() => {
+                          triggerHaptic('selection');
+                          handleFieldChange('grau', g);
+                        }}
+                        className="text-[11px] bg-[#F3F5F8] hover:bg-[#E8E8ED] text-[#1E2024] font-medium rounded-full px-3 py-1 transition-all active:scale-[0.97] cursor-pointer"
                       >
                         {g}
                       </button>
@@ -1371,17 +1417,17 @@ export const GuiaColocacaoSection: React.FC<GuiaColocacaoSectionProps> = ({
             {/* SECÇÃO 3: Colocação */}
             <div className="space-y-5">
               <div className="flex items-center gap-3">
-                <h3 className="text-[13px] font-bold text-[#1F1F1F] whitespace-nowrap">
+                <h3 className="text-[13px] font-bold text-[#1E2024] whitespace-nowrap">
                   Colocação
                 </h3>
-                <div className="h-px bg-[#E1E3E8] flex-1" />
+                <div className="h-px bg-[#E8E8ED] flex-1" />
               </div>
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-5">
                 <div className="md:col-span-2">
                   <label
                     htmlFor="f-colocacao-escola"
-                    className="block text-[13px] font-semibold text-[#1F1F1F] mb-1.5"
+                    className="block text-[13px] font-semibold text-[#1E2024] mb-1.5"
                   >
                     Escola de destino
                   </label>
@@ -1407,25 +1453,31 @@ export const GuiaColocacaoSection: React.FC<GuiaColocacaoSectionProps> = ({
                           <button
                             type="button"
                             onClick={() => {
+                              triggerHaptic('selection');
                               handleFieldChange('escola', '');
                               setShowSchoolSuggestions(true);
                             }}
-                            className="p-1 rounded-full text-[#5F6368] hover:text-[#1F1F1F] hover:bg-[#F3F5F8] transition-colors cursor-pointer"
+                            className="p-1 rounded-full text-[#6E6E73] hover:text-[#1E2024] hover:bg-[#F3F5F8] transition-colors cursor-pointer"
                             title="Limpar campo"
                             aria-label="Limpar campo da escola"
                           >
-                            <X className="w-3.5 h-3.5" />
+                            <SigreIcon name="close" size={14} />
                           </button>
                         )}
                         <button
                           type="button"
-                          onClick={() => setShowSchoolSuggestions((prev) => !prev)}
-                          className="p-1.5 rounded-full text-[#5F6368] hover:text-[#1F1F1F] hover:bg-[#F3F5F8] transition-colors cursor-pointer"
+                          onClick={() => {
+                            triggerHaptic('selection');
+                            setShowSchoolSuggestions((prev) => !prev);
+                          }}
+                          className="p-1.5 rounded-full text-[#6E6E73] hover:text-[#1E2024] hover:bg-[#F3F5F8] transition-colors cursor-pointer"
                           title="Ver escolas registadas"
                           aria-label="Ver lista de escolas registadas"
                         >
-                          <ChevronDown
-                            className={`w-4 h-4 transition-transform duration-200 ${
+                          <SigreIcon
+                            name="keyboard_arrow_down"
+                            size={16}
+                            className={`transition-transform duration-200 ${
                               showSchoolSuggestions ? 'rotate-180' : ''
                             }`}
                           />
@@ -1434,8 +1486,8 @@ export const GuiaColocacaoSection: React.FC<GuiaColocacaoSectionProps> = ({
                     </div>
 
                     {showSchoolSuggestions && (
-                      <div className="absolute left-0 right-0 top-full mt-1.5 bg-[#FFFFFF] rounded-[20px] border border-[#E1E3E8] border border-[#E1E3E8] z-50 max-h-64 overflow-y-auto p-1.5 animate-in fade-in zoom-in-95 duration-150">
-                        <div className="px-3 py-1.5 text-[11px] font-semibold text-[#5F6368] flex items-center justify-between border-b border-[#E1E3E8] mb-1">
+                      <div className="absolute left-0 right-0 top-full mt-1.5 bg-[#FFFFFF] rounded-[20px] border border-[#E8E8ED] shadow-[var(--shadow-soft-modal)] z-50 max-h-64 overflow-y-auto p-1.5 animate-in fade-in zoom-in-95 duration-150">
+                        <div className="px-3 py-1.5 text-[11px] font-semibold text-[#6E6E73] flex items-center justify-between border-b border-[#E8E8ED] mb-1">
                           <span>Sugestões de escolas ({schoolSuggestions.length})</span>
                           {formData.escola.trim() && !isExactRegisteredSchool && (
                             <span className="text-[#E05A4F] font-semibold">
@@ -1445,20 +1497,23 @@ export const GuiaColocacaoSection: React.FC<GuiaColocacaoSectionProps> = ({
                         </div>
 
                         {formData.escola.trim() && !isExactRegisteredSchool && (
-                          <div className="p-2.5 mb-1.5 bg-[#F3F5F8] rounded-[16px] border border-[#E1E3E8] text-xs flex items-center justify-between gap-2">
+                          <div className="p-2.5 mb-1.5 bg-[#F3F5F8] rounded-[16px] border border-[#E8E8ED] text-xs flex items-center justify-between gap-2">
                             <div className="min-w-0">
-                              <div className="font-bold text-[#1F1F1F] flex items-center gap-1.5 truncate">
-                                <School className="w-3.5 h-3.5 text-[#E05A4F] shrink-0" />
+                              <div className="font-bold text-[#1E2024] flex items-center gap-1.5 truncate">
+                                <SigreIcon name="school" size={14} className="text-[#E05A4F] shrink-0" />
                                 <span className="truncate">Usar «{formData.escola}»</span>
                               </div>
-                              <p className="text-[11px] text-[#5F6368] truncate">
+                              <p className="text-[11px] text-[#6E6E73] truncate">
                                 Esta escola será registada directamente na Guia de Colocação.
                               </p>
                             </div>
                             <button
                               type="button"
-                              onClick={() => setShowSchoolSuggestions(false)}
-                              className="px-3 py-1 bg-[#E05A4F] hover:brightness-95 text-white rounded-full text-[11px] font-semibold shrink-0 cursor-pointer"
+                              onClick={() => {
+                                triggerHaptic('selection');
+                                setShowSchoolSuggestions(false);
+                              }}
+                              className="px-3 py-1 bg-[#E05A4F] hover:brightness-95 text-white rounded-full text-[11px] font-semibold shrink-0 transition-all active:scale-[0.97] cursor-pointer"
                             >
                               Confirmar
                             </button>
@@ -1466,10 +1521,10 @@ export const GuiaColocacaoSection: React.FC<GuiaColocacaoSectionProps> = ({
                         )}
 
                         {schoolSuggestions.length === 0 ? (
-                          <div className="p-4 text-center text-xs text-[#5F6368]">
+                          <div className="p-4 text-center text-xs text-[#6E6E73]">
                             Nenhuma escola registada coincide com «
-                            <strong className="text-[#1F1F1F]">{formData.escola}</strong>».
-                            <div className="text-[11px] text-[#1F1F1F] font-medium mt-1">
+                            <strong className="text-[#1E2024]">{formData.escola}</strong>».
+                            <div className="text-[11px] text-[#1E2024] font-medium mt-1">
                               O nome escrito será utilizado directamente na emissão da guia.
                             </div>
                           </div>
@@ -1483,25 +1538,28 @@ export const GuiaColocacaoSection: React.FC<GuiaColocacaoSectionProps> = ({
                                   key={schoolName}
                                   type="button"
                                   onClick={() => {
+                                    triggerHaptic('selection');
                                     handleFieldChange('escola', schoolName);
                                     setShowSchoolSuggestions(false);
                                   }}
                                   className={`w-full text-left px-3 py-2 rounded-[14px] text-xs flex items-center justify-between gap-2 transition-colors cursor-pointer ${
                                     isSelected
                                       ? 'bg-[#E05A4F] text-white font-bold'
-                                      : 'hover:bg-[#F3F5F8] text-[#1F1F1F]'
+                                      : 'hover:bg-[#F3F5F8] text-[#1E2024]'
                                   }`}
                                 >
                                   <div className="flex items-center gap-2 min-w-0">
-                                    <School
-                                      className={`w-3.5 h-3.5 shrink-0 ${
-                                        isSelected ? 'text-white' : 'text-[#5F6368]'
+                                    <SigreIcon
+                                      name="school"
+                                      size={14}
+                                      className={`shrink-0 ${
+                                        isSelected ? 'text-white' : 'text-[#6E6E73]'
                                       }`}
                                     />
                                     <span className="truncate">{schoolName}</span>
                                   </div>
                                   {isSelected && (
-                                    <Check className="w-3.5 h-3.5 text-white shrink-0" />
+                                    <SigreIcon name="check" size={14} className="text-white shrink-0" />
                                   )}
                                 </button>
                               );
@@ -1519,7 +1577,7 @@ export const GuiaColocacaoSection: React.FC<GuiaColocacaoSectionProps> = ({
                 <div>
                   <label
                     htmlFor="f-colocacao-local"
-                    className="block text-[13px] font-semibold text-[#1F1F1F] mb-1.5"
+                    className="block text-[13px] font-semibold text-[#1E2024] mb-1.5"
                   >
                     Local de emissão
                   </label>
@@ -1537,8 +1595,11 @@ export const GuiaColocacaoSection: React.FC<GuiaColocacaoSectionProps> = ({
                       <button
                         key={loc}
                         type="button"
-                        onClick={() => handleFieldChange('local', loc)}
-                        className="text-[11px] bg-[#F3F5F8] hover:bg-[#E1E3E8] text-[#1F1F1F] font-medium rounded-full px-3 py-1 transition-colors cursor-pointer"
+                        onClick={() => {
+                          triggerHaptic('selection');
+                          handleFieldChange('local', loc);
+                        }}
+                        className="text-[11px] bg-[#F3F5F8] hover:bg-[#E8E8ED] text-[#1E2024] font-medium rounded-full px-3 py-1 transition-all active:scale-[0.97] cursor-pointer"
                       >
                         {loc}
                       </button>
@@ -1552,7 +1613,7 @@ export const GuiaColocacaoSection: React.FC<GuiaColocacaoSectionProps> = ({
                 <div>
                   <label
                     htmlFor="f-colocacao-data"
-                    className="block text-[13px] font-semibold text-[#1F1F1F] mb-1.5"
+                    className="block text-[13px] font-semibold text-[#1E2024] mb-1.5"
                   >
                     Data de emissão
                   </label>
@@ -1570,7 +1631,7 @@ export const GuiaColocacaoSection: React.FC<GuiaColocacaoSectionProps> = ({
                 <div>
                   <label
                     htmlFor="f-colocacao-dir"
-                    className="block text-[13px] font-semibold text-[#1F1F1F] mb-1.5"
+                    className="block text-[13px] font-semibold text-[#1E2024] mb-1.5"
                   >
                     Director Municipal
                   </label>
@@ -1588,8 +1649,11 @@ export const GuiaColocacaoSection: React.FC<GuiaColocacaoSectionProps> = ({
                       <button
                         key={dName}
                         type="button"
-                        onClick={() => handleFieldChange('dir', dName)}
-                        className="text-[11px] bg-[#F3F5F8] hover:bg-[#E1E3E8] text-[#1F1F1F] font-medium rounded-full px-3 py-1 transition-colors cursor-pointer"
+                        onClick={() => {
+                          triggerHaptic('selection');
+                          handleFieldChange('dir', dName);
+                        }}
+                        className="text-[11px] bg-[#F3F5F8] hover:bg-[#E8E8ED] text-[#1E2024] font-medium rounded-full px-3 py-1 transition-all active:scale-[0.97] cursor-pointer"
                       >
                         {dName}
                       </button>
@@ -1604,7 +1668,7 @@ export const GuiaColocacaoSection: React.FC<GuiaColocacaoSectionProps> = ({
                   <div>
                     <label
                       htmlFor="f-colocacao-prov"
-                      className="block text-[13px] font-semibold text-[#1F1F1F] mb-1.5"
+                      className="block text-[13px] font-semibold text-[#1E2024] mb-1.5"
                     >
                       Governo Provincial de
                     </label>
@@ -1621,7 +1685,7 @@ export const GuiaColocacaoSection: React.FC<GuiaColocacaoSectionProps> = ({
                   <div>
                     <label
                       htmlFor="f-colocacao-mun"
-                      className="block text-[13px] font-semibold text-[#1F1F1F] mb-1.5"
+                      className="block text-[13px] font-semibold text-[#1E2024] mb-1.5"
                     >
                       Município (Direcção)
                     </label>
@@ -1638,8 +1702,11 @@ export const GuiaColocacaoSection: React.FC<GuiaColocacaoSectionProps> = ({
                         <button
                           key={mName}
                           type="button"
-                          onClick={() => handleFieldChange('mun', mName)}
-                          className="text-[11px] bg-[#F3F5F8] hover:bg-[#E1E3E8] text-[#1F1F1F] font-medium rounded-full px-3 py-1 transition-colors cursor-pointer"
+                          onClick={() => {
+                            triggerHaptic('selection');
+                            handleFieldChange('mun', mName);
+                          }}
+                          className="text-[11px] bg-[#F3F5F8] hover:bg-[#E8E8ED] text-[#1E2024] font-medium rounded-full px-3 py-1 transition-all active:scale-[0.97] cursor-pointer"
                         >
                           {mName}
                         </button>
@@ -1657,13 +1724,13 @@ export const GuiaColocacaoSection: React.FC<GuiaColocacaoSectionProps> = ({
             )}
 
             {/* Submit Footer */}
-            <div className="pt-4 border-t border-[#E1E3E8] flex flex-wrap items-center justify-between gap-3">
+            <div className="pt-4 border-t border-[#E8E8ED] flex flex-wrap items-center justify-between gap-3">
               <div className="flex flex-wrap items-center gap-3">
                 <button
                   type="submit"
-                  className="h-11 px-7 rounded-full bg-[#E05A4F] hover:brightness-95 text-white font-semibold text-sm transition-all cursor-pointer flex items-center gap-2"
+                  className="h-11 px-7 rounded-full bg-[#E05A4F] hover:brightness-95 text-white font-semibold text-sm transition-all active:scale-[0.97] cursor-pointer flex items-center gap-2 shadow-[var(--shadow-soft-cta)]"
                 >
-                  <Check className="w-4 h-4" />
+                  <SigreIcon name="check" size={16} />
                   <span>
                     {!isAdminOrDirector
                       ? 'Enviar Requerimento à Administração Municipal'
@@ -1675,10 +1742,13 @@ export const GuiaColocacaoSection: React.FC<GuiaColocacaoSectionProps> = ({
 
                 <button
                   type="button"
-                  onClick={handleResetForm}
-                  className="h-11 px-5 rounded-full bg-[#F3F5F8] hover:bg-[#E1E3E8] text-[#1F1F1F] font-semibold text-sm transition-colors cursor-pointer flex items-center gap-2"
+                  onClick={() => {
+                    triggerHaptic('selection');
+                    handleResetForm();
+                  }}
+                  className="h-11 px-5 rounded-full bg-[#F3F5F8] hover:bg-[#E8E8ED] text-[#1E2024] font-semibold text-sm transition-all active:scale-[0.97] cursor-pointer flex items-center gap-2"
                 >
-                  <RotateCcw className="w-4 h-4 text-[#5F6368]" />
+                  <SigreIcon name="restart_alt" size={16} className="text-[#6E6E73]" />
                   <span>Limpar campos</span>
                 </button>
               </div>
@@ -1696,9 +1766,9 @@ export const GuiaColocacaoSection: React.FC<GuiaColocacaoSectionProps> = ({
       >
         {recordToDelete && (
           <div className="space-y-4">
-            <p className="text-sm text-[#1F1F1F]">
+            <p className="text-sm text-[#1E2024]">
               Tem a certeza que deseja eliminar o registo de{' '}
-              <strong className="text-[#1F1F1F]">{recordToDelete.nome}</strong> (Guia N.º{' '}
+              <strong className="text-[#1E2024]">{recordToDelete.nome}</strong> (Guia N.º{' '}
               <span className="font-mono">
                 {recordToDelete.num || '—'}/{recordToDelete.ano}
               </span>
@@ -1707,14 +1777,18 @@ export const GuiaColocacaoSection: React.FC<GuiaColocacaoSectionProps> = ({
             <div className="flex flex-col-reverse sm:flex-row sm:items-center gap-2.5 sm:gap-3 pt-2">
               <button
                 type="button"
-                onClick={() => setRecordToDelete(null)}
-                className="w-full sm:flex-1 h-11 rounded-full bg-[#F3F5F8] hover:bg-[#E1E3E8] text-[#1F1F1F] text-sm font-semibold cursor-pointer transition-colors"
+                onClick={() => {
+                  triggerHaptic('selection');
+                  setRecordToDelete(null);
+                }}
+                className="w-full sm:flex-1 h-11 rounded-full bg-[#F3F5F8] hover:bg-[#E8E8ED] text-[#1E2024] text-sm font-semibold cursor-pointer transition-all active:scale-[0.97]"
               >
                 Cancelar
               </button>
               <button
                 type="button"
                 onClick={() => {
+                  triggerHaptic('warning');
                   deleteGuiaColocacaoRecord(recordToDelete.id);
                   if (submittedRecord?.id === recordToDelete.id) {
                     setSubmittedRecord(null);
@@ -1723,7 +1797,7 @@ export const GuiaColocacaoSection: React.FC<GuiaColocacaoSectionProps> = ({
                   reloadRecords();
                   showToast('Registo eliminado da Guia de Colocação.');
                 }}
-                className="w-full sm:flex-1 h-11 rounded-full bg-[#E05A4F] hover:brightness-95 text-white text-sm font-semibold cursor-pointer transition-all"
+                className="w-full sm:flex-1 h-11 rounded-full bg-[#E05A4F] hover:brightness-95 text-white text-sm font-semibold cursor-pointer transition-all active:scale-[0.97]"
               >
                 Eliminar
               </button>

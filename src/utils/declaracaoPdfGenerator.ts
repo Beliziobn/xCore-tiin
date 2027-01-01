@@ -13,13 +13,15 @@ import {
   resolveSchoolDirectorSignature,
 } from './signatureRegistry';
 
+import { loadJsPdfSafe, loadHtmlToImageSafe } from './safeDynamicImport';
+
 async function loadJsPDF(): Promise<any> {
-  const mod: any = await import('jspdf');
+  const mod: any = await loadJsPdfSafe();
   return mod?.jsPDF || mod?.default?.jsPDF || mod?.default || mod;
 }
 
 async function loadToCanvas(): Promise<(node: HTMLElement, options?: any) => Promise<HTMLCanvasElement>> {
-  const mod: any = await import('html-to-image');
+  const mod: any = await loadHtmlToImageSafe();
   return mod.toCanvas;
 }
 import type { CadastramentoEfectividadeRecord } from './efectividadeStorage';
@@ -618,7 +620,7 @@ async function _downloadDeclaracaoEfectividadePdfImpl(
     {
       text: `Para os devidos efeitos legais e administrativos, a Direcção Municipal da Educação do Quêssua declara, para os fins a que se destina, que ${artigoTratamento} `,
     },
-    { text: record.nome, bold: true, color: [192, 0, 0] },
+    { text: record.nome, bold: true, color: [201, 66, 55] },
     { text: `, ${filhoFilha} de ` },
     { text: record.pai, bold: true },
     { text: ' e de ' },
@@ -987,11 +989,11 @@ export function printSinglePageA4Clean(elementId: string = 'oficial-a4-sheet'): 
       color: #000000 !important;
     }
     .receipt-val-red {
-      color: #c00000 !important;
+      color: #C94237 !important;
       font-weight: 700 !important;
     }
     .receipt-val-blue {
-      color: #0044cc !important;
+      color: #1E2024 !important;
       font-weight: 700 !important;
     }
     ${
@@ -1185,7 +1187,7 @@ export function printSinglePageA4Clean(elementId: string = 'oficial-a4-sheet'): 
     #ficha-avaliacao-a4-sheet .a4-cadastrado-nome,
     #ficha-avaliacao-a4-sheet span.a4-cadastrado-nome,
     #cadastro-docente-a4-sheet .a4-cadastrado-nome {
-      color: #c00000 !important;
+      color: #C94237 !important;
       font-weight: 700 !important;
     }
   </style>
@@ -1840,7 +1842,7 @@ async function _downloadDeclaracaoServicoPdfImpl(
 
   const p1: TextSegment[] = [
     { text: `Para os devidos efeitos achados convenientes, declara-se que ${isFem ? 'a senhora ' : 'o senhor '}` },
-    { text: record.nome, bold: true, color: [192, 0, 0] },
+    { text: record.nome, bold: true, color: [201, 66, 55] },
     { text: `, ${filiacao}, natural de ${record.naturalidade}, Província de ${record.provNat}, ${isFem ? 'nascida' : 'nascido'} aos ${fmtDateDeclaracaoServico(record.nascimento)}, ${isFem ? 'portadora' : 'portador'} do BI nº ` },
     { text: record.bi, bold: true },
     { text: `, emitido aos ${fmtDateDeclaracaoServico(record.biData)}, ${record.profissao} do ${record.grau}, ${isFem ? 'colocada' : 'colocado'} no Município de ${record.municipio}, local de trabalho: ` },
@@ -2030,7 +2032,7 @@ async function _downloadGuiaFeriasPdfImpl(
     { text: ') referente ao ano económico de ' },
     { text: record.ano || '2026', bold: true },
     { text: `, ${record.trat || 'o Senhor'} ` },
-    { text: record.nome || '[Nome Completo]', bold: true, color: [192, 0, 0] },
+    { text: record.nome || '[Nome Completo]', bold: true, color: [201, 66, 55] },
     { text: `, ${record.cat || 'P.E.P.E.S.'} ${record.grau || '10º Grau'}, sob o agente nº ` },
     { text: record.agente || '[Nº de Agente]', bold: true },
     { text: ', com a função de ' },
@@ -2210,7 +2212,7 @@ async function _downloadGuiaColocacaoPdfImpl(
     },
     { text: record.escola?.trim() || '[escola de destino]', bold: true },
     { text: `, ${tratLabel} ` },
-    { text: record.nome?.trim() || '[nome completo]', bold: true, color: [192, 0, 0] },
+    { text: record.nome?.trim() || '[nome completo]', bold: true, color: [201, 66, 55] },
     { text: ', com a categoria de ' },
     { text: catGrau, bold: true },
     { text: ', titular de agente nº ' },
@@ -2422,7 +2424,7 @@ async function _downloadCadastroDocenteVagaPdfImpl(
   const boxX = pageWidth - marginX - boxW;
   const boxY = y;
 
-  const drawBlueLCorner = (
+  const drawCornerL = (
     cx: number,
     cy: number,
     dirX: 1 | -1,
@@ -2430,8 +2432,8 @@ async function _downloadCadastroDocenteVagaPdfImpl(
   ) => {
     const arm = 5.5;
     const thick = 1.4;
-    doc.setFillColor(79, 129, 189); // #4f81bd
-    doc.setDrawColor(36, 63, 96); // #243f60
+    doc.setFillColor(56, 59, 66); // #383B42
+    doc.setDrawColor(30, 32, 36); // #1E2024
     doc.setLineWidth(0.32);
 
     // Desenha os dois braços da cantoneira em L
@@ -2444,10 +2446,10 @@ async function _downloadCadastroDocenteVagaPdfImpl(
     doc.rect(x2, y2, thick, arm, 'FD');
   };
 
-  drawBlueLCorner(boxX, boxY, 1, 1);
-  drawBlueLCorner(boxX + boxW, boxY, -1, 1);
-  drawBlueLCorner(boxX, boxY + boxH, 1, -1);
-  drawBlueLCorner(boxX + boxW, boxY + boxH, -1, -1);
+  drawCornerL(boxX, boxY, 1, 1);
+  drawCornerL(boxX + boxW, boxY, -1, 1);
+  drawCornerL(boxX, boxY + boxH, 1, -1);
+  drawCornerL(boxX + boxW, boxY + boxH, -1, -1);
 
   const destBodyText =
     record.destinatario?.trim() || 'Secretária Geral da Administração Municipal';
@@ -2503,7 +2505,7 @@ async function _downloadCadastroDocenteVagaPdfImpl(
     doc.text(prefixText, boxX, y);
     const prefixW = doc.getTextWidth(prefixText);
 
-    doc.setTextColor(0, 82, 204);
+    doc.setTextColor(30, 32, 36);
     doc.text(notaNumClean, boxX + prefixW, y);
     const numW = doc.getTextWidth(notaNumClean);
 
@@ -2591,7 +2593,7 @@ async function _downloadCadastroDocenteVagaPdfImpl(
     {
       text: `A Direcção Municipal da Educação, em atenção à solicitação e ao pedido de parecer relativos à concessão de vaga apresentados ${peloPela} `,
     },
-    { text: nomeVal, bold: true, color: [192, 0, 0] },
+    { text: nomeVal, bold: true, color: [201, 66, 55] },
     ...(catGrauVal
       ? [
           { text: ', com a categoria de ' },
@@ -2980,7 +2982,7 @@ async function _downloadFichaAvaliacaoPdfImpl(
     if (row.value) {
       if (row.label === 'Nome Completo:') {
         doc.setFont('times', 'bold');
-        doc.setTextColor(192, 0, 0);
+        doc.setTextColor(201, 66, 55);
       }
       doc.text(row.value, marginX + 3 + lw, y + 4.6);
       doc.setFont('times', 'normal');
@@ -3458,7 +3460,7 @@ async function _downloadQuickServiceReceiptPdfImpl(
 
   doc.setFont('times', 'bold');
   doc.setFontSize(10);
-  doc.setTextColor(0, 68, 204);
+  doc.setTextColor(30, 32, 36);
   doc.text(`PROTOCOLO N.º ${request.protocol} — SERVIÇOS RÁPIDOS SIGRE`, centerX, y, {
     align: 'center',
   });
@@ -3546,10 +3548,10 @@ async function _downloadQuickServiceReceiptPdfImpl(
     doc.text(label, marginX + 2.5, y + 4.8);
     if (highlight === 'person') {
       doc.setFont('times', 'bold');
-      doc.setTextColor(192, 0, 0);
+      doc.setTextColor(201, 66, 55);
     } else if (highlight === 'protocol') {
       doc.setFont('times', 'bold');
-      doc.setTextColor(0, 68, 204);
+      doc.setTextColor(30, 32, 36);
     } else {
       doc.setFont('times', 'normal');
       doc.setTextColor(0, 0, 0);

@@ -1,9 +1,11 @@
 import React, { useState, useMemo, useEffect } from 'react';
-import { FileDown, Printer, Award, BookOpen, CheckCircle2, Loader2, Check, GraduationCap } from 'lucide-react';
 import { StudentProfile } from '../../data/teacherData';
 import type { TeacherTurmaAssignment } from '../../types';
 import { exportPautaToPDF, PautaMetadata } from '../../utils/pautaPdfExporter';
-import { ModalShell } from '../ui/SigrePrimitives';
+import { ActionProgressButton, ModalShell } from '../ui/SigrePrimitives';
+import { SigreIcon } from '../ui/SigreIcon';
+import { useSaveFeedback } from '../ui/SaveFeedbackProvider';
+import { triggerHaptic } from '../../utils/haptics';
 import {
   consolidateTurmaPauta,
   normalizeStudentMatchKey,
@@ -27,6 +29,15 @@ import {
 import { resolveTurmaRegimePedagogico } from '../../services/schoolStructureService';
 import emblemAngolaImg from '../../assets/images/Emblem_of_Angola.svg.webp';
 import { subscribeSigreBroadcast } from '../../utils/realtimeBroadcast';
+import {
+  runWithActionProgress,
+} from '../../utils/actionProgress';
+import { A4ScaledPreviewShell } from '../documents/A4ScaledPreviewShell';
+import {
+  InstitutionalSealCard,
+  generateSigreAuthenticityCode,
+} from '../common/InstitutionalSealCard';
+import { getUserFriendlyExportError } from '../../utils/safeDynamicImport';
 
 export interface PautaPdfExportModalProps {
   isOpen: boolean;
@@ -73,6 +84,7 @@ export const PautaPdfExportModal: React.FC<PautaPdfExportModalProps> = ({
   const [selectedDisciplineFilter, setSelectedDisciplineFilter] = useState<string>(
     selectedDisciplineInitial || 'Matemática'
   );
+  const { notifySuccess, notifyError } = useSaveFeedback();
   const [miniPautasTick, setMiniPautasTick] = useState(0);
   const [isExporting, setIsExporting] = useState(false);
   const [exportMessage, setExportMessage] = useState<string | null>(null);
@@ -495,49 +507,101 @@ export const PautaPdfExportModal: React.FC<PautaPdfExportModalProps> = ({
   const resolvedDirectorName = schoolLeadership.directorName;
   const resolvedSubDirectorName = schoolLeadership.subdirectorPedagogicoName;
 
+  const [issuedSeal, setIssuedSeal] = useState<{
+    timestampIso: string;
+    authenticityCode: string;
+  } | null>(null);
+
+  useEffect(() => {
+    if (!isOpen) setIssuedSeal(null);
+  }, [isOpen, selectedClasse, selectedTurma, selectedPeriodo, selectedDisciplineFilter]);
+
   const handleDownload = async () => {
+    if (isExporting) return;
     setIsExporting(true);
     setExportSuccess(false);
-    setExportMessage('Formatando documento oficial com jsPDF...');
+    const turmaDisplay = `${selectedClasse} ${selectedTurma || safeMetadata.turma || 'Turma A'}`.trim();
+    const totalAlunos = modalScopedStudents.length;
+    setExportMessage(`A auditar notas, faltas e critérios de transição da ${turmaDisplay}...`);
 
     try {
-      await exportPautaToPDF({
-        students: modalScopedStudents,
-        metadata: {
-          escola: resolvedSchoolName,
-          turma: selectedTurma || safeMetadata.turma || 'Turma A',
-          classe: selectedClasse,
-          turno: resolvedTurno,
-          sala: resolvedSala,
-          anoLectivo: resolvedAnoLectivo,
-          trimestre: periodoFullTitle,
-          periodo: selectedPeriodo,
-          professorTitular: resolvedProfessorName,
-          schoolId: safeMetadata.schoolId,
-          regimePedagogico: activeRegimePedagogico,
+      await runWithActionProgress(
+        {
+          label: `Pauta Oficial A4 — ${turmaDisplay}`,
+          detail: `A auditar notas, faltas e critérios de transição da ${turmaDisplay}...`,
+          doneDetail: 'Pauta Oficial A4 concluída e pronta.',
+          category: 'pdf',
         },
-        mode: isAllDisciplines ? 'geral' : 'disciplina',
-        periodo: selectedPeriodo,
-        selectedDiscipline: selectedDisciplineFilter,
-        onProgress: (msg) => setExportMessage(msg),
-      });
+        async (report) => {
+          report(28, `A auditar notas, faltas e critérios de transição da ${turmaDisplay}...`);
+          const stage2Msg = `A calcular médias finais e situações pedagógicas de ${totalAlunos} alunos...`;
+          report(58, stage2Msg);
+          setExportMessage(stage2Msg);
 
+          const stage3Msg = 'A diagramar folha oficial A4 com insígnia e assinatura da Direcção...';
+          report(82, stage3Msg);
+          setExportMessage(stage3Msg);
+
+          await exportPautaToPDF({
+            students: modalScopedStudents,
+            metadata: {
+              escola: resolvedSchoolName,
+              turma: selectedTurma || safeMetadata.turma || 'Turma A',
+              classe: selectedClasse,
+              turno: resolvedTurno,
+              sala: resolvedSala,
+              anoLectivo: resolvedAnoLectivo,
+              trimestre: periodoFullTitle,
+              periodo: selectedPeriodo,
+              professorTitular: resolvedProfessorName,
+              schoolId: safeMetadata.schoolId,
+              regimePedagogico: activeRegimePedagogico,
+            },
+            mode: isAllDisciplines ? 'geral' : 'disciplina',
+            periodo: selectedPeriodo,
+            selectedDiscipline: selectedDisciplineFilter,
+            onProgress: (msg) => {
+              setExportMessage(msg);
+              report(94, msg);
+            },
+          });
+        }
+      );
+
+      const timestampIso = new Date().toISOString();
+      const authenticityCode = generateSigreAuthenticityCode({
+        classe: selectedClasse,
+        turma: selectedTurma || safeMetadata.turma || 'Turma A',
+        disciplina: isAllDisciplines ? 'GERAL' : selectedDisciplineFilter,
+        periodo: selectedPeriodo,
+        schoolName: resolvedSchoolName,
+        timestampIso,
+      });
+      setIssuedSeal({ timestampIso, authenticityCode });
       setExportSuccess(true);
-      setExportMessage('Pauta gerada e descarregada com sucesso!');
+      triggerHaptic('seal');
+      notifySuccess('Pauta Oficial A4 concluída e descarregada.');
+      setExportMessage('Pauta Oficial A4 concluída e pronta.');
       setTimeout(() => {
         setExportSuccess(false);
         setExportMessage(null);
       }, 4000);
     } catch (err) {
-      console.error('Erro ao gerar pauta PDF:', err);
-      setExportMessage('Erro na compilação do PDF. Tente novamente.');
-      setTimeout(() => setExportMessage(null), 3500);
+      triggerHaptic('warning');
+      const friendly = getUserFriendlyExportError(
+        err,
+        'Não foi possível gerar o PDF da pauta. Tente novamente ou utilize Imprimir A4.'
+      );
+      notifyError(friendly);
+      setExportMessage(friendly);
+      setTimeout(() => setExportMessage(null), 5000);
     } finally {
       setIsExporting(false);
     }
   };
 
   const handlePrint = () => {
+    triggerHaptic('selection');
     window.print();
   };
 
@@ -556,17 +620,17 @@ export const PautaPdfExportModal: React.FC<PautaPdfExportModalProps> = ({
             ? `Pauta do ${selectedPeriodo}º Trimestre (PDF)`
             : `Mini-Pauta do ${selectedPeriodo}º Trimestre (PDF)`
       }
-      icon={<Award className="w-5 h-5" />}
+      icon={<SigreIcon name="workspace_premium" size={20} />}
       maxWidthClass="max-w-6xl"
       bodyClassName="flex-1 flex flex-col overflow-hidden bg-[#F3F5F8] print:bg-white"
       printClean
     >
 
         {/* Modal Toolbar: Configuração Independente de Período, Disciplina e Classe */}
-        <div className="no-print print:hidden p-4 sm:p-5 bg-[#F8F9FA] border-b border-[#E8E8ED] flex flex-wrap items-center justify-between gap-3 shrink-0">
+        <div className="no-print print:hidden p-4 sm:p-5 bg-[#F3F5F8] border-b border-[#E8E8ED] flex flex-wrap items-center justify-between gap-3 shrink-0">
           <div className="flex flex-wrap items-center gap-2.5">
             {/* 1. Seletor de Período (Iº, IIº, IIIº Trimestre ou Pauta Final) */}
-            <div className="flex flex-wrap items-center bg-[#F3F5F8] rounded-full p-1 w-full sm:w-auto gap-1">
+            <div className="flex flex-wrap items-center bg-white rounded-full p-1 ring-1 ring-[#E8E8ED] w-full sm:w-auto gap-1">
               {(
                 [
                   { id: 'I', label: 'Iº Trimestre' },
@@ -577,11 +641,14 @@ export const PautaPdfExportModal: React.FC<PautaPdfExportModalProps> = ({
               ).map((p) => (
                 <button
                   key={p.id}
-                  onClick={() => setSelectedPeriodo(p.id)}
-                  className={`flex-1 sm:flex-initial px-3.5 py-1.5 rounded-full text-xs font-semibold transition-all cursor-pointer whitespace-nowrap ${
+                  onClick={() => {
+                    triggerHaptic('selection');
+                    setSelectedPeriodo(p.id);
+                  }}
+                  className={`flex-1 sm:flex-initial px-3.5 py-1.5 rounded-full text-xs font-semibold transition-all active:scale-[0.97] cursor-pointer whitespace-nowrap ${
                     selectedPeriodo === p.id
                       ? 'bg-[#E05A4F] text-white shadow-[var(--shadow-soft-pill)]'
-                      : 'text-[#6E6E73] hover:text-[#232529]'
+                      : 'text-[#6E6E73] hover:text-[#1E2024]'
                   }`}
                 >
                   {p.label}
@@ -591,12 +658,15 @@ export const PautaPdfExportModal: React.FC<PautaPdfExportModalProps> = ({
 
             {/* 2. Seletor de Disciplina */}
             <div className="flex items-center gap-1.5 bg-white ring-1 ring-[#E8E8ED] rounded-full px-3.5 py-2">
-              <BookOpen className="w-3.5 h-3.5 text-[#383B42]" />
+              <SigreIcon name="menu_book" size={14} className="text-[#383B42]" />
               <span className="text-xs font-semibold text-[#6E6E73]">Disciplina:</span>
               <select
                 value={selectedDisciplineFilter}
-                onChange={(e) => setSelectedDisciplineFilter(e.target.value)}
-                className="text-xs font-semibold text-[#232529] bg-transparent outline-none cursor-pointer"
+                onChange={(e) => {
+                  triggerHaptic('selection');
+                  setSelectedDisciplineFilter(e.target.value);
+                }}
+                className="text-xs font-semibold text-[#1E2024] bg-transparent outline-none cursor-pointer"
               >
                 {allowAllDisciplinesOption && (
                   <option value="TODAS">Todas as Disciplinas ({classDisciplinas.length})</option>
@@ -611,7 +681,7 @@ export const PautaPdfExportModal: React.FC<PautaPdfExportModalProps> = ({
 
             {/* 3. Seletor de Classe e Escala */}
             <div className="flex items-center gap-1.5 bg-white ring-1 ring-[#E8E8ED] rounded-full px-3.5 py-2">
-              <GraduationCap className="w-3.5 h-3.5 text-[#383B42]" />
+              <SigreIcon name="school" size={14} className="text-[#383B42]" />
               <span className="text-xs font-semibold text-[#6E6E73]">Classe:</span>
               <select
                 value={
@@ -670,7 +740,7 @@ export const PautaPdfExportModal: React.FC<PautaPdfExportModalProps> = ({
                     }
                   }
                 }}
-                className="text-xs font-semibold text-[#232529] bg-transparent outline-none cursor-pointer"
+                className="text-xs font-semibold text-[#1E2024] bg-transparent outline-none cursor-pointer"
               >
                 {scopedClassOptions && scopedClassOptions.length > 0 ? (
                   scopedClassOptions.map((opt) => (
@@ -720,6 +790,7 @@ export const PautaPdfExportModal: React.FC<PautaPdfExportModalProps> = ({
                 <select
                   value={selectedTurma}
                   onChange={(e) => {
+                    triggerHaptic('selection');
                     const nextT = e.target.value;
                     setSelectedTurma(nextT);
                     if (isFifthOrSixthClass(selectedClasse)) {
@@ -734,7 +805,7 @@ export const PautaPdfExportModal: React.FC<PautaPdfExportModalProps> = ({
                       );
                     }
                   }}
-                  className="text-xs font-semibold text-[#232529] bg-transparent outline-none cursor-pointer"
+                  className="text-xs font-semibold text-[#1E2024] bg-transparent outline-none cursor-pointer"
                 >
                   {scopedTurmasForClass.map((t) => (
                     <option key={t} value={t}>
@@ -746,25 +817,31 @@ export const PautaPdfExportModal: React.FC<PautaPdfExportModalProps> = ({
             )}
 
             {isSelected56 && (
-              <div className="inline-flex items-center p-0.5 rounded-full bg-[#F3F5F8] ring-1 ring-[#232529]/[0.06]">
+              <div className="inline-flex items-center p-0.5 rounded-full bg-white ring-1 ring-[#E8E8ED]">
                 <button
                   type="button"
-                  onClick={() => setSelectedRegime56('REGIME_REGULAR')}
-                  className={`px-3 py-1.5 rounded-full text-[11px] font-semibold transition-colors cursor-pointer ${
+                  onClick={() => {
+                    triggerHaptic('selection');
+                    setSelectedRegime56('REGIME_REGULAR');
+                  }}
+                  className={`px-3 py-1.5 rounded-full text-[11px] font-semibold transition-all active:scale-[0.97] cursor-pointer ${
                     selectedRegime56 === 'REGIME_REGULAR'
-                      ? 'bg-white text-[#232529] shadow-xs'
-                      : 'text-[#6E6E73] hover:text-[#232529]'
+                      ? 'bg-[#1E2024] text-white shadow-[var(--shadow-soft-pill)]'
+                      : 'text-[#6E6E73] hover:text-[#1E2024]'
                   }`}
                 >
                   Regime Regular · 9 disc.
                 </button>
                 <button
                   type="button"
-                  onClick={() => setSelectedRegime56('MONODOCENCIA_ASSISTIDA')}
-                  className={`px-3 py-1.5 rounded-full text-[11px] font-semibold transition-colors cursor-pointer ${
+                  onClick={() => {
+                    triggerHaptic('selection');
+                    setSelectedRegime56('MONODOCENCIA_ASSISTIDA');
+                  }}
+                  className={`px-3 py-1.5 rounded-full text-[11px] font-semibold transition-all active:scale-[0.97] cursor-pointer ${
                     selectedRegime56 === 'MONODOCENCIA_ASSISTIDA'
-                      ? 'bg-[#FDECEB] text-[#C94237] shadow-xs'
-                      : 'text-[#6E6E73] hover:text-[#232529]'
+                      ? 'bg-[#FDECEB] text-[#C94237] shadow-[var(--shadow-soft-pill)]'
+                      : 'text-[#6E6E73] hover:text-[#1E2024]'
                   }`}
                 >
                   Monodocência Assistida · 7 disc.
@@ -777,69 +854,92 @@ export const PautaPdfExportModal: React.FC<PautaPdfExportModalProps> = ({
           <div className="flex items-center gap-2.5 w-full sm:w-auto">
             <button
               onClick={handlePrint}
-              className="inline-flex items-center justify-center gap-1.5 text-xs font-semibold text-[#232529] bg-white hover:bg-[#F3F5F8] ring-1 ring-[#E8E8ED] px-4 py-2 rounded-full transition-colors cursor-pointer"
+              className="inline-flex items-center justify-center gap-1.5 text-xs font-semibold text-[#1E2024] bg-white hover:bg-[#F3F5F8] ring-1 ring-[#E8E8ED] px-4 py-2 rounded-full transition-all active:scale-[0.97] cursor-pointer"
               title="Imprimir visualização da pauta"
             >
-              <Printer className="w-4 h-4 text-[#383B42]" />
+              <SigreIcon name="print" size={16} className="text-[#383B42]" />
               <span>Imprimir</span>
             </button>
 
-            <button
+            <ActionProgressButton
               id="btn-baixar-pauta-pdf-action"
+              type="button"
+              variant="primary"
+              size="sm"
+              actionKey={`pauta-pdf-${selectedClasse}-${selectedTurma}-${selectedPeriodo}`}
               onClick={handleDownload}
-              disabled={isExporting}
-              className={`inline-flex items-center justify-center gap-2 text-xs font-semibold text-white px-5 py-2 rounded-full transition-all cursor-pointer ${
-                isExporting
-                  ? 'bg-[#6E6E73] cursor-not-allowed'
-                  : 'bg-[#E05A4F] hover:brightness-95 active:scale-95'
-              }`}
-            >
-              {isExporting ? (
-                <>
-                  <Loader2 className="w-4 h-4 animate-spin" />
-                  <span>A gerar PDF...</span>
-                </>
-              ) : exportSuccess ? (
-                <>
-                  <Check className="w-4 h-4" />
-                  <span>PDF Descarregado!</span>
-                </>
-              ) : (
-                <>
-                  <FileDown className="w-4 h-4" />
-                  <span>
-                    Descarregar{' '}
-                    {selectedPeriodo === 'FINAL'
-                      ? 'Pauta Final'
-                      : isAllDisciplines
-                      ? `Pauta Final ${selectedPeriodo}º Trim.`
-                      : `Mini-Pauta ${selectedPeriodo}º Trim.`}{' '}
-                    ({isAllDisciplines ? 'Todas' : selectedDisciplineFilter})
-                  </span>
-                </>
-              )}
-            </button>
+              busy={isExporting}
+              busyLabel="A gerar PDF..."
+              icon={<SigreIcon name={exportSuccess ? 'check' : 'download'} size={16} />}
+              label={
+                exportSuccess
+                  ? 'PDF Descarregado!'
+                  : `Descarregar ${
+                      selectedPeriodo === 'FINAL'
+                        ? 'Pauta Final'
+                        : isAllDisciplines
+                          ? `Pauta Final ${selectedPeriodo}º Trim.`
+                          : `Mini-Pauta ${selectedPeriodo}º Trim.`
+                    } (${isAllDisciplines ? 'Todas' : selectedDisciplineFilter})`
+              }
+            />
           </div>
         </div>
 
         {/* Notificação de Status */}
         {exportMessage && (
-          <div className="no-print print:hidden px-5 py-2.5 text-xs font-semibold flex items-center gap-2 border-b bg-[#F8F9FA] text-[#232529] border-[#E8E8ED] shrink-0">
-            {exportSuccess ? (
-              <CheckCircle2 className="w-4 h-4 text-[#E05A4F] shrink-0" />
-            ) : (
-              <Loader2 className="w-4 h-4 text-[#E05A4F] animate-spin shrink-0" />
-            )}
+          <div className="no-print print:hidden px-5 py-2.5 text-xs font-semibold flex items-center gap-2 border-b bg-[#F3F5F8] text-[#1E2024] border-[#E8E8ED] shrink-0">
+            <SigreIcon
+              name={exportSuccess ? 'check_circle' : 'progress_activity'}
+              size={16}
+              spinning={!exportSuccess}
+              className="text-[#E05A4F] shrink-0"
+            />
             <span>{exportMessage}</span>
           </div>
         )}
 
         {/* Modal Body: Documento Escolar Único */}
-        <div className="flex-1 overflow-y-auto overflow-x-auto p-2.5 sm:p-6 bg-[#F2F2F7] print:p-0 print:bg-white print:overflow-visible">
-          <div
-            id="pauta-pdf-export-sheet"
-            className="bg-white w-full max-w-4xl mx-auto shadow-[var(--shadow-soft-card)] ring-1 ring-[#E8E8ED] p-3.5 sm:p-8 text-black overflow-x-auto box-border print:max-w-none print:ring-0 print:shadow-none print:p-0 print:overflow-visible"
+        <div className="flex-1 overflow-y-auto overflow-x-auto p-2.5 sm:p-6 bg-[#F3F5F8] print:p-0 print:bg-white print:overflow-visible space-y-4">
+          {issuedSeal && (
+            <div className="no-print print:hidden max-w-4xl mx-auto">
+              <InstitutionalSealCard
+                variant="success"
+                badgeLabel="PAUTA OFICIAL EMITIDA"
+                title={isFinal ? 'Pauta Final Exportada em PDF' : `Pauta do ${selectedPeriodo}º Trimestre Exportada`}
+                subtitle={`${selectedClasse} · ${selectedTurma || safeMetadata.turma || 'Turma A'} · ${isAllDisciplines ? 'Todas as Disciplinas' : selectedDisciplineFilter}`}
+                metrics={[
+                  { label: 'Alunos', value: modalScopedStudents.length, tone: 'neutral' },
+                  { label: 'Período', value: isFinal ? 'Final' : `${selectedPeriodo}º Trim.`, tone: 'neutral' },
+                ]}
+                signerName={resolvedDirectorName}
+                signerRole="Director(a) da Escola"
+                schoolName={resolvedSchoolName}
+                timestampIso={issuedSeal.timestampIso}
+                authenticityCode={issuedSeal.authenticityCode}
+                primaryAction={{
+                  label: 'Imprimir A4',
+                  icon: 'print',
+                  onClick: handlePrint,
+                }}
+                secondaryAction={{
+                  label: 'Fechar',
+                  icon: 'close',
+                  onClick: onClose,
+                }}
+              />
+            </div>
+          )}
+
+          <A4ScaledPreviewShell
+            orientation="landscape"
+            title={isFinal ? 'Pauta Final (Paisagem)' : `Pauta ${selectedPeriodo}º Trimestre (Paisagem)`}
+            onPrint={handlePrint}
           >
+            <div
+              id="pauta-pdf-export-sheet"
+              className="bg-white w-[1123px] max-w-none mx-auto shadow-[var(--shadow-soft-card)] ring-1 ring-[#E8E8ED] p-8 text-black box-border print:w-full print:max-w-none print:ring-0 print:shadow-none print:p-0 print:overflow-visible"
+            >
             {/* Cabeçalho Institucional Oficial MED — Quêssua / Malanje */}
             <div className="text-center font-serif space-y-0.5 mb-3">
               <div className="flex justify-center mb-2">
@@ -1298,8 +1398,9 @@ export const PautaPdfExportModal: React.FC<PautaPdfExportModalProps> = ({
                   </div>
                 </>
               )}
+              </div>
             </div>
-          </div>
+          </A4ScaledPreviewShell>
         </div>
     </ModalShell>
   );

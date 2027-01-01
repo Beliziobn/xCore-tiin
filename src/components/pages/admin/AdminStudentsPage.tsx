@@ -565,7 +565,7 @@ export const AdminStudentsPage: React.FC<AdminStudentsPageProps> = React.memo(({
                                 }}
                                 className={`px-3.5 py-1.5 rounded-full text-[11px] font-semibold cursor-pointer transition-all ${
                                   isFilteringThisSchool
-                                    ? 'bg-[#E05A4F] text-white shadow-[0_6px_16px_-8px_rgba(247,81,66,0.55)]'
+                                    ? 'bg-[#E05A4F] text-white shadow-[0_6px_16px_-8px_rgba(224, 90, 79,0.55)]'
                                     : 'bg-[#F3F5F8] hover:bg-[#E8E8ED] text-[#232529]'
                                 }`}
                               >

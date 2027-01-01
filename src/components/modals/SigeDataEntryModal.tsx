@@ -462,7 +462,7 @@ export const SigeDataEntryModal: React.FC<SigeDataEntryModalProps> = ({ isOpen, 
             <a
               href="/saida.xlsx"
               download="Instrumento_Complementar_SIGE_PREENCHIDO.xlsx"
-              className="h-10 px-5 rounded-full bg-[#E05A4F] hover:brightness-95 text-white text-[12.5px] font-semibold inline-flex items-center justify-center gap-1.5 shadow-[0_4px_14px_rgba(247,81,66,0.22)] transition-all no-underline"
+              className="h-10 px-5 rounded-full bg-[#E05A4F] hover:brightness-95 text-white text-[12.5px] font-semibold inline-flex items-center justify-center gap-1.5 shadow-[0_4px_14px_rgba(224, 90, 79,0.22)] transition-all no-underline"
             >
               <SigreIcon name="table_chart" size={16} />
               <span>Descarregar Excel SIGE (.xlsx)</span>

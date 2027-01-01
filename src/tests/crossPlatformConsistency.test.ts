@@ -31,11 +31,18 @@ function createMemoryLocalStorage(): Storage {
 }
 
 describe('Cross-platform color unification (Web, EXE, APK)', () => {
-  it('src/index.css uses unified #F2F2F7 page background and #f75142 accent without reverting native apps to #FFFFFF', () => {
+  it('src/index.css uses unified --sigre-bg (#F3F5F8) and --sigre-accent (#E05A4F) tokens across Web, EXE, and APK without forced :is() color overrides', () => {
     const css = readText('src/index.css');
-    assert.match(css, /--surface-page:\s*#F2F2F7;/);
-    assert.match(css, /--brand-accent:\s*#f75142;/);
+    assert.match(css, /--sigre-bg:\s*#F3F5F8;/);
+    assert.match(css, /--sigre-accent:\s*#E05A4F;/);
+    assert.match(css, /--surface-page:\s*var\(--sigre-bg\);/);
+    assert.match(css, /--brand-accent:\s*var\(--sigre-accent\);/);
     assert.match(css, /html\.sigre-web-site,\s*html\.sigre-native-app\s*\{/);
+    assert.doesNotMatch(
+      css,
+      /\.bg-\\\[#E05A4F\\\]\s*\{\s*background-color:\s*#f75142/i,
+      'Forced :is(...) color overrides must not exist in src/index.css'
+    );
     assert.doesNotMatch(
       css,
       /html\.sigre-native-app\s*\{\s*--surface-page:\s*#FFFFFF;/i,
@@ -91,9 +98,9 @@ describe('Cross-platform color unification (Web, EXE, APK)', () => {
     assert.match(goMain, /FFE05A4F/);
   });
 
-  it('Navbar mobile top app bar uses unified coral #f75142 across Web, EXE, and APK', () => {
+  it('Navbar mobile top app bar uses unified institutional accent var(--sigre-accent) across Web, EXE, and APK', () => {
     const navbar = readText('src/components/Navbar.tsx');
-    assert.match(navbar, /id="mobile-top-app-bar"[\s\S]*?bg-\[#f75142\] text-white/);
+    assert.match(navbar, /id="mobile-top-app-bar"[\s\S]*?bg-\[var\(--sigre-accent\)\] text-white/);
     assert.doesNotMatch(navbar, /id="mobile-top-app-bar"[\s\S]{0,260}isNativeMobileBar/);
   });
 });

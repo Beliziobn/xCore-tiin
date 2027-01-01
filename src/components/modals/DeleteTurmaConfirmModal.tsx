@@ -158,7 +158,7 @@ export const DeleteTurmaConfirmModal: React.FC<DeleteTurmaConfirmModalProps> = (
         </div>
 
         {hasStudents ? (
-          <div className="rounded-[20px] bg-[#FDECEB] border border-[#f75142]/25 p-4 space-y-3">
+          <div className="rounded-[20px] bg-[#FDECEB] border border-[#E05A4F]/25 p-4 space-y-3">
             <div className="flex items-start gap-2.5">
               <AlertTriangle className="w-4 h-4 text-[#C94237] shrink-0 mt-0.5" />
               <div className="text-xs text-[#232529] space-y-1">
@@ -191,7 +191,7 @@ export const DeleteTurmaConfirmModal: React.FC<DeleteTurmaConfirmModalProps> = (
         )}
 
         {errorMsg && (
-          <div className="rounded-[14px] bg-[#FDECEB] border border-[#f75142]/30 px-3.5 py-2.5 text-xs font-semibold text-[#C94237]">
+          <div className="rounded-[14px] bg-[#FDECEB] border border-[#E05A4F]/30 px-3.5 py-2.5 text-xs font-semibold text-[#C94237]">
             {errorMsg}
           </div>
         )}

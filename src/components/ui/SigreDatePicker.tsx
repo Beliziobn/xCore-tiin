@@ -342,7 +342,7 @@ export const SigreDatePicker: React.FC<SigreDatePickerProps> = ({
                     onClick={() => handleSelectDate(date)}
                     className={`h-9 w-9 mx-auto rounded-full text-[13px] tabular-nums flex items-center justify-center transition-all duration-150 cursor-pointer ${
                       isSelected
-                        ? 'bg-[#E05A4F] text-white font-semibold shadow-[0_4px_12px_-4px_rgba(247,81,66,0.55)]'
+                        ? 'bg-[#E05A4F] text-white font-semibold shadow-[0_4px_12px_-4px_rgba(224, 90, 79,0.55)]'
                         : isToday
                         ? 'bg-[#E05A4F]/12 text-[#E05A4F] font-semibold hover:bg-[#E05A4F]/20'
                         : inCurrentMonth
@@ -450,7 +450,7 @@ export const SigreDatePicker: React.FC<SigreDatePickerProps> = ({
         onClick={() => !disabled && setIsOpen((v) => !v)}
         className={`sigre-date-trigger w-full h-11 px-3.5 rounded-[14px] flex items-center justify-between gap-2 text-left text-[14px] transition-all duration-150 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${
           isOpen
-            ? 'bg-[#FFFFFF] ring-1 ring-[#E05A4F] shadow-[0_0_0_3px_rgba(247,81,66,0.14)]'
+            ? 'bg-[#FFFFFF] ring-1 ring-[#E05A4F] shadow-[0_0_0_3px_rgba(224, 90, 79,0.14)]'
             : 'bg-[#F3F5F8] hover:bg-[#E8E8ED]/80'
         } ${className}`}
       >

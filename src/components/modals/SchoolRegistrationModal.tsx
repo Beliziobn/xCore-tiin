@@ -12,6 +12,8 @@ import {
   getSchoolRegistrationData,
   DEFICIENCIAS_DISPONIVEIS,
   saveRegisteredSchoolAsync,
+  analyzeSchoolEditImpact,
+  type SchoolCascadeReport,
 } from '../../utils/schoolStorage';
 import { getStoredTeachers } from '../../utils/teacherStorage';
 import { getStoredStudents, getRegisteredSchoolsFromStorage } from '../../utils/studentStorage';
@@ -53,7 +55,10 @@ import {
 interface SchoolRegistrationModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onSuccess: (newSchool: AdminSchool) => void | Promise<void>;
+  onSuccess: (
+    newSchool: AdminSchool,
+    meta?: { alreadyPersisted?: boolean; cascadeReport?: SchoolCascadeReport }
+  ) => void | Promise<void>;
   initialData?: SchoolRegistrationData | null;
   existingSchool?: AdminSchool | null;
   defaultProvince?: string;
@@ -200,6 +205,7 @@ export const SchoolRegistrationModal: React.FC<SchoolRegistrationModalProps> = (
 
   const [submitBanner, setSubmitBanner] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
+  const [confirmLevelReduction, setConfirmLevelReduction] = useState(false);
 
   const {
     errors,
@@ -214,6 +220,7 @@ export const SchoolRegistrationModal: React.FC<SchoolRegistrationModalProps> = (
 
   useEffect(() => {
     if (!isOpen) return;
+    setConfirmLevelReduction(false);
 
     const effectiveInitialData =
       initialData ||
@@ -556,6 +563,12 @@ export const SchoolRegistrationModal: React.FC<SchoolRegistrationModalProps> = (
       return;
     }
 
+    if (editImpact?.hasLevelReductionConflict && !confirmLevelReduction) {
+      setActiveTab(7);
+      setSubmitBanner('Confirme o impacto da redução de oferta educativa antes de guardar.');
+      return;
+    }
+
     setIsSaving(true);
     showGlobalSaveSpinner(isEditing ? 'A actualizar escola...' : 'A guardar escola...');
     try {
@@ -651,7 +664,12 @@ export const SchoolRegistrationModal: React.FC<SchoolRegistrationModalProps> = (
         setSubmitBanner(saveRes.error || 'Não foi possível confirmar a gravação da escola no servidor.');
         return;
       }
-      await Promise.resolve(onSuccess(saveRes.school));
+      await Promise.resolve(
+        onSuccess(saveRes.school!, {
+          alreadyPersisted: true,
+          cascadeReport: saveRes.cascadeReport,
+        })
+      );
       onClose();
     } finally {
       hideGlobalSaveSpinner();
@@ -685,6 +703,35 @@ export const SchoolRegistrationModal: React.FC<SchoolRegistrationModalProps> = (
       pendTeachers: Math.max(0, totalDocentesProfessores - regTeachers),
     };
   }, [isOpen, activeTab, nomeOficial, existingSchool?.id, initialData?.id, totalAlunosDeclarados, totalDocentesProfessores]);
+
+  const editImpact = useMemo(() => {
+    if (!isOpen || !isEditing || !existingSchool) return null;
+    const baseReg = existingSchool.registrationData || getSchoolRegistrationData(existingSchool);
+    return analyzeSchoolEditImpact(existingSchool, {
+      ...baseReg,
+      nomeOficial: nomeOficial.trim() || baseReg.nomeOficial,
+      natureza,
+      oferta,
+      situacao: {
+        ...baseReg.situacao,
+        emPlenoFuncionamento,
+        escolaNovaCriada,
+        regimeComplexoEscolar,
+        observacoesDificuldades,
+      },
+    });
+  }, [
+    isOpen,
+    isEditing,
+    existingSchool,
+    nomeOficial,
+    natureza,
+    oferta,
+    emPlenoFuncionamento,
+    escolaNovaCriada,
+    regimeComplexoEscolar,
+    observacoesDificuldades,
+  ]);
 
   const footer = (
     <div className="w-full flex flex-wrap items-center justify-between gap-3">
@@ -1251,6 +1298,35 @@ export const SchoolRegistrationModal: React.FC<SchoolRegistrationModalProps> = (
                 </div>
               )}
             </div>
+
+            {editImpact?.hasLevelReductionConflict && (
+              <div
+                role="alert"
+                className="p-4 rounded-[16px] bg-[#FDECEB] border border-[#E05A4F]/25 text-[#1E2024] text-[13px] space-y-1"
+              >
+                <div className="flex items-center gap-2 font-semibold text-[#C94237]">
+                  <SigreIcon name="warning" size={17} hoverEffect="none" className="shrink-0" />
+                  <span>Redução de oferta com registos activos</span>
+                </div>
+                <p className="text-[#383B42] text-[12.5px]">
+                  {editImpact.outOfOfferStudentsCount > 0 && (
+                    <span>
+                      <strong className="tabular-nums">{editImpact.outOfOfferStudentsCount}</strong>{' '}
+                      {editImpact.outOfOfferStudentsCount === 1 ? 'aluno' : 'alunos'}
+                    </span>
+                  )}
+                  {editImpact.outOfOfferStudentsCount > 0 && editImpact.outOfOfferClassesCount > 0 && ' e '}
+                  {editImpact.outOfOfferClassesCount > 0 && (
+                    <span>
+                      <strong className="tabular-nums">{editImpact.outOfOfferClassesCount}</strong>{' '}
+                      {editImpact.outOfOfferClassesCount === 1 ? 'turma' : 'turmas'}
+                    </span>
+                  )}
+                  {editImpact.outOfOfferGrades.length > 0 && ` (${editImpact.outOfOfferGrades.join(', ')})`}{' '}
+                  ficam fora da nova oferta. Os registos serão preservados e poderá confirmar no passo final.
+                </p>
+              </div>
+            )}
           </div>
         )}
 
@@ -1698,6 +1774,95 @@ export const SchoolRegistrationModal: React.FC<SchoolRegistrationModalProps> = (
                 />
               </ValidatedField>
             </div>
+
+            {editImpact?.hasStructuralMigration && (
+              <div
+                className={`p-4 sm:p-5 rounded-[18px] border space-y-3 ${
+                  editImpact.hasLevelReductionConflict
+                    ? 'bg-[#FDECEB] border-[#E05A4F]/30'
+                    : 'bg-[#F3F5F8] border-[#E8E8ED]'
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <SigreIcon
+                      name={editImpact.hasLevelReductionConflict ? 'warning' : 'sync'}
+                      size={18}
+                      hoverEffect="none"
+                      className={editImpact.hasLevelReductionConflict ? 'text-[#E05A4F]' : 'text-[#1E2024]'}
+                    />
+                    <span className="text-[13.5px] font-bold text-[#1E2024]">
+                      Impacto da migração institucional
+                    </span>
+                  </div>
+                  <span className="text-[11.5px] font-semibold text-[#6E6E73] tabular-nums shrink-0">
+                    {editImpact.linkedCounts.students} alunos · {editImpact.linkedCounts.teachers} docentes ·{' '}
+                    {editImpact.linkedCounts.classes} turmas
+                  </span>
+                </div>
+
+                <div className="space-y-1.5 text-[12.5px] text-[#383B42]">
+                  {editImpact.isRenamed && (
+                    <p>
+                      <span className="text-[#6E6E73]">Nome:</span>{' '}
+                      <span className="line-through text-[#6E6E73]">{editImpact.oldName}</span> →{' '}
+                      <strong className="text-[#1E2024]">{editImpact.nextName}</strong>
+                    </p>
+                  )}
+                  {editImpact.isCategoryChanged && (
+                    <p>
+                      <span className="text-[#6E6E73]">Categoria:</span> {editImpact.oldCategory} →{' '}
+                      <strong className="text-[#1E2024]">{editImpact.nextCategory}</strong>
+                    </p>
+                  )}
+                  {editImpact.isNaturezaChanged && (
+                    <p>
+                      <span className="text-[#6E6E73]">Natureza:</span> {editImpact.oldNatureza} →{' '}
+                      <strong className="text-[#1E2024]">{editImpact.nextNatureza}</strong> (propagada aos alunos e
+                      docentes)
+                    </p>
+                  )}
+                  {editImpact.addedLevelLabels.length > 0 && (
+                    <p>
+                      <span className="text-[#6E6E73]">Níveis adicionados:</span>{' '}
+                      <strong className="text-[#1E2024]">{editImpact.addedLevelLabels.join(', ')}</strong>
+                    </p>
+                  )}
+                  {editImpact.removedLevelLabels.length > 0 && (
+                    <p>
+                      <span className="text-[#6E6E73]">Níveis removidos:</span>{' '}
+                      <strong className="text-[#C94237]">{editImpact.removedLevelLabels.join(', ')}</strong>
+                    </p>
+                  )}
+                  {!editImpact.hasLevelReductionConflict && (
+                    <p className="text-[#6E6E73]">
+                      Todos os alunos, docentes, turmas, salas, mini-pautas, presenças e avisos serão sincronizados
+                      automaticamente.
+                    </p>
+                  )}
+                </div>
+
+                {editImpact.hasLevelReductionConflict && (
+                  <div className="pt-2.5 border-t border-[#E05A4F]/20 space-y-2.5">
+                    <p className="text-[12.5px] font-medium text-[#C94237]">
+                      Existem <strong className="tabular-nums">{editImpact.outOfOfferStudentsCount}</strong>{' '}
+                      {editImpact.outOfOfferStudentsCount === 1 ? 'aluno' : 'alunos'} e{' '}
+                      <strong className="tabular-nums">{editImpact.outOfOfferClassesCount}</strong>{' '}
+                      {editImpact.outOfOfferClassesCount === 1 ? 'turma' : 'turmas'} fora da nova oferta
+                      {editImpact.outOfOfferGrades.length > 0
+                        ? ` (${editImpact.outOfOfferGrades.join(', ')})`
+                        : ''}
+                      . Os registos históricos não serão apagados.
+                    </p>
+                    <SigreCheckbox
+                      checked={confirmLevelReduction}
+                      onChange={setConfirmLevelReduction}
+                      label="Confirmo a redução de oferta mantendo os registos históricos intactos"
+                    />
+                  </div>
+                )}
+              </div>
+            )}
           </div>
         )}
       </form>

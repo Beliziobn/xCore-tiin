@@ -36,7 +36,7 @@ import {
   isRetiredDuplicateOrPlaceholderSchoolId,
   resolveCanonicalSchool,
 } from './schoolMatcher';
-import { isSupabaseConfigured } from '../supabase';
+import { hasActiveSupabaseAuthSession, isSupabaseConfigured } from '../supabase';
 import { buildSigreAuthHeaders } from './authHeaders';
 import {
   supabaseGetDoc,
@@ -56,7 +56,10 @@ import {
   supabaseSubscribeSingleDoc,
   supabaseIncrementDashboardStats,
   supabaseLookupByEmail,
+  supabaseFetchPublicSchoolsForSignup,
   fetchAllRows,
+  fetchAllRowsWithStatus,
+  fetchIncrementalRowsSince,
   markEntityCloudSynced,
   wasEntityRecentlyCloudSynced,
   resolveSupabaseTable,
@@ -65,6 +68,7 @@ import {
 import {
   buildSwrKey,
   findSwrRecordById,
+  getSwrSync,
   getSwrCache,
   setSwrCache,
   swrFetch,
@@ -74,11 +78,13 @@ import {
 import {
   computeCollectionReceiptEtag,
   extractMaxUpdatedAtIso,
+  getSyncReceipt,
   getTableSyncPolicy,
   isSyncReceiptFresh,
   notifySyncReceiptRealtimeEvent,
   recordSyncReceipt,
 } from './syncReceiptStore';
+import { runWithConcurrencyLimit } from './dbCommunicationShield';
 import { MAX_INLINE_DATA_URL_CHARS, sanitizeOversizedBase64InRecord } from './imageCompressor';
 import {
   syncMiniPautaBundleToSupabase,
@@ -161,38 +167,45 @@ function formatCloudWriteError(err: unknown, fallback: string): string {
   const hint = String((err as any)?.hint || '').trim();
   const lowerCode = code.toLowerCase();
   const lowerMsg = msg.toLowerCase();
-  const techParts: string[] = [];
-  if (code && !msg.includes(code)) techParts.push(`[${code}]`);
-  if (msg) techParts.push(msg);
-  if (details && details !== msg && !msg.includes(details)) techParts.push(`Detalhes: ${details}`);
-  if (hint && hint !== msg && !msg.includes(hint)) techParts.push(`Dica: ${hint}`);
-  const techSummary = techParts.join(' — ');
+
+  if (code || msg || details || hint) {
+    console.warn('[SIGRE CloudWrite] Detalhe técnico de gravação:', {
+      code,
+      msg,
+      details,
+      hint,
+      fallback,
+    });
+  }
 
   if (lowerCode.includes('permission-denied') || lowerCode === '42501' || lowerMsg.includes('permission') || lowerMsg.includes('row-level security')) {
-    return `Permissão negada pelo PostgreSQL/Supabase (${techSummary || 'RLS 42501'}). Verifique as políticas RLS da tabela.`;
+    return 'A sua conta não tem autorização activa para concluir esta alteração no servidor central. Os seus dados locais permanecem protegidos.';
   }
   if (lowerCode === '42p01' || lowerCode === 'pgrst205' || lowerCode === '42703' || lowerCode === 'pgrst204') {
-    return `Erro de esquema PostgreSQL/Supabase (${techSummary}).`;
+    return 'O serviço central encontra-se em actualização técnica. Os seus dados locais continuam protegidos e podem ser reenviados em instantes.';
   }
   if (lowerMsg.includes('quotaexceedederror') || lowerMsg.includes('ns_error_dom_quota_reached') || lowerMsg.includes('exceeded the quota')) {
     return 'O armazenamento local do navegador ficou cheio (~5–10 MB). Limpe os dados em cache do navegador se necessário — a gravação na nuvem continua separada.';
   }
   if (lowerCode === '53100' || lowerCode === '507' || lowerMsg.includes('disk full') || lowerMsg.includes('out of disk') || lowerMsg.includes('insufficient_storage') || lowerMsg.includes('egress') || lowerMsg.includes('storage quota')) {
-    return `Capacidade/cota do servidor Supabase atingida (${techSummary || 'limite do plano'}). O administrador precisa verificar o plano e o espaço disponível no painel do Supabase.`;
+    return 'O servidor central atingiu o limite temporário de armazenamento. Os seus registos locais continuam protegidos neste dispositivo.';
   }
   if (lowerCode === '413' || lowerMsg.includes('payload too large') || lowerMsg.includes('request entity too large')) {
-    return `Os dados enviados excedem o tamanho máximo por pedido (${techSummary || '413'}). Reduza o tamanho dos anexos ou envie em lotes menores.`;
+    return 'Os dados enviados excedem o tamanho máximo permitido por pedido. Reduza o tamanho dos anexos ou envie em lotes menores.';
   }
   if (lowerCode === '429' || lowerMsg.includes('too many requests') || lowerMsg.includes('rate limit')) {
-    return `Muitos utilizadores a gravar ao mesmo tempo (${techSummary || '429'}). Aguarde alguns segundos e tente novamente.`;
+    return 'Muitos utilizadores a gravar ao mesmo tempo. Aguarde alguns segundos e tente novamente.';
   }
   if (lowerCode === '53300' || lowerMsg.includes('too many connections')) {
-    return `Pico de acessos simultâneos na base de dados (${techSummary || '53300'}). Aguarde alguns segundos e tente novamente.`;
+    return 'Pico temporário de acessos simultâneos no servidor central. Aguarde alguns segundos e tente novamente.';
   }
   if (lowerMsg.includes('timeout') || lowerMsg.includes('tempo limite') || lowerCode.includes('unavailable')) {
-    return `Tempo limite excedido ao aguardar confirmação do Supabase (${techSummary || 'timeout'}). Verifique a ligação à internet e tente novamente.`;
+    return 'O servidor central demorou a responder. Verifique a ligação à internet e tente novamente — os seus dados locais permanecem seguros.';
   }
-  return techSummary ? `${fallback} (${techSummary})` : fallback;
+  const cleanFallback = /supabase|postgresql|rls\s*42501|vite_supabase/i.test(fallback)
+    ? 'Não foi possível confirmar o envio para o servidor central agora — os seus dados locais continuam protegidos.'
+    : fallback;
+  return cleanFallback;
 }
 
 function buildTypedCloudError(res: { error?: string; code?: string; details?: string; hint?: string }, fallback: string): Error {
@@ -211,7 +224,11 @@ async function strictSupabaseSetDoc<T = any>(
 ): Promise<T | null> {
   const res = await supabaseSetDocDetailed(colName, docId, payload, merge);
   if (!res.ok) {
-    throw buildTypedCloudError(res, `Falha ao gravar em "${colName}/${docId}" no Supabase.`);
+    console.warn('[SIGRE CloudWrite] strictSupabaseSetDoc falhou:', { colName, docId, res });
+    throw buildTypedCloudError(
+      res,
+      'Não foi possível confirmar o envio para o servidor central agora — os seus dados locais permanecem protegidos.'
+    );
   }
   return (res.data as T) ?? null;
 }
@@ -223,7 +240,11 @@ async function strictSupabaseDeleteDoc(
 ): Promise<void> {
   const res = await supabaseDeleteConfirmed(colName, docId, options);
   if (!res.ok) {
-    throw buildTypedCloudError(res, `Falha ao eliminar "${colName}/${docId}" no Supabase.`);
+    console.warn('[SIGRE CloudWrite] strictSupabaseDeleteDoc falhou:', { colName, docId, res });
+    throw buildTypedCloudError(
+      res,
+      'Não foi possível concluir a remoção no servidor central agora — tente novamente em instantes.'
+    );
   }
 }
 
@@ -503,7 +524,11 @@ function canUseExpressFetch(): boolean {
 
 async function postJsonToExpressApi(url: string, body: Record<string, any>): Promise<CloudWriteResult> {
   if (!canUseExpressFetch()) {
-    return { ok: false, error: 'Servidor local Express e Supabase indisponíveis.' };
+    console.warn('[SIGRE CloudWrite] Serviços de sincronização indisponíveis para:', url);
+    return {
+      ok: false,
+      error: 'Não foi possível ligar ao servidor central agora — os seus dados locais continuam protegidos.',
+    };
   }
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort('express-write-timeout'), 15_000);
@@ -694,7 +719,7 @@ const lastWrittenDocFingerprint = new Map<string, string>();
 const SESSION_COUNT_CACHE_PREFIX = 'sigre_fs_cnt_v1::';
 const DEFAULT_COLLECTION_CACHE_TTL_MS = 180_000; // 3 min (invalidado imediatamente após escrita local)
 const LONG_COLLECTION_CACHE_TTL_MS = 600_000; // 10 min (escolas, tombstones, catálogos)
-const COUNT_CACHE_TTL_MS = 120_000; // 2 min (contadores agregados leves)
+const COUNT_CACHE_TTL_MS = 300_000; // 5 min (contadores agregados leves)
 
 function fnv1aHash(str: string): string {
   let hash = 2166136261;
@@ -745,7 +770,7 @@ export function invalidateFirestoreReadCache(colPrefix?: string): void {
     firestoreReadTtlCache.clear();
     hydratedCollectionAt.clear();
     lastStatsServerRefreshAt = 0;
-    clearAllSwrCache();
+    // Preserva L1/IndexedDB durante a sessão activa (nunca faz os dados desaparecerem em uso normal)
     return;
   }
   const resolvedTbl = resolveSupabaseTable(colPrefix);
@@ -793,6 +818,119 @@ export function clearFirestoreQuotaCaches(): void {
       }
     } catch {}
   }
+}
+
+/**
+ * Leitura inteligente de colecções (Local-First + Recibo + Delta Incremental):
+ * 1. Se o recibo estiver fresco (dentro do TTL e sem invalidação remota), devolve L1/IDB em 0–1ms (0 pedidos à BD).
+ * 2. Se já existir cache local + cursor `updated_at`, pede APENAS os registos alterados (`updated_at > cursor`).
+ * 3. Caso contrário (arranque frio ou `fromServer: true`), executa o `fetcher` completo e persiste em L1/L2 + recibo.
+ */
+async function cachedSupabaseCollectionRead<T extends Record<string, any>>(
+  colName: string,
+  cacheKeyParams: Record<string, any>,
+  fetcher: () => Promise<T[]>,
+  options?: {
+    fromServer?: boolean;
+    filters?: SupabaseFilter[];
+    maxItems?: number;
+    sortFn?: (a: T, b: T) => number;
+  }
+): Promise<T[]> {
+  const table = resolveSupabaseTable(colName);
+  const swrKey = buildSwrKey(table, cacheKeyParams);
+  const receipt = getSyncReceipt(table, swrKey);
+
+  let localItems: T[] | null = null;
+  if (!options?.fromServer) {
+    const l1 = getSwrSync<T[]>(swrKey);
+    if (Array.isArray(l1)) {
+      localItems = l1;
+    } else {
+      const idb = await getSwrCache<T[]>(swrKey);
+      if (Array.isArray(idb)) {
+        localItems = idb;
+      }
+    }
+
+    if (localItems && isSyncReceiptFresh(table, swrKey)) {
+      return options?.sortFn ? [...localItems].sort(options.sortFn) : localItems;
+    }
+
+    if (localItems && localItems.length > 0 && receipt?.cursorUpdatedAt) {
+      const deltaRes = await fetchIncrementalRowsSince<T>(table, receipt.cursorUpdatedAt, {
+        filters: options?.filters,
+        limit: 200,
+      });
+      if (deltaRes.ok) {
+        let merged = [...localItems];
+        if (deltaRes.items.length > 0) {
+          const byId = new Map<string, number>();
+          merged.forEach((it, idx) => {
+            const id = String((it as any)?.id || '').trim();
+            if (id) byId.set(id, idx);
+          });
+          for (const incoming of deltaRes.items) {
+            const id = String((incoming as any)?.id || '').trim();
+            if (!id) continue;
+            const existingIdx = byId.get(id);
+            if ((incoming as any)?.deleted_at || (incoming as any)?.deletedAt) {
+              if (existingIdx !== undefined) merged[existingIdx] = null as any;
+              continue;
+            }
+            if (existingIdx !== undefined) {
+              merged[existingIdx] = incoming;
+            } else {
+              merged.unshift(incoming);
+              byId.set(id, 0);
+            }
+          }
+          merged = merged.filter(Boolean);
+          if (options?.maxItems && merged.length > options.maxItems) {
+            merged = merged.slice(0, options.maxItems);
+          }
+          if (options?.sortFn) {
+            merged.sort(options.sortFn);
+          }
+        }
+        const nextCursor =
+          deltaRes.maxUpdatedAtIso ||
+          extractMaxUpdatedAtIso(merged) ||
+          receipt.cursorUpdatedAt;
+        void setSwrCache(table, swrKey, merged);
+        recordSyncReceipt(table, {
+          scopeId: swrKey,
+          cursorUpdatedAt: nextCursor,
+          etag: computeCollectionReceiptEtag(merged, nextCursor),
+          count: merged.length,
+        });
+        return merged;
+      }
+      // Se o delta falhou por erro transitório de rede, preserva os dados locais!
+      return options?.sortFn ? [...localItems].sort(options.sortFn) : localItems;
+    }
+  }
+
+  const fresh = await fetcher();
+  const safeList = Array.isArray(fresh) ? fresh : [];
+  // Nunca substituir cache local não-vazio por [] quando não há sessão autenticada confirmada
+  if (safeList.length === 0 && localItems && localItems.length > 0 && !hasActiveSupabaseAuthSession()) {
+    return options?.sortFn ? [...localItems].sort(options.sortFn) : localItems;
+  }
+  if (safeList.length > 0 || !localItems || localItems.length === 0) {
+    const serverCursorIso = extractMaxUpdatedAtIso(safeList);
+    if (safeList.length > 0 || hasActiveSupabaseAuthSession()) {
+      void setSwrCache(table, swrKey, safeList);
+      recordSyncReceipt(table, {
+        scopeId: swrKey,
+        ...(serverCursorIso ? { cursorUpdatedAt: serverCursorIso } : {}),
+        etag: computeCollectionReceiptEtag(safeList, serverCursorIso || ''),
+        count: safeList.length,
+      });
+    }
+    return options?.sortFn ? [...safeList].sort(options.sortFn) : safeList;
+  }
+  return localItems;
 }
 
 async function cachedFirestoreRead<T>(
@@ -1704,13 +1842,19 @@ export async function fetchApplicationsFromFirestoreWithStatus(
           : statusFilter !== 'todos'
           ? [{ field: 'status', value: statusFilter }]
           : undefined;
-      const items = await supabaseFetchCollectionPaginated<PendingApplication>(APPLICATIONS_COL, {
-        pageSize: 100,
-        maxItems: safeMax,
-        filters,
-        orderField: 'updatedAt',
-        orderDirection: 'desc',
-      });
+      const items = await cachedSupabaseCollectionRead<PendingApplication>(
+        APPLICATIONS_COL,
+        { statusFilter, maxItems: safeMax, orderField: 'updatedAt', orderDirection: 'desc' },
+        () =>
+          supabaseFetchCollectionPaginated<PendingApplication>(APPLICATIONS_COL, {
+            pageSize: 100,
+            maxItems: safeMax,
+            filters,
+            orderField: 'updatedAt',
+            orderDirection: 'desc',
+          }),
+        { fromServer: options?.fromServer, filters, maxItems: safeMax }
+      );
       return { apps: items, ok: true, quotaExhausted: false, lastDoc: null, hasMore: false };
     }
     if (isExpressApiAvailable()) {
@@ -1734,13 +1878,20 @@ export async function fetchApplicationsFromFirestoreWithStatus(
 
 export async function fetchApplicationsFromFirestore(maxItems: number = 300): Promise<PendingApplication[]> {
   if (isSupabaseConfigured()) {
-    return supabaseFetchCollectionPaginated<PendingApplication>(APPLICATIONS_COL, {
-      pageSize: 50,
-      maxItems,
-      filters: [{ field: 'status', value: 'pendente' }],
-      orderField: 'updatedAt',
-      orderDirection: 'desc',
-    });
+    const filters: SupabaseFilter[] = [{ field: 'status', value: 'pendente' }];
+    return cachedSupabaseCollectionRead<PendingApplication>(
+      APPLICATIONS_COL,
+      { statusFilter: 'pendente', maxItems, orderField: 'updatedAt', orderDirection: 'desc' },
+      () =>
+        supabaseFetchCollectionPaginated<PendingApplication>(APPLICATIONS_COL, {
+          pageSize: 50,
+          maxItems,
+          filters,
+          orderField: 'updatedAt',
+          orderDirection: 'desc',
+        }),
+      { filters, maxItems }
+    );
   }
   if (isExpressApiAvailable()) {
     const allApps = await fetchCollectionFromExpressApi<PendingApplication>(APPLICATIONS_COL);
@@ -2511,6 +2662,121 @@ export async function saveSchoolToFirestore(school: AdminSchool): Promise<CloudW
   }
 }
 
+export interface SchoolCascadeCloudSyncResult {
+  totalSynced: number;
+  syncedByCollection: Record<string, number>;
+  errors: string[];
+}
+
+/**
+ * Propagates school rename / natureza migration batches to Supabase and Express API
+ * using chunked batch upserts so every connected device receives the updated links.
+ */
+export async function syncSchoolCascadeEntitiesToCloud(
+  batchesByCollection: Record<string, Record<string, any>[]>
+): Promise<SchoolCascadeCloudSyncResult> {
+  const result: SchoolCascadeCloudSyncResult = {
+    totalSynced: 0,
+    syncedByCollection: {},
+    errors: [],
+  };
+  if (!batchesByCollection || typeof batchesByCollection !== 'object') {
+    return result;
+  }
+
+  const colMap: Record<string, string> = {
+    students: STUDENTS_COL,
+    teachers: TEACHERS_COL,
+    directors: DIRECTORS_COL,
+    classes: CLASSES_COL,
+    rooms: ROOMS_COL,
+    grades: GRADES_COL,
+    users: USERS_COL,
+    applications: APPLICATIONS_COL,
+    announcements: ANNOUNCEMENTS_COL,
+    staff: STAFF_COL,
+    efectividade: EFECTIVIDADE_COL,
+    declaracao_servico: DECLARACAO_SERVICO_COL,
+    guias_ferias: GUIAS_FERIAS_COL,
+    guias_colocacao: GUIAS_COLOCACAO_COL,
+    fichas_avaliacao: FICHAS_AVALIACAO_COL,
+    cadastro_docente: CADASTRO_DOCENTE_COL,
+    quickRequests: QUICK_REQUESTS_COL,
+    student_attendance: 'student_attendance',
+    teacher_attendance: 'teacher_attendance',
+    attendance_notes: 'attendance_notes',
+    chat_channels: 'chat_channels',
+    chatMessages: CHAT_MESSAGES_COL,
+  };
+
+  const { nowTs, nowIso } = resolveNowTimestamp();
+  const tasks: Array<Promise<void>> = [];
+
+  for (const [rawKey, items] of Object.entries(batchesByCollection)) {
+    const colName = colMap[rawKey];
+    if (!colName || !Array.isArray(items) || items.length === 0) continue;
+
+    const deduped = new Map<string, Record<string, any>>();
+    for (const item of items) {
+      if (!item || typeof item !== 'object') continue;
+      const rawId =
+        item.id ||
+        item.userId ||
+        item.protocol ||
+        item.ref ||
+        item.biNif ||
+        item.numeroDocumento ||
+        item.email ||
+        item.nomeCompleto ||
+        item.name;
+      const docId = sanitizeDocId(String(rawId || ''));
+      if (!docId) continue;
+      deduped.set(
+        docId,
+        cleanObject({
+          ...item,
+          id: item.id || docId,
+          _updatedAt: Math.max(Number(item._updatedAt || 0), nowTs),
+          updatedAt: item.updatedAt || nowIso,
+        })
+      );
+    }
+
+    const entries = Array.from(deduped.entries()).map(([id, data]) => ({ id, data }));
+    if (entries.length === 0) continue;
+
+    tasks.push(
+      (async () => {
+        try {
+          if (isSupabaseConfigured()) {
+            const count = await supabaseBatchUpsert(colName, entries);
+            result.syncedByCollection[colName] = count;
+            result.totalSynced += count;
+            if (isExpressApiAvailable()) {
+              void persistBatchToExpressApi(colName, entries).catch(() => {});
+            }
+            return;
+          }
+          if (isExpressApiAvailable()) {
+            const res = await persistBatchToExpressApi(colName, entries);
+            if (res.ok) {
+              result.syncedByCollection[colName] = res.count;
+              result.totalSynced += res.count;
+            } else if (res.error) {
+              result.errors.push(`${colName}: ${res.error}`);
+            }
+          }
+        } catch (err) {
+          result.errors.push(`${colName}: ${formatCloudWriteError(err, 'falha na cascata')}`);
+        }
+      })()
+    );
+  }
+
+  await Promise.allSettled(tasks);
+  return result;
+}
+
 export async function deleteSchoolFromFirestore(schoolId: string, schoolName?: string): Promise<void> {
   try {
     const docId = sanitizeDocId(schoolId);
@@ -2561,14 +2827,51 @@ export async function fetchSchoolsFromFirestore(
   _options?: { fromServer?: boolean }
 ): Promise<AdminSchool[]> {
   if (isSupabaseConfigured()) {
-    const rawList = await supabaseFetchCollectionPaginated<AdminSchool>(SCHOOLS_COL, {
-      maxItems: Math.min(Math.max(limitCount, 20), 2000),
+    if (!hasActiveSupabaseAuthSession()) {
+      const publicList = await supabaseFetchPublicSchoolsForSignup<AdminSchool>();
+      return publicList
+        .filter((data) => data && data.name && !data.name.toLowerCase().includes('modelo central'))
+        .slice(0, Math.min(Math.max(limitCount, 20), 2000));
+    }
+    const safeLimit = Math.min(Math.max(limitCount, 20), 2000);
+    const schoolsCacheKey = buildSwrKey(SCHOOLS_COL, {
+      fetchAll: true,
       orderField: 'updatedAt',
       orderDirection: 'desc',
     });
-    return rawList.filter(
+    if (!_options?.fromServer && isSyncReceiptFresh(SCHOOLS_COL, schoolsCacheKey)) {
+      const l1Schools = getSwrSync<AdminSchool[]>(schoolsCacheKey);
+      if (Array.isArray(l1Schools) && l1Schools.length > 0) {
+        return l1Schools
+          .filter((data) => data && data.name && !data.name.toLowerCase().includes('modelo central'))
+          .slice(0, safeLimit);
+      }
+      const idbSchools = await getSwrCache<AdminSchool[]>(schoolsCacheKey);
+      if (Array.isArray(idbSchools) && idbSchools.length > 0) {
+        return idbSchools
+          .filter((data) => data && data.name && !data.name.toLowerCase().includes('modelo central'))
+          .slice(0, safeLimit);
+      }
+    }
+    const rawList = await supabaseFetchCollectionPaginated<AdminSchool>(SCHOOLS_COL, {
+      maxItems: safeLimit,
+      orderField: 'updatedAt',
+      orderDirection: 'desc',
+    });
+    const cleaned = rawList.filter(
       (data) => data && data.name && !data.name.toLowerCase().includes('modelo central')
     );
+    if (cleaned.length > 0 && rawList.length < safeLimit) {
+      const cursorIso = extractMaxUpdatedAtIso(cleaned as any[]) || new Date().toISOString();
+      void setSwrCache(SCHOOLS_COL, schoolsCacheKey, cleaned);
+      recordSyncReceipt(SCHOOLS_COL, {
+        scopeId: schoolsCacheKey,
+        cursorUpdatedAt: cursorIso,
+        etag: computeCollectionReceiptEtag(cleaned as any[], cursorIso),
+        count: cleaned.length,
+      });
+    }
+    return cleaned;
   }
   if (isExpressApiAvailable()) {
     const rawList = await fetchCollectionFromExpressApi<AdminSchool>(SCHOOLS_COL);
@@ -2772,16 +3075,23 @@ export async function fetchTeachersFromFirestore(options?: {
   if (isSupabaseConfigured()) {
     const maxItems = Math.min(Math.max(options?.limitCount ?? 1000, 20), 2000);
     const canonicalScopeId = resolveCanonicalScopeSchoolId(options);
-    const rows = canonicalScopeId
-      ? await supabaseFetchCollectionPaginated<any>(TEACHERS_COL, {
-          maxItems,
-          filters: [{ field: 'schoolId', value: canonicalScopeId }],
-        })
-      : await supabaseFetchCollectionPaginated<any>(TEACHERS_COL, {
-          maxItems,
-          orderField: 'updatedAt',
-          orderDirection: 'desc',
-        });
+    const filters = canonicalScopeId ? [{ field: 'schoolId', value: canonicalScopeId }] : undefined;
+    const rows = await cachedSupabaseCollectionRead<any>(
+      TEACHERS_COL,
+      { schoolId: canonicalScopeId || 'all', maxItems, orderField: 'updatedAt', orderDirection: 'desc' },
+      () =>
+        canonicalScopeId
+          ? supabaseFetchCollectionPaginated<any>(TEACHERS_COL, {
+              maxItems,
+              filters,
+            })
+          : supabaseFetchCollectionPaginated<any>(TEACHERS_COL, {
+              maxItems,
+              orderField: 'updatedAt',
+              orderDirection: 'desc',
+            }),
+      { fromServer: options?.fromServer, filters, maxItems }
+    );
     const scoped = filterCloudTeachersForSchoolScope(rows, options);
     return scoped.sort((a, b) => String(b?.updatedAt || '').localeCompare(String(a?.updatedAt || '')));
   }
@@ -3044,16 +3354,23 @@ export async function fetchStudentsFromFirestore(options?: {
   if (isSupabaseConfigured()) {
     const maxItems = Math.min(Math.max(options?.limitCount ?? 3000, 25), 5000);
     const canonicalScopeId = resolveCanonicalScopeSchoolId(options);
-    const rows = canonicalScopeId
-      ? await supabaseFetchCollectionPaginated<any>(STUDENTS_COL, {
-          maxItems,
-          filters: [{ field: 'schoolId', value: canonicalScopeId }],
-        })
-      : await supabaseFetchCollectionPaginated<any>(STUDENTS_COL, {
-          maxItems,
-          orderField: 'updatedAt',
-          orderDirection: 'desc',
-        });
+    const filters = canonicalScopeId ? [{ field: 'schoolId', value: canonicalScopeId }] : undefined;
+    const rows = await cachedSupabaseCollectionRead<any>(
+      STUDENTS_COL,
+      { schoolId: canonicalScopeId || 'all', maxItems, orderField: 'updatedAt', orderDirection: 'desc' },
+      () =>
+        canonicalScopeId
+          ? supabaseFetchCollectionPaginated<any>(STUDENTS_COL, {
+              maxItems,
+              filters,
+            })
+          : supabaseFetchCollectionPaginated<any>(STUDENTS_COL, {
+              maxItems,
+              orderField: 'updatedAt',
+              orderDirection: 'desc',
+            }),
+      { fromServer: options?.fromServer, filters, maxItems }
+    );
     const scoped = filterCloudStudentsForSchoolScope(rows, options);
     return scoped.sort((a, b) => String(b?.updatedAt || '').localeCompare(String(a?.updatedAt || '')));
   }
@@ -3208,11 +3525,17 @@ export async function deleteDirectorFromFirestore(directorId: string): Promise<v
 export async function fetchDirectorsFromFirestore(limitCount: number = 500): Promise<any[]> {
   const boundedMax = Math.min(Math.max(limitCount, 20), 2000);
   if (isSupabaseConfigured()) {
-    return supabaseFetchCollectionPaginated<any>(DIRECTORS_COL, {
-      maxItems: boundedMax,
-      orderField: 'updatedAt',
-      orderDirection: 'desc',
-    });
+    return cachedSupabaseCollectionRead<any>(
+      DIRECTORS_COL,
+      { maxItems: boundedMax, orderField: 'updatedAt', orderDirection: 'desc' },
+      () =>
+        supabaseFetchCollectionPaginated<any>(DIRECTORS_COL, {
+          maxItems: boundedMax,
+          orderField: 'updatedAt',
+          orderDirection: 'desc',
+        }),
+      { maxItems: boundedMax }
+    );
   }
   if (isExpressApiAvailable()) {
     const rows = await fetchCollectionFromExpressApi<any>(DIRECTORS_COL);
@@ -3287,11 +3610,18 @@ export async function deleteDmeStaffFromFirestore(staffId: string): Promise<void
 
 export async function fetchDmeStaffFromFirestore(limitCount: number = PAGINATION_PAGE_SIZE): Promise<any[]> {
   if (isSupabaseConfigured()) {
-    return supabaseFetchCollectionPaginated<any>(DME_STAFF_COL, {
-      maxItems: Math.min(Math.max(limitCount, 1), 100),
-      orderField: 'updatedAt',
-      orderDirection: 'desc',
-    });
+    const safeMax = Math.min(Math.max(limitCount, 1), 100);
+    return cachedSupabaseCollectionRead<any>(
+      DME_STAFF_COL,
+      { maxItems: safeMax, orderField: 'updatedAt', orderDirection: 'desc' },
+      () =>
+        supabaseFetchCollectionPaginated<any>(DME_STAFF_COL, {
+          maxItems: safeMax,
+          orderField: 'updatedAt',
+          orderDirection: 'desc',
+        }),
+      { maxItems: safeMax }
+    );
   }
   if (isExpressApiAvailable()) {
     const rows = await fetchCollectionFromExpressApi<any>(DME_STAFF_COL);
@@ -3387,11 +3717,17 @@ export async function deleteStaffFromFirestore(staffId: string): Promise<void> {
 export async function fetchStaffFromFirestore(limitCount: number = 60): Promise<any[]> {
   const boundedMax = Math.min(Math.max(limitCount, 20), 100);
   if (isSupabaseConfigured()) {
-    return supabaseFetchCollectionPaginated<any>(STAFF_COL, {
-      maxItems: boundedMax,
-      orderField: 'updatedAt',
-      orderDirection: 'desc',
-    });
+    return cachedSupabaseCollectionRead<any>(
+      STAFF_COL,
+      { maxItems: boundedMax, orderField: 'updatedAt', orderDirection: 'desc' },
+      () =>
+        supabaseFetchCollectionPaginated<any>(STAFF_COL, {
+          maxItems: boundedMax,
+          orderField: 'updatedAt',
+          orderDirection: 'desc',
+        }),
+      { maxItems: boundedMax }
+    );
   }
   if (isExpressApiAvailable()) {
     const rows = await fetchCollectionFromExpressApi<any>(STAFF_COL);
@@ -3650,12 +3986,18 @@ export async function fetchEfectividadeFromFirestore(
 ): Promise<any[]> {
   const safeMax = Math.min(Math.max(maxItems, 50), 10000);
   if (isSupabaseConfigured()) {
-    return supabaseFetchCollectionPaginated<any>(EFECTIVIDADE_COL, {
-      pageSize: 200,
-      maxItems: safeMax,
-      orderField: 'updatedAt',
-      orderDirection: 'desc',
-    });
+    return cachedSupabaseCollectionRead<any>(
+      EFECTIVIDADE_COL,
+      { maxItems: safeMax, orderField: 'updatedAt', orderDirection: 'desc' },
+      () =>
+        supabaseFetchCollectionPaginated<any>(EFECTIVIDADE_COL, {
+          pageSize: 200,
+          maxItems: safeMax,
+          orderField: 'updatedAt',
+          orderDirection: 'desc',
+        }),
+      { fromServer: _options?.fromServer, maxItems: safeMax }
+    );
   }
   if (isExpressApiAvailable()) {
     const rows = await fetchCollectionFromExpressApi<any>(EFECTIVIDADE_COL);
@@ -3759,12 +4101,18 @@ export async function fetchDeclaracaoServicoFromFirestore(
 ): Promise<any[]> {
   const safeMax = Math.min(Math.max(maxItems, 50), 5000);
   if (isSupabaseConfigured()) {
-    return supabaseFetchCollectionPaginated<any>(DECLARACAO_SERVICO_COL, {
-      pageSize: 200,
-      maxItems: safeMax,
-      orderField: 'updatedAt',
-      orderDirection: 'desc',
-    });
+    return cachedSupabaseCollectionRead<any>(
+      DECLARACAO_SERVICO_COL,
+      { maxItems: safeMax, orderField: 'updatedAt', orderDirection: 'desc' },
+      () =>
+        supabaseFetchCollectionPaginated<any>(DECLARACAO_SERVICO_COL, {
+          pageSize: 200,
+          maxItems: safeMax,
+          orderField: 'updatedAt',
+          orderDirection: 'desc',
+        }),
+      { fromServer: _options?.fromServer, maxItems: safeMax }
+    );
   }
   if (isExpressApiAvailable()) {
     const rows = await fetchCollectionFromExpressApi<any>(DECLARACAO_SERVICO_COL);
@@ -3834,9 +4182,23 @@ export async function saveMiniPautaToFirestore(record: Record<string, any>): Pro
     if (!prepared) return { ok: false, error: 'Identificador da mini-pauta inválido.' };
     const { docId, payload } = prepared;
     if (isSupabaseConfigured()) {
-      // Gravação directa e enxuta na tabela principal `grades` (sem GET prévio, sem .select('*'), timeout 45s)
-      await awaitCloudWrite(strictSupabaseSetDoc(GRADES_COL, docId, payload, false));
+      // Gravação directa e enxuta na tabela principal `grades` preservando estado offline/queued
+      const writeRes = await awaitCloudWrite(supabaseSetDocDetailed(GRADES_COL, docId, payload, false));
+      if (!writeRes.ok) {
+        throw buildTypedCloudError(
+          writeRes,
+          'Não foi possível confirmar o envio para o servidor central agora, mas nenhuma nota foi perdida — tudo continua protegido no rascunho local desta turma.'
+        );
+      }
       markEntityCloudSynced(GRADES_COL, docId);
+      if (writeRes.offline || writeRes.queued) {
+        return {
+          ok: true,
+          id: docId,
+          offline: Boolean(writeRes.offline),
+          queued: Boolean(writeRes.queued),
+        };
+      }
       // Espelho assíncrono em lote nas tabelas relacionais secundárias (mini_pautas_disciplinas, mini_pautas_trimestrais, notas_alunos)
       void syncMiniPautaBundleToSupabase(payload).catch((err) =>
         console.warn('[Grades] Falha no espelho pedagógico secundário:', err)
@@ -3849,26 +4211,34 @@ export async function saveMiniPautaToFirestore(record: Record<string, any>): Pro
     if (isExpressApiAvailable()) {
       const expressRes = await persistEntityToExpressApi(GRADES_COL, docId, payload);
       if (!expressRes.ok) {
-        const errMsg = expressRes.error || 'Erro ao gravar notas no servidor.';
+        const errMsg = expressRes.error || 'Não foi possível confirmar o envio para o servidor central agora, mas nenhuma nota foi perdida — tudo continua protegido no rascunho local desta turma.';
         notifyCloudWriteError(GRADES_COL, errMsg);
         return { ok: false, error: errMsg };
       }
       return { ok: true, id: docId };
     }
-    const cfgErr = 'Supabase não configurado.';
+    console.warn('[Grades] Sincronização remota não configurada; mantendo rascunho local.');
+    const cfgErr = 'Não foi possível confirmar o envio para o servidor central agora, mas nenhuma nota foi perdida — tudo continua protegido no rascunho local desta turma.';
     notifyCloudWriteError(GRADES_COL, cfgErr);
     return { ok: false, error: cfgErr };
   } catch (error: any) {
     logFirestorePermissionOrQuotaError(error, OperationType.WRITE, GRADES_COL);
-    const errMsg = formatCloudWriteError(error, 'Erro ao gravar notas na tabela "grades" do Supabase.');
-    notifyCloudWriteError(GRADES_COL, errMsg, {
+    console.warn('[Grades] Erro técnico ao gravar mini-pauta:', {
+      code: error?.code,
+      message: error?.message,
+      details: error?.details,
+      hint: error?.hint,
+    });
+    const friendlyErr =
+      'Não foi possível confirmar o envio para o servidor central agora, mas nenhuma nota foi perdida — tudo continua protegido no rascunho local desta turma.';
+    notifyCloudWriteError(GRADES_COL, friendlyErr, {
       code: error?.code,
       details: error?.details,
       hint: error?.hint,
     });
     return {
       ok: false,
-      error: errMsg,
+      error: friendlyErr,
       code: error?.code,
       details: error?.details,
       hint: error?.hint,
@@ -3895,15 +4265,23 @@ export async function saveMiniPautasBatchToFirestore(records: Record<string, any
       if (isExpressApiAvailable()) {
         const batchRes = await persistBatchToExpressApi(GRADES_COL, gradeEntries);
         if (!batchRes.ok) {
-          const errMsg = batchRes.error || 'Erro ao gravar notas em lote no servidor.';
+          const errMsg = 'Não foi possível confirmar o envio para o servidor central agora, mas nenhuma nota foi perdida — tudo continua protegido no rascunho local desta turma.';
           notifyCloudWriteError(GRADES_COL, errMsg);
           return { ok: false, error: errMsg };
         }
         return { ok: true };
       }
-      const cfgErr = 'Supabase não configurado.';
+      console.warn('[Grades Batch] Sincronização remota não configurada; mantendo rascunho local.');
+      const cfgErr = 'Não foi possível confirmar o envio para o servidor central agora, mas nenhuma nota foi perdida — tudo continua protegido no rascunho local desta turma.';
       notifyCloudWriteError(GRADES_COL, cfgErr);
       return { ok: false, error: cfgErr };
+    }
+
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      for (const entry of gradeEntries) {
+        await supabaseSetDocDetailed(GRADES_COL, entry.id, entry.data, false);
+      }
+      return { ok: true, offline: true, queued: true };
     }
 
     const gradesRes = await awaitCloudWrite(
@@ -3911,7 +4289,8 @@ export async function saveMiniPautasBatchToFirestore(records: Record<string, any
     );
 
     if (gradesRes.errors.length > 0) {
-      const errMsg = `Erro ao gravar notas em lote na tabela "grades" do Supabase (${gradesRes.errors[0]})`;
+      console.warn('[Grades Batch] Falha ao sincronizar lote de notas:', gradesRes.errors);
+      const errMsg = 'Não foi possível confirmar o envio para o servidor central agora, mas nenhuma nota foi perdida — tudo continua protegido no rascunho local desta turma.';
       notifyCloudWriteError(GRADES_COL, errMsg);
       return { ok: false, error: errMsg };
     }
@@ -3927,15 +4306,22 @@ export async function saveMiniPautasBatchToFirestore(records: Record<string, any
     return { ok: true };
   } catch (error: any) {
     logFirestorePermissionOrQuotaError(error, OperationType.WRITE, GRADES_COL);
-    const errMsg = formatCloudWriteError(error, 'Erro ao gravar lote de notas na tabela "grades" do Supabase.');
-    notifyCloudWriteError(GRADES_COL, errMsg, {
+    console.warn('[Grades Batch] Erro técnico ao gravar lote de notas:', {
+      code: error?.code,
+      message: error?.message,
+      details: error?.details,
+      hint: error?.hint,
+    });
+    const friendlyErr =
+      'Não foi possível confirmar o envio para o servidor central agora, mas nenhuma nota foi perdida — tudo continua protegido no rascunho local desta turma.';
+    notifyCloudWriteError(GRADES_COL, friendlyErr, {
       code: error?.code,
       details: error?.details,
       hint: error?.hint,
     });
     return {
       ok: false,
-      error: errMsg,
+      error: friendlyErr,
       code: error?.code,
       details: error?.details,
       hint: error?.hint,
@@ -3946,11 +4332,17 @@ export async function saveMiniPautasBatchToFirestore(records: Record<string, any
 export async function fetchMiniPautasFromFirestore(limitCount: number = 60): Promise<any[]> {
   const boundedMax = Math.min(Math.max(limitCount, 20), 120);
   if (isSupabaseConfigured()) {
-    return supabaseFetchCollectionPaginated<any>(GRADES_COL, {
-      maxItems: boundedMax,
-      orderField: 'updatedAt',
-      orderDirection: 'desc',
-    });
+    return cachedSupabaseCollectionRead<any>(
+      GRADES_COL,
+      { maxItems: boundedMax, orderField: 'updatedAt', orderDirection: 'desc' },
+      () =>
+        supabaseFetchCollectionPaginated<any>(GRADES_COL, {
+          maxItems: boundedMax,
+          orderField: 'updatedAt',
+          orderDirection: 'desc',
+        }),
+      { maxItems: boundedMax }
+    );
   }
   if (isExpressApiAvailable()) {
     const rows = await fetchCollectionFromExpressApi<any>(GRADES_COL);
@@ -3999,7 +4391,28 @@ export async function saveAttendanceToFirestore(
     return;
   } catch (error) {
     logFirestorePermissionOrQuotaError(error, OperationType.WRITE, ATTENDANCE_COL);
-    notifyCloudWriteError(ATTENDANCE_COL, formatCloudWriteError(error, 'Erro ao gravar assiduidade no Supabase.'));
+    console.warn('[Attendance] Falha ao sincronizar assiduidade:', error);
+    notifyCloudWriteError(
+      ATTENDANCE_COL,
+      'Não foi possível confirmar o envio da assiduidade agora, mas o registo continua protegido neste dispositivo.'
+    );
+  }
+}
+
+export async function deleteAttendanceFromFirestore(
+  targetId: string,
+  date: string,
+  kind: 'student' | 'teacher'
+): Promise<void> {
+  try {
+    const docId = sanitizeDocId(`${kind}_${targetId}_${date}`);
+    if (!docId) return;
+    if (isSupabaseConfigured()) {
+      await strictSupabaseDeleteDoc(ATTENDANCE_COL, docId, { recordTombstone: false });
+      return;
+    }
+  } catch (error) {
+    console.warn('[Attendance] Falha ao reverter registo de assiduidade na nuvem:', error);
   }
 }
 
@@ -4022,12 +4435,22 @@ export async function saveBatchAttendanceToFirestore(
       })
       .filter(Boolean) as Array<{ id: string; data: Record<string, any> }>;
     if (isSupabaseConfigured()) {
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+        for (const entry of entries) {
+          await supabaseSetDocDetailed(ATTENDANCE_COL, entry.id, entry.data, false);
+        }
+        return;
+      }
       const batchRes = await supabaseBatchUpsertDetailed(ATTENDANCE_COL, entries, {
         batchSize: 100,
         confirmCount: false,
       });
       if (batchRes.errors.length > 0) {
-        notifyCloudWriteError(ATTENDANCE_COL, `Erro ao gravar assiduidade em lote no Supabase: ${batchRes.errors[0]}`);
+        console.warn('[Attendance Batch] Erro ao gravar assiduidade em lote:', batchRes.errors);
+        notifyCloudWriteError(
+          ATTENDANCE_COL,
+          'Não foi possível confirmar o envio em lote da assiduidade agora, mas os registos locais continuam protegidos.'
+        );
       }
       if (isExpressApiAvailable()) {
         void persistBatchToExpressApi(ATTENDANCE_COL, entries).catch(() => {});
@@ -4036,12 +4459,21 @@ export async function saveBatchAttendanceToFirestore(
     }
     if (isExpressApiAvailable()) {
       const res = await persistBatchToExpressApi(ATTENDANCE_COL, entries);
-      if (!res.ok) notifyCloudWriteError(ATTENDANCE_COL, res.error || 'Erro ao gravar assiduidade em lote no servidor.');
+      if (!res.ok) {
+        notifyCloudWriteError(
+          ATTENDANCE_COL,
+          'Não foi possível confirmar o envio em lote da assiduidade agora, mas os registos locais continuam protegidos.'
+        );
+      }
     }
     return;
   } catch (error) {
     logFirestorePermissionOrQuotaError(error, OperationType.WRITE, ATTENDANCE_COL);
-    notifyCloudWriteError(ATTENDANCE_COL, formatCloudWriteError(error, 'Erro ao gravar assiduidade em lote no Supabase.'));
+    console.warn('[Attendance Batch] Falha ao gravar assiduidade em lote:', error);
+    notifyCloudWriteError(
+      ATTENDANCE_COL,
+      'Não foi possível confirmar o envio em lote da assiduidade agora, mas os registos locais continuam protegidos.'
+    );
   }
 }
 
@@ -4135,11 +4567,18 @@ export async function fetchAnnouncementsFromFirestore(
   limitCount: number = ANNOUNCEMENTS_LIMIT
 ): Promise<SchoolAnnouncement[]> {
   if (isSupabaseConfigured()) {
-    return supabaseFetchCollectionPaginated<SchoolAnnouncement>(ANNOUNCEMENTS_COL, {
-      maxItems: Math.min(Math.max(limitCount, 1), ANNOUNCEMENTS_LIMIT),
-      orderField: 'updatedAt',
-      orderDirection: 'desc',
-    });
+    const safeMax = Math.min(Math.max(limitCount, 1), ANNOUNCEMENTS_LIMIT);
+    return cachedSupabaseCollectionRead<SchoolAnnouncement>(
+      ANNOUNCEMENTS_COL,
+      { maxItems: safeMax, orderField: 'updatedAt', orderDirection: 'desc' },
+      () =>
+        supabaseFetchCollectionPaginated<SchoolAnnouncement>(ANNOUNCEMENTS_COL, {
+          maxItems: safeMax,
+          orderField: 'updatedAt',
+          orderDirection: 'desc',
+        }),
+      { maxItems: safeMax }
+    );
   }
   if (isExpressApiAvailable()) {
     const rows = await fetchCollectionFromExpressApi<SchoolAnnouncement>(ANNOUNCEMENTS_COL);
@@ -4214,11 +4653,18 @@ export async function deleteRoomFromFirestore(id: string): Promise<void> {
 
 export async function fetchRoomsFromFirestore(limitCount: number = PAGINATION_PAGE_SIZE): Promise<DirectorRoom[]> {
   if (isSupabaseConfigured()) {
-    return supabaseFetchCollectionPaginated<DirectorRoom>(ROOMS_COL, {
-      maxItems: Math.min(Math.max(limitCount, 1), 200),
-      orderField: 'updatedAt',
-      orderDirection: 'desc',
-    });
+    const safeMax = Math.min(Math.max(limitCount, 1), 200);
+    return cachedSupabaseCollectionRead<DirectorRoom>(
+      ROOMS_COL,
+      { maxItems: safeMax, orderField: 'updatedAt', orderDirection: 'desc' },
+      () =>
+        supabaseFetchCollectionPaginated<DirectorRoom>(ROOMS_COL, {
+          maxItems: safeMax,
+          orderField: 'updatedAt',
+          orderDirection: 'desc',
+        }),
+      { maxItems: safeMax }
+    );
   }
   if (isExpressApiAvailable()) {
     const rows = await fetchCollectionFromExpressApi<DirectorRoom>(ROOMS_COL);
@@ -4321,11 +4767,18 @@ export async function deleteClassFromFirestore(id: string): Promise<void> {
 
 export async function fetchClassesFromFirestore(limitCount: number = PAGINATION_PAGE_SIZE): Promise<DirectorClass[]> {
   if (isSupabaseConfigured()) {
-    return supabaseFetchCollectionPaginated<DirectorClass>(CLASSES_COL, {
-      maxItems: Math.min(Math.max(limitCount, 1), 200),
-      orderField: 'updatedAt',
-      orderDirection: 'desc',
-    });
+    const safeMax = Math.min(Math.max(limitCount, 1), 200);
+    return cachedSupabaseCollectionRead<DirectorClass>(
+      CLASSES_COL,
+      { maxItems: safeMax, orderField: 'updatedAt', orderDirection: 'desc' },
+      () =>
+        supabaseFetchCollectionPaginated<DirectorClass>(CLASSES_COL, {
+          maxItems: safeMax,
+          orderField: 'updatedAt',
+          orderDirection: 'desc',
+        }),
+      { maxItems: safeMax }
+    );
   }
   if (isExpressApiAvailable()) {
     const rows = await fetchCollectionFromExpressApi<DirectorClass>(CLASSES_COL);
@@ -7231,14 +7684,16 @@ export async function forceCloudFullSync(scope?: {
         error: 'Não foi possível carregar os dados do servidor local.',
       };
     }
+    console.warn('[SIGRE] Servidor central não configurado para sincronização remota.');
     return {
       ok: false,
-      error: 'Supabase não está configurado. Verifique as variáveis de ambiente do projeto.',
+      error: 'O servidor central do SIGRE está indisponível neste momento. Os seus dados locais continuam protegidos.',
     };
   }
   try {
-    // Limpa todo o estado em memória e caches de contagem antes de reler diretamente do Supabase
-    clearFirestoreQuotaCaches();
+    // Mantém SWR/IndexedDB intactos enquanto actualiza — só limpa caches voláteis de TTL em memória
+    firestoreReadTtlCache.clear();
+    firestoreInFlightReads.clear();
     hydratedCollectionAt.clear();
     lastStatsServerRefreshAt = 0;
 
@@ -7248,57 +7703,76 @@ export async function forceCloudFullSync(scope?: {
     const schoolIdFilter =
       isSchoolScoped && scope?.schoolId ? [{ field: 'schoolId', value: scope.schoolId }] : undefined;
 
-    const [
-      schools,
-      teachers,
-      students,
-      directors,
-      dmeStaff,
-      staff,
-      users,
-      applications,
-      quickRequests,
-      efectividade,
-      declaracaoServico,
-      guiasFerias,
-      guiasColocacao,
-      fichasAvaliacao,
-      cadastroDocente,
-      rooms,
-      classes,
-      grades,
-      announcements,
-      _periodos,
-      _turmas,
-      _pautasFinais,
-      _homologacoes,
-      counts,
-    ] = await Promise.all([
-      fetchAllRows<AdminSchool>(SCHOOLS_COL, { maxItems: 150, orderField: 'updatedAt', orderDirection: 'desc' }),
-      fetchAllRows<any>(TEACHERS_COL, { filters: schoolIdFilter, maxItems: 400, orderField: 'updatedAt', orderDirection: 'desc' }),
-      fetchAllRows<any>(STUDENTS_COL, { filters: schoolIdFilter, maxItems: 800, orderField: 'updatedAt', orderDirection: 'desc' }),
-      fetchAllRows<any>(DIRECTORS_COL, { maxItems: 150, orderField: 'updatedAt', orderDirection: 'desc' }),
-      fetchAllRows<any>(DME_STAFF_COL, { maxItems: 100, orderField: 'updatedAt', orderDirection: 'desc' }),
-      fetchAllRows<any>(STAFF_COL, { filters: schoolIdFilter, maxItems: 200, orderField: 'updatedAt', orderDirection: 'desc' }),
-      fetchAllRows<any>(USERS_COL, { maxItems: 300, orderField: 'updatedAt', orderDirection: 'desc' }),
-      fetchAllRows<PendingApplication>(APPLICATIONS_COL, { maxItems: 200, orderField: 'updatedAt', orderDirection: 'desc' }),
-      fetchAllRows<QuickServiceRequest>(QUICK_REQUESTS_COL, { maxItems: 200, orderField: 'updatedAt', orderDirection: 'desc' }),
-      fetchAllRows<any>(EFECTIVIDADE_COL, { maxItems: 200, orderField: 'updatedAt', orderDirection: 'desc' }),
-      fetchAllRows<any>(DECLARACAO_SERVICO_COL, { maxItems: 200, orderField: 'updatedAt', orderDirection: 'desc' }),
-      fetchAllRows<any>(GUIAS_FERIAS_COL, { maxItems: 150, orderField: 'updatedAt', orderDirection: 'desc' }),
-      fetchAllRows<any>(GUIAS_COLOCACAO_COL, { maxItems: 150, orderField: 'updatedAt', orderDirection: 'desc' }),
-      fetchAllRows<any>(FICHAS_AVALIACAO_COL, { maxItems: 150, orderField: 'updatedAt', orderDirection: 'desc' }),
-      fetchAllRows<any>(CADASTRO_DOCENTE_COL, { maxItems: 200, orderField: 'updatedAt', orderDirection: 'desc' }),
-      fetchAllRows<DirectorRoom>(ROOMS_COL, { filters: schoolIdFilter, maxItems: 250, orderField: 'updatedAt', orderDirection: 'desc' }),
-      fetchAllRows<DirectorClass>(CLASSES_COL, { filters: schoolIdFilter, maxItems: 250, orderField: 'updatedAt', orderDirection: 'desc' }),
-      fetchAllRows<any>(GRADES_COL, { filters: schoolIdFilter, maxItems: 200, orderField: 'updatedAt', orderDirection: 'desc' }),
-      fetchAllRows<SchoolAnnouncement>(ANNOUNCEMENTS_COL, { maxItems: 50, orderField: 'updatedAt', orderDirection: 'desc' }),
-      fetchAllRows<any>('periodos', { filters: schoolIdFilter, maxItems: 50, orderField: 'updatedAt', orderDirection: 'asc' }),
-      fetchAllRows<any>('turmas', { filters: schoolIdFilter, maxItems: 300, orderField: 'updatedAt', orderDirection: 'desc' }),
-      fetchAllRows<any>('pautas_finais', { filters: schoolIdFilter, maxItems: 200, orderField: 'updatedAt', orderDirection: 'desc' }),
-      fetchAllRows<any>('homologacoes', { maxItems: 200, orderField: 'updatedAt', orderDirection: 'desc' }),
-      refreshDashboardStatsFromServerCounts(true),
-    ]);
+    // Execução com concorrência controlada (4 pedidos em simultâneo) em vez de 24 em rajada,
+    // evitando saturar o pool PostgREST e causar timeouts em redes móveis.
+    // Usa fetchAllRowsWithStatus para NUNCA sobrescrever dados locais com [] quando uma tabela falhar ou der timeout!
+    const syncTasks: Array<{ key: string; run: () => Promise<any> }> = [
+      { key: 'schools', run: () => fetchAllRowsWithStatus<AdminSchool>(SCHOOLS_COL, { maxItems: 150, orderField: 'updatedAt', orderDirection: 'desc' }) },
+      { key: 'teachers', run: () => fetchAllRowsWithStatus<any>(TEACHERS_COL, { filters: schoolIdFilter, maxItems: 400, orderField: 'updatedAt', orderDirection: 'desc' }) },
+      { key: 'students', run: () => fetchAllRowsWithStatus<any>(STUDENTS_COL, { filters: schoolIdFilter, maxItems: 800, orderField: 'updatedAt', orderDirection: 'desc' }) },
+      { key: 'directors', run: () => fetchAllRowsWithStatus<any>(DIRECTORS_COL, { maxItems: 150, orderField: 'updatedAt', orderDirection: 'desc' }) },
+      { key: 'users', run: () => fetchAllRowsWithStatus<any>(USERS_COL, { maxItems: 300, orderField: 'updatedAt', orderDirection: 'desc' }) },
+      { key: 'applications', run: () => fetchAllRowsWithStatus<PendingApplication>(APPLICATIONS_COL, { maxItems: 200, orderField: 'updatedAt', orderDirection: 'desc' }) },
+      { key: 'quickRequests', run: () => fetchAllRowsWithStatus<QuickServiceRequest>(QUICK_REQUESTS_COL, { maxItems: 200, orderField: 'updatedAt', orderDirection: 'desc' }) },
+      { key: 'counts', run: () => refreshDashboardStatsFromServerCounts(true) },
+      { key: 'dmeStaff', run: () => fetchAllRowsWithStatus<any>(DME_STAFF_COL, { maxItems: 100, orderField: 'updatedAt', orderDirection: 'desc' }) },
+      { key: 'staff', run: () => fetchAllRowsWithStatus<any>(STAFF_COL, { filters: schoolIdFilter, maxItems: 200, orderField: 'updatedAt', orderDirection: 'desc' }) },
+      { key: 'efectividade', run: () => fetchAllRowsWithStatus<any>(EFECTIVIDADE_COL, { maxItems: 200, orderField: 'updatedAt', orderDirection: 'desc' }) },
+      { key: 'declaracaoServico', run: () => fetchAllRowsWithStatus<any>(DECLARACAO_SERVICO_COL, { maxItems: 200, orderField: 'updatedAt', orderDirection: 'desc' }) },
+      { key: 'guiasFerias', run: () => fetchAllRowsWithStatus<any>(GUIAS_FERIAS_COL, { maxItems: 150, orderField: 'updatedAt', orderDirection: 'desc' }) },
+      { key: 'guiasColocacao', run: () => fetchAllRowsWithStatus<any>(GUIAS_COLOCACAO_COL, { maxItems: 150, orderField: 'updatedAt', orderDirection: 'desc' }) },
+      { key: 'fichasAvaliacao', run: () => fetchAllRowsWithStatus<any>(FICHAS_AVALIACAO_COL, { maxItems: 150, orderField: 'updatedAt', orderDirection: 'desc' }) },
+      { key: 'cadastroDocente', run: () => fetchAllRowsWithStatus<any>(CADASTRO_DOCENTE_COL, { maxItems: 200, orderField: 'updatedAt', orderDirection: 'desc' }) },
+      { key: 'rooms', run: () => fetchAllRowsWithStatus<DirectorRoom>(ROOMS_COL, { filters: schoolIdFilter, maxItems: 250, orderField: 'updatedAt', orderDirection: 'desc' }) },
+      { key: 'classes', run: () => fetchAllRowsWithStatus<DirectorClass>(CLASSES_COL, { filters: schoolIdFilter, maxItems: 250, orderField: 'updatedAt', orderDirection: 'desc' }) },
+      { key: 'grades', run: () => fetchAllRowsWithStatus<any>(GRADES_COL, { filters: schoolIdFilter, maxItems: 200, orderField: 'updatedAt', orderDirection: 'desc' }) },
+      { key: 'announcements', run: () => fetchAllRowsWithStatus<SchoolAnnouncement>(ANNOUNCEMENTS_COL, { maxItems: 50, orderField: 'updatedAt', orderDirection: 'desc' }) },
+      { key: 'periodos', run: () => fetchAllRowsWithStatus<any>('periodos', { filters: schoolIdFilter, maxItems: 50, orderField: 'updatedAt', orderDirection: 'asc' }) },
+      { key: 'turmas', run: () => fetchAllRowsWithStatus<any>('turmas', { filters: schoolIdFilter, maxItems: 300, orderField: 'updatedAt', orderDirection: 'desc' }) },
+      { key: 'pautasFinais', run: () => fetchAllRowsWithStatus<any>('pautas_finais', { filters: schoolIdFilter, maxItems: 200, orderField: 'updatedAt', orderDirection: 'desc' }) },
+      { key: 'homologacoes', run: () => fetchAllRowsWithStatus<any>('homologacoes', { maxItems: 200, orderField: 'updatedAt', orderDirection: 'desc' }) },
+    ];
+    const resultsMap: Record<string, any> = {};
+    const taskOkMap: Record<string, boolean> = {};
+    const authReadyForWrite = hasActiveSupabaseAuthSession();
+    await runWithConcurrencyLimit(syncTasks, 4, async (task) => {
+      try {
+        const res = await task.run();
+        if (task.key === 'counts') {
+          resultsMap.counts = res;
+          taskOkMap.counts = Boolean(res);
+        } else {
+          const ok = Boolean(res?.ok);
+          const items = Array.isArray(res?.items) ? res.items : [];
+          // Só aceita lista vazia se a leitura teve ok=true E a sessão está autenticada (evita [] silencioso de RLS anónimo)
+          taskOkMap[task.key] = ok && (items.length > 0 || authReadyForWrite);
+          resultsMap[task.key] = items;
+        }
+      } catch {
+        taskOkMap[task.key] = false;
+        resultsMap[task.key] = task.key === 'counts' ? null : [];
+      }
+    });
+    const schools: AdminSchool[] = resultsMap.schools || [];
+    const teachers: any[] = resultsMap.teachers || [];
+    const students: any[] = resultsMap.students || [];
+    const directors: any[] = resultsMap.directors || [];
+    const dmeStaff: any[] = resultsMap.dmeStaff || [];
+    const staff: any[] = resultsMap.staff || [];
+    const users: any[] = resultsMap.users || [];
+    const applications: PendingApplication[] = resultsMap.applications || [];
+    const quickRequests: QuickServiceRequest[] = resultsMap.quickRequests || [];
+    const efectividade: any[] = resultsMap.efectividade || [];
+    const declaracaoServico: any[] = resultsMap.declaracaoServico || [];
+    const guiasFerias: any[] = resultsMap.guiasFerias || [];
+    const guiasColocacao: any[] = resultsMap.guiasColocacao || [];
+    const fichasAvaliacao: any[] = resultsMap.fichasAvaliacao || [];
+    const cadastroDocente: any[] = resultsMap.cadastroDocente || [];
+    const rooms: DirectorRoom[] = resultsMap.rooms || [];
+    const classes: DirectorClass[] = resultsMap.classes || [];
+    const grades: any[] = resultsMap.grades || [];
+    const announcements: SchoolAnnouncement[] = resultsMap.announcements || [];
+    const counts: DashboardStats | null = resultsMap.counts || null;
 
     const cleanSchools = deduplicateSchoolsCanonical(
       schools.filter((s) => s && s.name && !isBannedSchoolOrEntity(s) && !isPlaceholderSchoolName(s.name)),
@@ -7327,87 +7801,121 @@ export async function forceCloudFullSync(scope?: {
     const cleanGrades = grades.filter((g) => g && !isBannedSchoolOrEntity(g));
     const cleanAnnouncements = announcements.filter((a) => a && a.id && !isBannedSchoolOrEntity(a));
 
-    if (typeof window !== 'undefined' && typeof localStorage !== 'undefined') {
-      safeWriteJsonIfChanged('ucore_admin_schools', cleanSchools);
-      safeWriteJsonIfChanged('ucore_registered_schools_v1', cleanSchools);
-      safeWriteJsonIfChanged('ucore_admin_teachers', cleanTeachers);
-      safeWriteJsonIfChanged('ucore_registered_teachers_v2', cleanTeachers);
-      safeWriteJsonIfChanged('ucore_director_teachers_v1', cleanTeachers);
-      safeWriteJsonIfChanged('ucore_admin_students', cleanStudents);
-      safeWriteJsonIfChanged('ucore_registered_students_v2', cleanStudents);
-      safeWriteJsonIfChanged('ucore_director_students', cleanStudents);
-      safeWriteJsonIfChanged('ucore_admin_directors', cleanDirectors);
-      safeWriteJsonIfChanged('ucore_dme_staff_list', cleanDmeStaff);
-      safeWriteJsonIfChanged('ucore_registered_staff_v1', cleanStaff);
-      safeWriteJsonIfChanged('ucore_registered_users', cleanUsers);
-      safeWriteJsonIfChanged('ucore_pending_applications', cleanApps);
-      safeWriteJsonIfChanged('sigre_quick_services_local_cache', cleanQuick);
-      safeWriteJsonIfChanged('sigre_cadastramento_efectividade_v2', cleanEfec);
-      safeWriteJsonIfChanged('sigre_declaracao_servico_v1', cleanDecl);
-      safeWriteJsonIfChanged('sigre_guias_ferias_records_v1', cleanGuiasFerias);
-      safeWriteJsonIfChanged('sigre_guias_colocacao_records_v1', cleanGuiasColocacao);
-      safeWriteJsonIfChanged('sigre_fichas_avaliacao_records_v1', cleanFichas);
-      safeWriteJsonIfChanged('cadastro-docente-registos', cleanCadastro);
-      safeWriteJsonIfChanged('ucore_director_rooms', cleanRooms);
-      safeWriteJsonIfChanged('ucore_director_classes', cleanClasses);
-      safeWriteJsonIfChanged('sigre_teacher_mini_pautas_v5_blank', cleanGrades);
-      safeWriteJsonIfChanged('ucore_school_announcements_v1', cleanAnnouncements);
+    const writeMirrorIfOk = (taskKey: string, storageKeys: string[], rows: any[]) => {
+      if (!taskOkMap[taskKey]) return;
+      for (const sk of storageKeys) {
+        safeWriteJsonIfChanged(sk, rows);
+      }
+    };
 
-      window.dispatchEvent(new CustomEvent('sigre-efectividade-updated', { detail: { records: cleanEfec, forced: true } }));
-      window.dispatchEvent(new CustomEvent('sigre-declaracao-servico-updated', { detail: { records: cleanDecl, forced: true } }));
-      window.dispatchEvent(new CustomEvent('ucore_applications_updated', { detail: { forced: true } }));
-      window.dispatchEvent(new CustomEvent('ucore-teachers-updated', { detail: { forced: true } }));
-      window.dispatchEvent(new CustomEvent('ucore-students-updated', { detail: { forced: true } }));
-      window.dispatchEvent(new CustomEvent('sigre-guia-ferias-updated', { detail: { forced: true } }));
-      window.dispatchEvent(new CustomEvent('sigre-guia-colocacao-updated', { detail: { forced: true } }));
-      window.dispatchEvent(new CustomEvent('sigre-ficha-avaliacao-updated', { detail: { forced: true } }));
-      window.dispatchEvent(new CustomEvent('sigre-cadastro-docente-updated', { detail: { records: cleanCadastro, forced: true } }));
+    if (typeof window !== 'undefined' && typeof localStorage !== 'undefined') {
+      writeMirrorIfOk('schools', ['ucore_admin_schools', 'ucore_registered_schools_v1'], cleanSchools);
+      writeMirrorIfOk('teachers', ['ucore_admin_teachers', 'ucore_registered_teachers_v2', 'ucore_director_teachers_v1'], cleanTeachers);
+      writeMirrorIfOk('students', ['ucore_admin_students', 'ucore_registered_students_v2', 'ucore_director_students'], cleanStudents);
+      writeMirrorIfOk('directors', ['ucore_admin_directors'], cleanDirectors);
+      writeMirrorIfOk('dmeStaff', ['ucore_dme_staff_list'], cleanDmeStaff);
+      writeMirrorIfOk('staff', ['ucore_registered_staff_v1'], cleanStaff);
+      writeMirrorIfOk('users', ['ucore_registered_users'], cleanUsers);
+      writeMirrorIfOk('applications', ['ucore_pending_applications'], cleanApps);
+      writeMirrorIfOk('quickRequests', ['sigre_quick_services_local_cache'], cleanQuick);
+      writeMirrorIfOk('efectividade', ['sigre_cadastramento_efectividade_v2'], cleanEfec);
+      writeMirrorIfOk('declaracaoServico', ['sigre_declaracao_servico_v1'], cleanDecl);
+      writeMirrorIfOk('guiasFerias', ['sigre_guias_ferias_records_v1'], cleanGuiasFerias);
+      writeMirrorIfOk('guiasColocacao', ['sigre_guias_colocacao_records_v1'], cleanGuiasColocacao);
+      writeMirrorIfOk('fichasAvaliacao', ['sigre_fichas_avaliacao_records_v1'], cleanFichas);
+      writeMirrorIfOk('cadastroDocente', ['cadastro-docente-registos'], cleanCadastro);
+      writeMirrorIfOk('rooms', ['ucore_director_rooms'], cleanRooms);
+      writeMirrorIfOk('classes', ['ucore_director_classes'], cleanClasses);
+      writeMirrorIfOk('grades', ['sigre_teacher_mini_pautas_v5_blank'], cleanGrades);
+      writeMirrorIfOk('announcements', ['ucore_school_announcements_v1'], cleanAnnouncements);
+
+      if (taskOkMap.efectividade) {
+        window.dispatchEvent(new CustomEvent('sigre-efectividade-updated', { detail: { records: cleanEfec, forced: true } }));
+      }
+      if (taskOkMap.declaracaoServico) {
+        window.dispatchEvent(new CustomEvent('sigre-declaracao-servico-updated', { detail: { records: cleanDecl, forced: true } }));
+      }
+      if (taskOkMap.applications) {
+        window.dispatchEvent(new CustomEvent('ucore_applications_updated', { detail: { forced: true } }));
+      }
+      if (taskOkMap.teachers) {
+        window.dispatchEvent(new CustomEvent('ucore-teachers-updated', { detail: { forced: true } }));
+      }
+      if (taskOkMap.students) {
+        window.dispatchEvent(new CustomEvent('ucore-students-updated', { detail: { forced: true } }));
+      }
+      if (taskOkMap.guiasFerias) {
+        window.dispatchEvent(new CustomEvent('sigre-guia-ferias-updated', { detail: { forced: true } }));
+      }
+      if (taskOkMap.guiasColocacao) {
+        window.dispatchEvent(new CustomEvent('sigre-guia-colocacao-updated', { detail: { forced: true } }));
+      }
+      if (taskOkMap.fichasAvaliacao) {
+        window.dispatchEvent(new CustomEvent('sigre-ficha-avaliacao-updated', { detail: { forced: true } }));
+      }
+      if (taskOkMap.cadastroDocente) {
+        window.dispatchEvent(new CustomEvent('sigre-cadastro-docente-updated', { detail: { records: cleanCadastro, forced: true } }));
+      }
       if (counts) {
         window.dispatchEvent(new CustomEvent('sigre-dashboard-stats-updated', { detail: counts }));
       }
       window.dispatchEvent(new CustomEvent('sigre-data-synced', { detail: { forced: true, counts } }));
     }
 
-    const syncedReceiptEntries: Array<[string, Array<Record<string, any>>]> = [
-      [SCHOOLS_COL, cleanSchools as any[]],
-      [TEACHERS_COL, cleanTeachers as any[]],
-      [STUDENTS_COL, cleanStudents as any[]],
-      [DIRECTORS_COL, cleanDirectors as any[]],
-      [DME_STAFF_COL, cleanDmeStaff as any[]],
-      [STAFF_COL, cleanStaff as any[]],
-      [USERS_COL, cleanUsers as any[]],
-      [APPLICATIONS_COL, cleanApps as any[]],
-      [QUICK_REQUESTS_COL, cleanQuick as any[]],
-      [EFECTIVIDADE_COL, cleanEfec as any[]],
-      [DECLARACAO_SERVICO_COL, cleanDecl as any[]],
-      [GUIAS_FERIAS_COL, cleanGuiasFerias as any[]],
-      [GUIAS_COLOCACAO_COL, cleanGuiasColocacao as any[]],
-      [FICHAS_AVALIACAO_COL, cleanFichas as any[]],
-      [CADASTRO_DOCENTE_COL, cleanCadastro as any[]],
-      [ROOMS_COL, cleanRooms as any[]],
-      [CLASSES_COL, cleanClasses as any[]],
-      [GRADES_COL, cleanGrades as any[]],
-      [ANNOUNCEMENTS_COL, cleanAnnouncements as any[]],
+    const syncedReceiptEntries: Array<[string, string, Array<Record<string, any>>]> = [
+      ['schools', SCHOOLS_COL, cleanSchools as any[]],
+      ['teachers', TEACHERS_COL, cleanTeachers as any[]],
+      ['students', STUDENTS_COL, cleanStudents as any[]],
+      ['directors', DIRECTORS_COL, cleanDirectors as any[]],
+      ['dmeStaff', DME_STAFF_COL, cleanDmeStaff as any[]],
+      ['staff', STAFF_COL, cleanStaff as any[]],
+      ['users', USERS_COL, cleanUsers as any[]],
+      ['applications', APPLICATIONS_COL, cleanApps as any[]],
+      ['quickRequests', QUICK_REQUESTS_COL, cleanQuick as any[]],
+      ['efectividade', EFECTIVIDADE_COL, cleanEfec as any[]],
+      ['declaracaoServico', DECLARACAO_SERVICO_COL, cleanDecl as any[]],
+      ['guiasFerias', GUIAS_FERIAS_COL, cleanGuiasFerias as any[]],
+      ['guiasColocacao', GUIAS_COLOCACAO_COL, cleanGuiasColocacao as any[]],
+      ['fichasAvaliacao', FICHAS_AVALIACAO_COL, cleanFichas as any[]],
+      ['cadastroDocente', CADASTRO_DOCENTE_COL, cleanCadastro as any[]],
+      ['rooms', ROOMS_COL, cleanRooms as any[]],
+      ['classes', CLASSES_COL, cleanClasses as any[]],
+      ['grades', GRADES_COL, cleanGrades as any[]],
+      ['announcements', ANNOUNCEMENTS_COL, cleanAnnouncements as any[]],
     ];
-    for (const [colName, rows] of syncedReceiptEntries) {
+    for (const [taskKey, colName, rows] of syncedReceiptEntries) {
+      if (!taskOkMap[taskKey]) continue;
       const resolvedTbl = resolveSupabaseTable(colName);
-      const maxIso = extractMaxUpdatedAtIso(rows) || new Date().toISOString();
+      const maxIso = extractMaxUpdatedAtIso(rows);
+      if (rows.length > 0) {
+        void setSwrCache(resolvedTbl, buildSwrKey(resolvedTbl, { fetchAll: true, orderField: 'updatedAt', orderDirection: 'desc' }), rows);
+        void setSwrCache(resolvedTbl, buildSwrKey(resolvedTbl, { scopeTag: resolvedTbl, hydrate: true }), rows);
+      }
       recordSyncReceipt(resolvedTbl, {
         scopeId: 'all',
-        cursorUpdatedAt: maxIso,
-        etag: computeCollectionReceiptEtag(rows, maxIso),
+        ...(maxIso ? { cursorUpdatedAt: maxIso } : {}),
+        etag: computeCollectionReceiptEtag(rows, maxIso || ''),
         count: rows.length,
       });
+    }
+
+    const failedTasks = Object.keys(taskOkMap).filter((k) => !taskOkMap[k] && k !== 'counts');
+    const coreFailed = !taskOkMap.schools && !taskOkMap.teachers && !taskOkMap.students;
+    if (coreFailed && failedTasks.length > 0) {
+      return {
+        ok: false,
+        error: 'O servidor central não respondeu agora — os seus dados locais permanecem protegidos e não foram apagados.',
+      };
     }
 
     return {
       ok: true,
       counts: counts || undefined,
-      schools: cleanSchools,
-      students: cleanStudents,
-      teachers: cleanTeachers,
-      efectividadeCount: cleanEfec.length,
-      applicationsCount: cleanApps.length,
+      ...(taskOkMap.schools ? { schools: cleanSchools } : {}),
+      ...(taskOkMap.students ? { students: cleanStudents } : {}),
+      ...(taskOkMap.teachers ? { teachers: cleanTeachers } : {}),
+      ...(taskOkMap.efectividade ? { efectividadeCount: cleanEfec.length } : {}),
+      ...(taskOkMap.applications ? { applicationsCount: cleanApps.length } : {}),
     };
   } catch (err) {
     console.error('[forceCloudFullSync] Falha ao sincronizar com o Supabase:', err);

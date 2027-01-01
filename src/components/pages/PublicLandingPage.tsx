@@ -1,92 +1,123 @@
 import React from 'react';
-import { ArrowRight, Zap } from 'lucide-react';
+import { BrandFlameIcon } from '../ui/BrandFlameIcon';
+import { SigreIcon } from '../ui/SigreIcon';
+import { triggerHaptic } from '../../utils/haptics';
 
 interface PublicLandingPageProps {
-  onAcessarPlataforma: () => void;
+  onAcessarPlataforma?: () => void;
+  onNavigateAuth?: (mode: 'login' | 'register') => void;
+  onNavigateMaps?: () => void;
   onOpenQuickServices?: () => void;
 }
 
 export const PublicLandingPage: React.FC<PublicLandingPageProps> = ({
   onAcessarPlataforma,
+  onNavigateAuth,
+  onNavigateMaps,
   onOpenQuickServices,
 }) => {
+  const handleLogin = () => {
+    triggerHaptic('selection');
+    if (onNavigateAuth) {
+      onNavigateAuth('login');
+    } else {
+      onAcessarPlataforma?.();
+    }
+  };
+
+  const handleRegister = () => {
+    triggerHaptic('selection');
+    if (onNavigateAuth) {
+      onNavigateAuth('register');
+    } else {
+      onAcessarPlataforma?.();
+    }
+  };
+
   return (
-    <div className="w-full min-h-[calc(100dvh-140px)] flex flex-col items-center justify-center bg-[#F2F2F7] text-[#232529] selection:bg-[#f75142] selection:text-white">
-      <section
-        id="hero-public-landing"
-        className="w-full flex flex-col items-center justify-center px-4 sm:px-6 py-10 sm:py-16 md:py-20"
-      >
-        <div className="max-w-4xl w-full mx-auto flex flex-col items-center text-center gap-7 sm:gap-8">
-          {/* Título e Subtítulo Centrados */}
-          <div className="space-y-4 w-full flex flex-col items-center">
-            <h1 className="text-[clamp(1.9rem,6.5vw,3.75rem)] font-bold text-[#232529] tracking-[-0.03em] leading-[1.1] max-w-3xl break-words m-0 pb-1">
-              Gestão escolar integrada no{' '}
-              <span className="text-[#f75142]">Quêssua</span>
-            </h1>
-
-            <p className="text-[15px] sm:text-lg text-[#6E6E73] max-w-2xl leading-relaxed font-normal m-0 px-1">
-              Plataforma oficial da Direcção Municipal da Educação de Quêssua para matrículas, pautas trimestrais, livro de ponto e serviços escolares.
-            </p>
+    <div
+      id="public-landing-root"
+      className="min-h-[100dvh] w-full bg-[#F3F5F8] text-[#1E2024] flex flex-col justify-center items-center px-4 sm:px-6 pt-[max(1.5rem,env(safe-area-inset-top))] pb-[max(1.5rem,env(safe-area-inset-bottom))] selection:bg-[#E05A4F] selection:text-white"
+    >
+      <main id="hero-public-landing" className="w-full max-w-[420px] sigre-step-enter">
+        <div className="bg-[#FFFFFF] rounded-[24px] border border-[#E8E8ED] shadow-[var(--shadow-soft-card)] px-6 py-8 sm:px-8 sm:py-9 flex flex-col items-center text-center">
+          {/* Brand Emblem */}
+          <div className="w-16 h-16 rounded-[18px] bg-[#FDECEB] flex items-center justify-center mb-5">
+            <BrandFlameIcon size={38} flameColor="#E05A4F" />
           </div>
 
-          {/* Acções Principais */}
-          <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-center gap-3 sm:gap-4 w-full max-w-md sm:max-w-none sm:w-auto">
+          {/* Institutional Title */}
+          <h1 className="text-[28px] font-semibold tracking-[-0.03em] text-[#1E2024] leading-tight">
+            SIGRE
+          </h1>
+          <p className="mt-2 text-[14.5px] leading-[1.45] text-[#6E6E73] max-w-[290px]">
+            Sistema Integrado de Gestão Escolar da Direcção Municipal da Educação.
+          </p>
+
+          {/* Primary Actions */}
+          <div className="w-full mt-8 space-y-3">
             <button
-              id="landing-btn-entrar-portal"
               type="button"
-              onClick={onAcessarPlataforma}
-              className="w-full sm:w-auto inline-flex items-center justify-center gap-2.5 bg-[#f75142] hover:brightness-95 text-white font-semibold text-sm sm:text-base px-8 min-h-[50px] sm:h-14 rounded-full shadow-[0_10px_24px_-6px_rgba(247,81,66,0.38)] active:scale-[0.98] transition-all cursor-pointer border-0"
+              id="landing-login-btn"
+              onClick={handleLogin}
+              className="w-full min-h-[50px] rounded-full bg-[#E05A4F] hover:bg-[#C94237] text-white text-[15px] font-semibold shadow-[0_10px_24px_-6px_rgba(224,90,79,0.38)] transition-all duration-150 active:scale-[0.98] cursor-pointer inline-flex items-center justify-center gap-2"
             >
-              <span>Entrar no Portal</span>
-              <ArrowRight className="w-4 h-4 shrink-0" />
+              <span>Entrar</span>
+              <SigreIcon name="arrow_forward" size={18} className="text-white" />
             </button>
 
             <button
-              id="landing-btn-servicos-rapidos"
               type="button"
-              onClick={onOpenQuickServices || onAcessarPlataforma}
-              className="w-full sm:w-auto inline-flex items-center justify-center gap-2.5 bg-white hover:bg-[#F8F9FA] text-[#232529] font-semibold text-sm sm:text-base px-8 min-h-[50px] sm:h-14 rounded-full border border-[#E5E5EA] shadow-[0_4px_14px_rgba(35,37,41,0.06)] active:scale-[0.98] transition-all cursor-pointer"
+              id="landing-register-btn"
+              onClick={handleRegister}
+              className="w-full min-h-[48px] rounded-full bg-[#FFFFFF] border border-[#E8E8ED] hover:bg-[#F3F5F8] text-[#1E2024] text-[14.5px] font-semibold transition-all duration-150 active:scale-[0.98] cursor-pointer"
             >
-              <Zap className="w-4 h-4 text-[#f75142] shrink-0" />
-              <span>Serviços Rápidos</span>
+              Criar conta
             </button>
           </div>
 
-          {/* Selos Institucionais */}
-          <div className="pt-8 border-t border-[#232529]/[0.06] flex flex-wrap items-center justify-center gap-10 sm:gap-14 w-full max-w-xl">
-            <div
-              id="hero-quessua-logo-badge"
-              className="flex flex-col items-center gap-2"
-              title="Administração Municipal de Quêssua"
-            >
-              <img
-                src="/assets/aistudio/administracao_quessua.webp"
-                alt="Administração Municipal de Quêssua"
-                width={96}
-                height={96}
-                decoding="async"
-                fetchPriority="high"
-                className="h-16 sm:h-20 w-auto object-contain"
-              />
-            </div>
+          {/* Public Services */}
+          {(onOpenQuickServices || onNavigateMaps) && (
+            <div className="w-full mt-6 pt-5 border-t border-[#E8E8ED] flex flex-col gap-2">
+              {onOpenQuickServices && (
+                <button
+                  type="button"
+                  id="landing-quick-services-btn"
+                  onClick={() => {
+                    triggerHaptic('selection');
+                    onOpenQuickServices();
+                  }}
+                  className="w-full min-h-[44px] px-4 rounded-[14px] bg-[#F3F5F8] hover:bg-[#E8E8ED] text-[#1E2024] text-[13.5px] font-medium inline-flex items-center justify-between transition-all duration-150 active:scale-[0.98] cursor-pointer"
+                >
+                  <span className="inline-flex items-center gap-2.5">
+                    <SigreIcon name="assignment" size={17} className="text-[#E05A4F]" />
+                    <span>Serviços Rápidos</span>
+                  </span>
+                  <SigreIcon name="chevron_right" size={17} className="text-[#6E6E73]" />
+                </button>
+              )}
 
-            <div
-              className="flex flex-col items-center gap-2"
-              title="Governo Provincial de Malanje"
-            >
-              <img
-                src="/assets/aistudio/governo_malanje.webp"
-                alt="Governo Provincial de Malanje"
-                width={96}
-                height={96}
-                decoding="async"
-                fetchPriority="high"
-                className="h-16 sm:h-20 w-auto object-contain"
-              />
+              {onNavigateMaps && (
+                <button
+                  type="button"
+                  id="landing-maps-btn"
+                  onClick={() => {
+                    triggerHaptic('selection');
+                    onNavigateMaps();
+                  }}
+                  className="w-full min-h-[44px] px-4 rounded-[14px] bg-[#F3F5F8] hover:bg-[#E8E8ED] text-[#1E2024] text-[13.5px] font-medium inline-flex items-center justify-between transition-all duration-150 active:scale-[0.98] cursor-pointer"
+                >
+                  <span className="inline-flex items-center gap-2.5">
+                    <SigreIcon name="location_on" size={17} className="text-[#E05A4F]" />
+                    <span>Mapa de Escolas</span>
+                  </span>
+                  <SigreIcon name="chevron_right" size={17} className="text-[#6E6E73]" />
+                </button>
+              )}
             </div>
-          </div>
+          )}
         </div>
-      </section>
+      </main>
     </div>
   );
 };

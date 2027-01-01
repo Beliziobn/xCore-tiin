@@ -6,7 +6,7 @@ import { normalizeAngolaPhoneInput } from '../../utils/smartFieldHelpers';
 /* ==========================================================================
    SIGRE VALIDATED FIELD SYSTEM
    - Web Site (isNativeAppShell === false): fundo #F2F2F7 border-0 rounded-[14px] text-[14px],
-     foco ring-[#232529]/[0.06], erro #f75142.
+     foco ring-[#232529]/[0.06], erro #E05A4F.
    - Native App (.apk / .exe — isNativeAppShell === true): MD3 Outlined (#FFFFFF, borda #C4C7C5,
      foco #E05A4F, 16px no mobile).
    ========================================================================== */
@@ -35,7 +35,7 @@ export function validatedInputClass(
   if (!isNative) {
     const tone =
       state === 'invalid'
-        ? 'bg-[#f75142]/[0.04] ring-2 ring-[#f75142]/45 focus:bg-white focus:ring-2 focus:ring-[#f75142]/60 pr-10'
+        ? 'bg-[#E05A4F]/[0.04] ring-2 ring-[#E05A4F]/45 focus:bg-white focus:ring-2 focus:ring-[#E05A4F]/60 pr-10'
         : state === 'valid'
         ? 'bg-[#F2F2F7] focus:bg-white focus:ring-4 focus:ring-[#232529]/[0.06] pr-10'
         : 'bg-[#F2F2F7] focus:bg-white focus:ring-4 focus:ring-[#232529]/[0.06]';
@@ -59,7 +59,7 @@ export function validatedTextareaClass(
   if (!isNative) {
     const tone =
       state === 'invalid'
-        ? 'bg-[#f75142]/[0.04] ring-2 ring-[#f75142]/45 focus:bg-white focus:ring-2 focus:ring-[#f75142]/60 pr-10'
+        ? 'bg-[#E05A4F]/[0.04] ring-2 ring-[#E05A4F]/45 focus:bg-white focus:ring-2 focus:ring-[#E05A4F]/60 pr-10'
         : 'bg-[#F2F2F7] focus:bg-white focus:ring-4 focus:ring-[#232529]/[0.06]';
     return `w-full px-3.5 py-2.5 rounded-[14px] text-[14px] text-[#232529] placeholder:text-[#6E6E73]/70 border-0 focus:outline-none transition resize-none ${tone} ${extra}`.trim();
   }
@@ -79,7 +79,7 @@ export function validatedSelectClass(
   if (!isNative) {
     const tone =
       state === 'invalid'
-        ? 'bg-[#f75142]/[0.04] ring-2 ring-[#f75142]/45 focus:bg-white focus:ring-2 focus:ring-[#f75142]/60'
+        ? 'bg-[#E05A4F]/[0.04] ring-2 ring-[#E05A4F]/45 focus:bg-white focus:ring-2 focus:ring-[#E05A4F]/60'
         : 'bg-[#F2F2F7] focus:bg-white focus:ring-4 focus:ring-[#232529]/[0.06]';
     return `no-soft-select appearance-none cursor-pointer w-full h-11 pl-3.5 pr-10 rounded-[14px] text-[14px] text-[#232529] border-0 focus:outline-none transition ${tone} ${extra}`.trim();
   }
@@ -163,7 +163,7 @@ export const ValidatedField: React.FC<ValidatedFieldProps> = ({
   const hasError = Boolean(error);
   const showValid = !hasError && valid;
   const suppressTrailingOverlay = isSelect || isDatePicker || hasCustomChevron;
-  const errorColorClass = isNativeAppShell ? 'text-[#E05A4F]' : 'text-[#f75142]';
+  const errorColorClass = isNativeAppShell ? 'text-[#E05A4F]' : 'text-[#E05A4F]';
 
   return (
     <div className={className}>

@@ -152,7 +152,7 @@ export const InfoModal: React.FC<InfoModalProps> = ({
                       onClose();
                       onOpenChat();
                     }}
-                    className="w-full h-11 px-5 bg-[#E05A4F] hover:brightness-95 active:scale-[0.98] text-white rounded-full text-[13px] font-semibold shadow-[0_4px_14px_rgba(247,81,66,0.22)] transition-all cursor-pointer flex items-center justify-center gap-2"
+                    className="w-full h-11 px-5 bg-[#E05A4F] hover:brightness-95 active:scale-[0.98] text-white rounded-full text-[13px] font-semibold shadow-[0_4px_14px_rgba(224, 90, 79,0.22)] transition-all cursor-pointer flex items-center justify-center gap-2"
                   >
                     <MessageSquare className="w-4 h-4 text-white" />
                     <span>Abrir Conversa de Suporte em Tempo Real</span>
@@ -245,7 +245,7 @@ export const InfoModal: React.FC<InfoModalProps> = ({
                       onClose();
                       onOpenGetStarted();
                     }}
-                    className="mt-2 inline-flex items-center gap-2 bg-[#E05A4F] hover:brightness-95 active:scale-[0.98] text-white font-semibold text-[13px] px-6 h-10 rounded-full shadow-[0_4px_14px_rgba(247,81,66,0.22)] transition-all cursor-pointer"
+                    className="mt-2 inline-flex items-center gap-2 bg-[#E05A4F] hover:brightness-95 active:scale-[0.98] text-white font-semibold text-[13px] px-6 h-10 rounded-full shadow-[0_4px_14px_rgba(224, 90, 79,0.22)] transition-all cursor-pointer"
                   >
                     Começar / Entrar
                   </button>

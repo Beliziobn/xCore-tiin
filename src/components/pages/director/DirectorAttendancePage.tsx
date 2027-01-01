@@ -14,10 +14,12 @@ import {
   getStoredTeacherAttendance,
   saveTeacherAttendanceRecord,
   saveBatchTeacherAttendance,
+  revertTeacherAttendanceRecords,
 } from '../../../utils/attendanceStorage';
 import { getStoredTeachers } from '../../../utils/teacherStorage';
 import { areSameCanonicalSchool, isPlaceholderSchoolName } from '../../../utils/schoolMatcher';
 import { ModalShell } from '../../ui/SigrePrimitives';
+import { useSaveFeedback } from '../../ui/SaveFeedbackProvider';
 import { MobileFilterChips, NativeBottomSheet } from '../../mobile-native';
 import { safeArray } from '../../../utils/gradeDataSanitizer';
 import { AbsenceReportDirectorModal } from '../../attendance/AbsenceReportDirectorModal';
@@ -133,7 +135,7 @@ export const DirectorAttendancePage: React.FC<DirectorAttendancePageProps> = ({
   const [absenceReportModalOpen, setAbsenceReportModalOpen] = useState(false);
   const [justificationModalTeacher, setJustificationModalTeacher] = useState<DirectorTeacher | null>(null);
   const [tempObservation, setTempObservation] = useState('');
-  const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const { showFeedback, showToast } = useSaveFeedback();
 
   // Sync records on load and whenever cloud hydration or cross-tab writes update attendance
   useEffect(() => {
@@ -156,11 +158,6 @@ export const DirectorAttendancePage: React.FC<DirectorAttendancePageProps> = ({
   useEffect(() => {
     setPendingMarks({});
   }, [selectedDate]);
-
-  const showToast = (msg: string) => {
-    setToastMessage(msg);
-    setTimeout(() => setToastMessage(null), 4000);
-  };
 
   // Map of locked records for selected date
   const lockedRecordsMap = useMemo(() => {
@@ -249,9 +246,12 @@ export const DirectorAttendancePage: React.FC<DirectorAttendancePageProps> = ({
   const handleSelectStatus = (teacherId: string, status: 'presente' | 'falta') => {
     const locked = lockedRecordsMap.get(teacherId);
     if (locked?.isLocked) {
-      showToast('Este registro já foi homologado e não pode ser alterado.');
+      showToast('Este registo já foi homologado e não pode ser alterado.');
       return;
     }
+
+    const previousMark = pendingMarks[teacherId];
+    const teacher = teachers.find((t) => t.id === teacherId);
 
     setPendingMarks((prev) => ({
       ...prev,
@@ -260,22 +260,77 @@ export const DirectorAttendancePage: React.FC<DirectorAttendancePageProps> = ({
         observacao: prev[teacherId]?.observacao,
       },
     }));
+
+    if (status === 'falta' || (previousMark && previousMark.status !== status)) {
+      const teacherLabel = teacher?.name || 'Docente';
+      showFeedback({
+        variant: status === 'falta' ? 'warning' : 'info',
+        title:
+          status === 'falta'
+            ? `Falta marcada para Prof. ${teacherLabel}`
+            : `Ponto actualizado para Prof. ${teacherLabel}`,
+        description: 'Alteração em rascunho no Livro de Ponto — pode reverter com 1 clique.',
+        actionLabel: 'Desfazer',
+        onAction: () => {
+          setPendingMarks((prev) => {
+            const copy = { ...prev };
+            if (previousMark) {
+              copy[teacherId] = previousMark;
+            } else {
+              delete copy[teacherId];
+            }
+            return copy;
+          });
+          showFeedback({
+            variant: 'info',
+            title: 'Alteração desfeita — marcação anterior restaurada.',
+          });
+        },
+      });
+    }
   };
 
   // Mark all unrecorded teachers as Presente
   const handleMarkAllPresent = () => {
     if (!canManageAttendance) return;
+    const affectedIds: string[] = [];
+    const previousByAffectedId: Record<string, { status: 'presente' | 'falta'; observacao?: string } | undefined> = {};
     const newPending = { ...pendingMarks };
     teachers.forEach((t) => {
       if (!lockedRecordsMap.has(t.id)) {
+        affectedIds.push(t.id);
+        previousByAffectedId[t.id] = pendingMarks[t.id];
         newPending[t.id] = { status: 'presente' };
       }
     });
     setPendingMarks(newPending);
-    showToast('Docentes pendentes marcados como Presente.');
+    showFeedback({
+      variant: 'info',
+      title: 'Docentes pendentes marcados como Presente',
+      description: 'Revise o Livro de Ponto antes de homologar.',
+      actionLabel: 'Desfazer',
+      onAction: () => {
+        setPendingMarks((prev) => {
+          const next = { ...prev };
+          affectedIds.forEach((id) => {
+            const prevVal = previousByAffectedId[id];
+            if (prevVal) {
+              next[id] = prevVal;
+            } else {
+              delete next[id];
+            }
+          });
+          return next;
+        });
+        showFeedback({
+          variant: 'info',
+          title: 'Alteração desfeita — marcações anteriores restauradas.',
+        });
+      },
+    });
   };
 
-  // Confirm and permanently lock a single teacher record
+  // Confirm and permanently lock a single teacher record (with 8s Undo safety window)
   const handleLockSingleRecord = (teacher: DirectorTeacher) => {
     if (!canManageAttendance) return;
     const mark = pendingMarks[teacher.id];
@@ -307,13 +362,37 @@ export const DirectorAttendancePage: React.FC<DirectorAttendancePageProps> = ({
       return copy;
     });
 
-    showToast(`Ponto do(a) Prof.(a) "${teacher.name}" homologado e trancado permanentemente!`);
+    const isOffline = typeof navigator !== 'undefined' && navigator.onLine === false;
+    showFeedback({
+      variant: isOffline ? 'offline' : 'success',
+      title:
+        mark.status === 'falta'
+          ? `Falta homologada para Prof. ${teacher.name}`
+          : `Ponto homologado para Prof. ${teacher.name}`,
+      description: isOffline
+        ? 'Guardado na Caderneta Offline — será sincronizado assim que a rede voltar.'
+        : 'Registo protegido no Livro de Ponto da escola.',
+      actionLabel: 'Desfazer',
+      onAction: () => {
+        const reverted = revertTeacherAttendanceRecords([teacher.id], selectedDate);
+        setRecords(reverted);
+        setPendingMarks((prev) => ({
+          ...prev,
+          [teacher.id]: mark,
+        }));
+        showFeedback({
+          variant: 'info',
+          title: `Alteração desfeita — ponto de Prof. ${teacher.name} restaurado.`,
+        });
+      },
+    });
   };
 
-  // Confirm and permanently lock all pending filled records
+  // Confirm and permanently lock all pending filled records (with 8s Undo safety window)
   const handleBatchLockAll = () => {
     if (!canManageAttendance) return;
     const newRecordsToSave: TeacherAttendanceRecord[] = [];
+    const previousPendingSnapshot = { ...pendingMarks };
 
     Object.entries(pendingMarks).forEach(([teacherId, markVal]) => {
       const mark = markVal as { status: 'presente' | 'falta'; observacao?: string };
@@ -345,10 +424,36 @@ export const DirectorAttendancePage: React.FC<DirectorAttendancePageProps> = ({
     }
 
     const updated = saveBatchTeacherAttendance(newRecordsToSave);
+    const savedIds = newRecordsToSave.map((r) => r.teacherId);
     setRecords(updated);
     setPendingMarks({});
     setConfirmModalOpen(false);
-    showToast(`${newRecordsToSave.length} registos docentes homologados e trancados permanentemente!`);
+    const isOffline = typeof navigator !== 'undefined' && navigator.onLine === false;
+    showFeedback({
+      variant: isOffline ? 'offline' : 'success',
+      title: `${newRecordsToSave.length} registos docentes homologados`,
+      description: isOffline
+        ? 'Guardado na Caderneta Offline — subirá automaticamente assim que a rede voltar.'
+        : 'Livro de Ponto protegido e sincronizado no SIGRE.',
+      actionLabel: 'Desfazer',
+      onAction: () => {
+        const reverted = revertTeacherAttendanceRecords(savedIds, selectedDate);
+        setRecords(reverted);
+        setPendingMarks((prev) => {
+          const next = { ...prev };
+          savedIds.forEach((id) => {
+            if (previousPendingSnapshot[id]) {
+              next[id] = previousPendingSnapshot[id];
+            }
+          });
+          return next;
+        });
+        showFeedback({
+          variant: 'info',
+          title: 'Alteração desfeita — lote do Livro de Ponto restaurado.',
+        });
+      },
+    });
   };
 
   const formattedDateFriendly = useMemo(() => {
@@ -368,14 +473,6 @@ export const DirectorAttendancePage: React.FC<DirectorAttendancePageProps> = ({
 
   return (
     <div id="director-attendance-page" className="w-full max-w-7xl mx-auto px-4 sm:px-6 pt-6 pb-24 font-sans">
-      {/* Toast message */}
-      {toastMessage && (
-        <div className="fixed bottom-[88px] left-3 right-3 sm:left-auto sm:bottom-6 sm:right-6 z-50 bg-white/95 backdrop-blur-md text-[#232529] text-xs font-semibold px-4 py-3 rounded-[16px] shadow-[0_12px_32px_rgba(35,37,41,0.14)] border border-[#E8E8ED] flex items-center gap-2.5 animate-in fade-in slide-in-from-bottom-2">
-          <ShieldCheck className="w-4 h-4 text-[#E05A4F] shrink-0" />
-          <span className="break-words">{toastMessage}</span>
-        </div>
-      )}
-
       {/* Top Breadcrumb & Title */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-6 pb-4 border-b border-[#E8E8ED]">
         <div className="flex items-center gap-2.5">
@@ -626,7 +723,7 @@ export const DirectorAttendancePage: React.FC<DirectorAttendancePageProps> = ({
                 onClick={() => setShiftFilter(shift)}
                 className={`px-3 py-1.5 rounded-full transition-all cursor-pointer font-semibold ${
                   shiftFilter === shift
-                    ? 'bg-[#E05A4F] text-white shadow-[0_4px_12px_-3px_rgba(247,81,66,0.3)]'
+                    ? 'bg-[#E05A4F] text-white shadow-[0_4px_12px_-3px_rgba(224, 90, 79,0.3)]'
                     : 'bg-[#F3F5F8] text-[#383B42] hover:bg-[#E8E8ED]'
                 }`}
               >

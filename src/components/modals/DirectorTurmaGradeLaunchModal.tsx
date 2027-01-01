@@ -28,6 +28,7 @@ import {
   isNationalExamClass,
   isPassingGradeForClass,
   isTwelfthGradeExamClass,
+  restoreMiniPautaSnapshotAsync,
   saveTeacherMiniPautaAsync,
   type StudentMiniPautaRow,
 } from '../../utils/miniPautaStorage';
@@ -50,7 +51,7 @@ import {
   safeTrim,
   sanitizeMiniPautaPayloadForSubmit,
 } from '../../utils/gradeDataSanitizer';
-import { showGlobalSaveToast } from '../ui/SaveFeedbackProvider';
+import { showGlobalFeedback, showGlobalSaveToast } from '../ui/SaveFeedbackProvider';
 import { areSameCanonicalSchool, isPlaceholderSchoolName } from '../../utils/schoolMatcher';
 
 interface DirectorTurmaGradeLaunchModalProps {
@@ -618,18 +619,46 @@ export const DirectorTurmaGradeLaunchModal: React.FC<DirectorTurmaGradeLaunchMod
       return;
     }
 
+    const previousRecordSnapshot = existingRecord
+      ? JSON.parse(JSON.stringify(existingRecord))
+      : null;
+
     const saveRes = await saveTeacherMiniPautaAsync(
       sanitizedPayload.sanitizedRecord,
       { activeTrimestre: selectedTrimestre }
     );
 
     if (!saveRes.ok) {
-      const codePrefix = saveRes.code ? `[${saveRes.code}] ` : '';
-      const errMsg = `${codePrefix}${saveRes.error || 'Falha ao confirmar gravação das notas no Supabase. As notas digitadas foram mantidas no ecrã.'}`;
-      setSaveError(errMsg);
-      showGlobalSaveToast('error', errMsg);
+      console.warn('[DirectorTurmaGradeLaunchModal] Falha técnica ao gravar notas:', {
+        code: saveRes.code,
+        error: saveRes.error,
+        details: saveRes.details,
+      });
+      const friendlyErr =
+        'Não foi possível confirmar o envio para o servidor central agora, mas nenhuma nota foi perdida — tudo continua protegido no rascunho local desta turma.';
+      setSaveError(friendlyErr);
+      showGlobalFeedback({
+        variant: 'error',
+        title: 'Envio adiado — notas protegidas localmente',
+        description: friendlyErr,
+      });
       return;
     }
+
+    const isOfflineOrQueued = Boolean(saveRes.offline || saveRes.queued);
+    const savedId = saveRes.id || sanitizedPayload.sanitizedRecord.id;
+    const savedCount = rows.length;
+    const undoGradeSave = async () => {
+      await restoreMiniPautaSnapshotAsync({
+        previousRecord: previousRecordSnapshot,
+        savedRecordId: savedId,
+      });
+      setVersion((v) => v + 1);
+      showGlobalFeedback({
+        variant: 'info',
+        title: 'Alteração desfeita — notas anteriores restauradas.',
+      });
+    };
 
     try {
       AuditLogger.log({
@@ -649,6 +678,7 @@ export const DirectorTurmaGradeLaunchModal: React.FC<DirectorTurmaGradeLaunchMod
           turma: normTurma,
           disciplina: selectedDiscipline,
           trimestre: selectedTrimestre,
+          offline: isOfflineOrQueued,
         },
       });
     } catch {}
@@ -656,18 +686,43 @@ export const DirectorTurmaGradeLaunchModal: React.FC<DirectorTurmaGradeLaunchMod
     setDrafts({});
     setRawStrings({});
     setVersion((v) => v + 1);
+
+    if (isOfflineOrQueued) {
+      const offlineDesc = `Sem ligação agora — ${savedCount} notas de ${selectedDiscipline} (${normClasse} ${normTurma}) estão protegidas neste dispositivo e subirão automaticamente assim que a rede voltar.`;
+      setSaveNotice(`Guardado na Caderneta Offline · ${offlineDesc}`);
+      showGlobalFeedback({
+        variant: 'offline',
+        title: 'Guardado na Caderneta Offline',
+        description: offlineDesc,
+        actionLabel: 'Desfazer',
+        onAction: undoGradeSave,
+      });
+      onSaved?.('Guardado na Caderneta Offline');
+      setTimeout(() => setSaveNotice(null), 5000);
+      return;
+    }
+
     const msg = `Notas do ${selectedTrimestre}º Trimestre (${selectedDiscipline}, ${normClasse} ${normTurma}) guardadas pela Direcção.`;
     setSaveNotice(msg);
-    showGlobalSaveToast('success', msg);
+    showGlobalFeedback({
+      variant: 'success',
+      title: `Notas de ${selectedDiscipline} guardadas`,
+      description: `${savedCount} alunos actualizados (${normClasse} ${normTurma} · ${selectedTrimestre}º Trimestre).`,
+      actionLabel: 'Desfazer',
+      onAction: undoGradeSave,
+    });
     onSaved?.(msg);
     setTimeout(() => setSaveNotice(null), 4000);
     } catch (err: any) {
-      console.error('[DirectorTurmaGradeLaunchModal] Erro inesperado ao gravar notas:', err);
-      const errMsg =
-        err?.message ||
-        'Erro inesperado de comunicação ao gravar as notas. As notas digitadas continuam seguras no ecrã.';
-      setSaveError(errMsg);
-      showGlobalSaveToast('error', errMsg);
+      console.warn('[DirectorTurmaGradeLaunchModal] Erro inesperado ao gravar notas:', err);
+      const friendlyErr =
+        'Não foi possível confirmar o envio para o servidor central agora, mas nenhuma nota foi perdida — tudo continua protegido no rascunho local desta turma.';
+      setSaveError(friendlyErr);
+      showGlobalFeedback({
+        variant: 'error',
+        title: 'Envio interrompido — notas protegidas localmente',
+        description: friendlyErr,
+      });
     } finally {
       setIsSaving(false);
     }

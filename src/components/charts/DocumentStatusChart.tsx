@@ -1,7 +1,6 @@
 import React, { useMemo, useState } from 'react';
-import { motion } from 'motion/react';
 import { ChartHeader } from './ChartHeader';
-import { SigreIcon } from '../ui/SigreIcon';
+import { useCountUp } from './useCountUp';
 
 interface DocumentStatusChartProps {
   totalWithDocs: number;
@@ -18,25 +17,22 @@ interface DocumentStatusChartProps {
 }
 
 const DOC_COLORS = {
-  regularized: '#232529',
+  regularized: '#1E2024',
   pending: '#E05A4F',
 };
 
-const RADIUS = 81;
+const RADIUS = 76;
 const CIRCUMFERENCE = 2 * Math.PI * RADIUS;
 
 export const DocumentStatusChart: React.FC<DocumentStatusChartProps> = ({
   totalWithDocs,
   totalWithoutDocs,
-  title = 'Regularização Documental',
-  badgeText = 'Documentos',
-  subtitle = 'Conformidade com certidão de nascimento, cédula ou B.I.',
+  title = 'Documentos',
   isFocusWithoutDocs = false,
   onSelectDocStatus,
 }) => {
   const [hoveredIndex, setHoveredIndex] = useState<number | null>(null);
   const [selectedStatus, setSelectedStatus] = useState<'com_docs' | 'sem_docs' | null>(null);
-  const [displayUnit, setDisplayUnit] = useState<'percent' | 'count'>('percent');
 
   const safeWithDocs = Math.max(0, Number(totalWithDocs || 0));
   const safeWithoutDocs = Math.max(0, Number(totalWithoutDocs || 0));
@@ -48,16 +44,14 @@ export const DocumentStatusChart: React.FC<DocumentStatusChartProps> = ({
     () => [
       {
         id: 'com_docs' as const,
-        name: 'Com Documentos',
-        shortName: 'Regularizados',
+        label: 'Regularizados',
         value: safeWithDocs,
         percent: docRate,
         color: DOC_COLORS.regularized,
       },
       {
         id: 'sem_docs' as const,
-        name: 'Sem Documentos',
-        shortName: 'Pendentes',
+        label: 'Pendentes',
         value: safeWithoutDocs,
         percent: pendingRate,
         color: DOC_COLORS.pending,
@@ -78,13 +72,14 @@ export const DocumentStatusChart: React.FC<DocumentStatusChartProps> = ({
         ? focusedData.findIndex((d) => d.id === selectedStatus)
         : null;
   const activeItem = activeIdx !== null && activeIdx >= 0 ? focusedData[activeIdx] : null;
-  const hoveredItem = hoveredIndex !== null ? focusedData[hoveredIndex] : null;
 
   const displayRate = isFocusWithoutDocs ? pendingRate : docRate;
-  const displayLabel = isFocusWithoutDocs ? 'Pendências' : 'Regularizados';
+  const displayLabel = isFocusWithoutDocs ? 'Pendentes' : 'Regularizados';
+  const centerTarget = activeItem ? activeItem.percent : displayRate;
+  const animatedCenter = useCountUp(centerTarget, 650);
 
   const handleStatusClick = (status: 'com_docs' | 'sem_docs') => {
-    setSelectedStatus(selectedStatus === status ? null : status);
+    setSelectedStatus((prev) => (prev === status ? null : status));
     onSelectDocStatus?.(status);
   };
 
@@ -103,7 +98,7 @@ export const DocumentStatusChart: React.FC<DocumentStatusChartProps> = ({
       ];
     }
 
-    const gapPx = 12;
+    const gapPx = 10;
     let currentAngleDeg = -90;
     return focusedData.map((item, idx) => {
       const ratio = item.value / grandTotal;
@@ -121,106 +116,59 @@ export const DocumentStatusChart: React.FC<DocumentStatusChartProps> = ({
   }, [focusedData, grandTotal]);
 
   return (
-    <motion.div
-      initial={{ opacity: 0, y: 14 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.45, delay: 0.05, ease: [0.22, 1, 0.36, 1] }}
-      className="bg-white rounded-[28px] p-5 sm:p-6 shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] flex flex-col justify-between relative"
-    >
+    <div className="bg-white rounded-[24px] p-5 sm:p-6 border border-[#E8E8ED] flex flex-col justify-between h-full">
       <ChartHeader
         title={title}
-        badgeText={badgeText}
-        subtitle={subtitle}
-        icon={
-          <SigreIcon
-            name={isFocusWithoutDocs ? 'warning' : 'verified'}
-            size={16}
-            className={isFocusWithoutDocs ? 'text-[#E05A4F]' : 'text-[#232529]'}
-          />
-        }
-        highlightMetric={{
-          value: `${displayRate}%`,
-          status: isFocusWithoutDocs ? `${safeWithoutDocs} pendentes` : 'Conforme',
-          trend: isFocusWithoutDocs ? 'down' : 'good',
-        }}
-        segmentedControl={{
-          options: ['% Taxa', 'N.º Alunos'],
-          selected: displayUnit === 'percent' ? '% Taxa' : 'N.º Alunos',
-          onChange: (val) => setDisplayUnit(val === '% Taxa' ? 'percent' : 'count'),
-        }}
+        highlightMetric={{ value: `${displayRate}%` }}
       />
 
-      {/* Native SVG Donut with animated dashed track & breathing halo */}
-      <div className="relative h-60 w-full flex items-center justify-center my-2">
-        {hoveredItem && (
-          <div className="absolute top-1 left-1/2 -translate-x-1/2 z-10 bg-[#232529] text-white px-3.5 py-2 rounded-[16px] shadow-[var(--shadow-soft-hover)] text-xs pointer-events-none whitespace-nowrap">
-            <div className="flex items-center gap-2">
-              <span
-                className="w-2.5 h-2.5 rounded-full shrink-0"
-                style={{ backgroundColor: hoveredItem.color }}
-              />
-              <span className="font-semibold text-white">{hoveredItem.name}:</span>
-              <span className="font-semibold text-white tabular-nums">
-                {hoveredItem.value.toLocaleString('pt-AO')} ({hoveredItem.percent}%)
-              </span>
-            </div>
-          </div>
-        )}
-
+      {/* Donut fino monocromático unificado */}
+      <div className="relative h-48 w-full flex items-center justify-center my-1">
         <svg
-          className="w-full h-full max-w-[240px] max-h-[240px] overflow-visible"
-          viewBox="0 0 240 240"
+          className="w-full h-full max-w-[196px] max-h-[196px] overflow-visible"
+          viewBox="0 0 200 200"
+          preserveAspectRatio="xMidYMid meet"
           role="img"
           aria-label={`${title}: ${docRate}% regularizados, ${pendingRate}% pendentes`}
         >
           <circle
-            cx="120"
-            cy="120"
-            r="102"
-            fill="none"
-            stroke="#E8E8ED"
-            strokeWidth="1.25"
-            strokeDasharray="4 5"
-            className="sigre-dash-alive pointer-events-none"
-          />
-          <circle
-            cx="120"
-            cy="120"
-            r="60"
-            fill="none"
-            stroke="#F3F5F8"
-            strokeWidth="2"
-            className="sigre-center-halo pointer-events-none"
-            style={{ transformOrigin: '120px 120px' }}
-          />
-          <circle
-            cx="120"
-            cy="120"
+            cx="100"
+            cy="100"
             r={RADIUS}
             fill="none"
             stroke="#F3F5F8"
-            strokeWidth="22"
+            strokeWidth="14"
           />
 
           {segments.map((seg) => {
             const isSelected = selectedStatus === seg.id;
             const isHighlighted = activeIdx === seg.idx;
+            const isDimmed = activeIdx !== null && activeIdx !== seg.idx;
+            const arcOffset = CIRCUMFERENCE - seg.dashLength;
+
             return (
               <circle
                 key={seg.id}
-                cx="120"
-                cy="120"
+                cx="100"
+                cy="100"
                 r={RADIUS}
                 fill="none"
                 stroke={seg.color}
-                strokeWidth={isSelected || isHighlighted ? 25 : 22}
+                strokeWidth={isSelected || isHighlighted ? 16 : 14}
                 strokeLinecap={segments.length === 1 ? 'butt' : 'round'}
-                strokeDasharray={`${seg.dashLength} ${CIRCUMFERENCE}`}
-                transform={`rotate(${seg.startAngleDeg} 120 120)`}
-                className="transition-all duration-300 cursor-pointer"
-                style={{
-                  opacity: selectedStatus && !isSelected ? 0.35 : 1,
-                }}
+                strokeDasharray={CIRCUMFERENCE}
+                strokeDashoffset={arcOffset}
+                transform={`rotate(${seg.startAngleDeg} 100 100)`}
+                className="sigre-donut-alive cursor-pointer"
+                style={
+                  {
+                    '--sigre-arc-total': CIRCUMFERENCE,
+                    '--sigre-arc-target': arcOffset,
+                    animationDelay: `${seg.idx * 90}ms`,
+                    opacity: isDimmed ? 0.34 : 1,
+                    transition: 'stroke-width 220ms cubic-bezier(0.22, 1, 0.36, 1), opacity 220ms ease-out',
+                  } as React.CSSProperties
+                }
                 onMouseEnter={() => setHoveredIndex(seg.idx)}
                 onMouseLeave={() => setHoveredIndex(null)}
                 onClick={() => handleStatusClick(seg.id)}
@@ -229,98 +177,45 @@ export const DocumentStatusChart: React.FC<DocumentStatusChartProps> = ({
           })}
         </svg>
 
-        {/* Center Readout */}
-        <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
-          <span className="text-[11px] font-medium text-[#6E6E73]">
-            {activeItem ? activeItem.shortName : displayLabel}
+        <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none text-center">
+          <span className="text-[26px] font-semibold text-[#1E2024] tracking-[-0.03em] tabular-nums leading-none">
+            {Math.round(animatedCenter)}%
           </span>
-          <span className="text-[28px] font-semibold text-[#232529] tracking-[-0.03em] tabular-nums leading-tight mt-0.5 transition-all duration-300">
-            {activeItem
-              ? displayUnit === 'percent'
-                ? `${activeItem.percent}%`
-                : activeItem.value.toLocaleString('pt-AO')
-              : displayUnit === 'percent'
-                ? `${displayRate}%`
-                : grandTotal.toLocaleString('pt-AO')}
-          </span>
-          <span className="text-[11px] font-medium text-[#6E6E73] flex items-center gap-1.5 mt-0.5 tabular-nums">
-            <span className="w-1.5 h-1.5 rounded-full bg-[#E05A4F] sigre-line-alive" />
-            {selectedStatus
-              ? 'Clique p/ limpar'
-              : isFocusWithoutDocs
-                ? `${safeWithoutDocs.toLocaleString('pt-AO')} pendências`
-                : `${safeWithDocs.toLocaleString('pt-AO')} validados`}
+          <span className="text-[11px] font-medium text-[#6E6E73] mt-1">
+            {activeItem ? activeItem.label : displayLabel}
           </span>
         </div>
       </div>
 
-      {/* Structured Legend */}
-      <div className="pt-3 border-t border-[#E8E8ED] grid grid-cols-2 gap-3">
-        {[
-          {
-            id: 'com_docs' as const,
-            label: 'Com docs',
-            count: safeWithDocs,
-            rate: docRate,
-            sub: 'regulares',
-            color: DOC_COLORS.regularized,
-            idx: isFocusWithoutDocs ? 1 : 0,
-          },
-          {
-            id: 'sem_docs' as const,
-            label: 'Sem docs',
-            count: safeWithoutDocs,
-            rate: pendingRate,
-            sub: 'pendentes',
-            color: DOC_COLORS.pending,
-            idx: isFocusWithoutDocs ? 0 : 1,
-          },
-        ].map((item) => {
-          const isSelected = selectedStatus === item.id;
-          const isHighlighted = activeIdx === item.idx;
+      {/* Legenda plana de uma linha */}
+      <div className="pt-3 mt-2 border-t border-[#E8E8ED] flex items-center justify-between gap-3">
+        {focusedData.map((item, idx) => {
+          const isHighlighted = activeIdx === idx;
+          const isDimmed = activeIdx !== null && !isHighlighted;
           return (
             <button
               key={item.id}
               type="button"
-              className={`p-3 rounded-[18px] text-left border-0 transition-all duration-200 cursor-pointer ${
-                isSelected
-                  ? 'bg-[#F3F5F8] ring-1 ring-[#232529]/15'
-                  : isHighlighted
-                    ? 'bg-[#F3F5F8]'
-                    : 'bg-[#F8F9FA] hover:bg-[#F3F5F8]'
-              }`}
               onClick={() => handleStatusClick(item.id)}
-              onMouseEnter={() => setHoveredIndex(item.idx)}
+              onMouseEnter={() => setHoveredIndex(idx)}
               onMouseLeave={() => setHoveredIndex(null)}
+              className="inline-flex items-center gap-1.5 text-[11px] bg-transparent border-0 p-0 cursor-pointer transition-opacity duration-200 tabular-nums"
+              style={{ opacity: isDimmed ? 0.35 : 1 }}
             >
-              <div className="flex items-center justify-between mb-1">
-                <span className="inline-flex items-center gap-1.5 min-w-0">
-                  <span
-                    className="w-2.5 h-2.5 rounded-full shrink-0"
-                    style={{ backgroundColor: item.color }}
-                  />
-                  <span className="text-xs font-semibold text-[#232529] truncate">{item.label}</span>
-                </span>
-                <span className="text-xs font-semibold text-[#232529] tabular-nums">
-                  {displayUnit === 'percent' ? `${item.rate}%` : item.count.toLocaleString('pt-AO')}
-                </span>
-              </div>
-              <div className="text-[11px] text-[#6E6E73] mb-2 tabular-nums">
-                {item.count.toLocaleString('pt-AO')} {item.sub}
-              </div>
-              <div className="w-full bg-[#E8E8ED] h-1.5 rounded-full overflow-hidden">
-                <motion.div
-                  initial={{ width: 0 }}
-                  animate={{ width: `${item.rate}%` }}
-                  transition={{ duration: 0.85, delay: 0.15 + item.idx * 0.1, ease: [0.22, 1, 0.36, 1] }}
-                  className="h-full rounded-full sigre-progress-sheen"
-                  style={{ backgroundColor: item.color }}
-                />
-              </div>
+              <span
+                className="w-2 h-2 rounded-full shrink-0"
+                style={{ backgroundColor: item.color }}
+              />
+              <span className={isHighlighted ? 'font-semibold text-[#1E2024]' : 'font-medium text-[#6E6E73]'}>
+                {item.label}
+              </span>
+              <span className="font-semibold text-[#1E2024]">
+                {item.value.toLocaleString('pt-AO')} ({item.percent}%)
+              </span>
             </button>
           );
         })}
       </div>
-    </motion.div>
+    </div>
   );
 };

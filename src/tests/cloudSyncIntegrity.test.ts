@@ -21,7 +21,8 @@ describe('SIGRE Multi-Device Cloud Sync Integrity (100% Supabase)', () => {
 
     const appSrc = fs.readFileSync(path.resolve('src/App.tsx'), 'utf8');
     assert.match(appSrc, /sigre-cloud-write-error/);
-    assert.match(appSrc, /cloud-write-error-alert/);
+    assert.match(appSrc, /setCloudWriteErrorBanner/);
+    assert.match(appSrc, /useSaveFeedback/);
     assert.match(appSrc, /const res = await saveStudentToFirestore\(/);
     assert.match(appSrc, /const res = await saveDirectorToFirestore\(/);
   });

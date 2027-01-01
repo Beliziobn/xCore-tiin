@@ -753,7 +753,8 @@ export async function exportOfficialSigeExcel(
     await exportStyledSigeExcel(dataset, resolvedFileName);
   } catch (err) {
     console.warn('Falha na exportação com estilos ExcelJS, a recorrer ao fallback XLSX:', err);
-    const XLSX = await import('xlsx');
+    const { loadXlsxSafe } = await import('./safeDynamicImport');
+    const XLSX = await loadXlsxSafe();
     const report = aggregateSigeDataset(dataset);
     const wb = XLSX.utils.book_new();
     const capaRows = buildSigeCapaRows(report);

@@ -12,43 +12,43 @@ import { runWithActionProgress } from './actionProgress';
  * ============================================================================
  * EXPORTAÇÃO SIGE COM DESIGN E IDENTIDADE VISUAL OFICIAL (2026 / 2027)
  * ============================================================================
- * Replica fielmente o visual do "Painel Oficial SIGE":
- * - Cabeçalhos em Azul-Petróleo Oficial (#0B3D5C / #0E7490) com texto em branco
- * - Linhas de dados zebradas (#FFFFFF e #F8FAFC) com bordas finas (#E2E8F0)
- * - Badges de Natureza Jurídica (Pública: Azul, Privada: Rosa, Público-Privada: Âmbar)
- * - Validação Oficial com pill verde (#D1FAE5 / #065F46) para "● Correcto"
+ * Replica fielmente o visual do "Painel Oficial SIGE" (Paleta Monocromática Pura + #E05A4F):
+ * - Cabeçalhos em Grafite Institucional (#1E2024 / #383B42) com texto em branco
+ * - Linhas de dados zebradas (#FFFFFF e #F3F5F8) com bordas finas (#E8E8ED)
+ * - Badges de Natureza Jurídica em neutros monocromáticos de alto contraste
+ * - Validação Oficial monocromática (#F3F5F8 / #1E2024) e alertas em Coral (#FDECEB / #C94237)
  * - Folha CAPA estruturada como painel institucional (Cabeçalho, Metadados e Indicadores)
  * - Congelamento de cabeçalhos e auto-filtros activos
  * - Números com formatação tabular e alinhamento à direita
  * ============================================================================
  */
 
-// Paleta Oficial SIGE Angola
+// Paleta Oficial Monocromática SIGRE Angola
 const SIGE_COLORS = {
-  petroleumDark: 'FF0B3D5C', // #0b3d5c
-  petroleumMedium: 'FF0E7490', // #0e7490
-  cyanAccent: 'FF0891B2', // #0891b2
-  bgLight: 'FFF4F6F9', // #f4f6f9
-  zebraEven: 'FFF8FAFC', // #f8fafc
-  borderSubtle: 'FFE2E8F0', // #e2e8f0
-  textDark: 'FF1E293B', // #1e293b
-  textMuted: 'FF64748B', // #64748b
+  petroleumDark: 'FF1E2024', // #1E2024
+  petroleumMedium: 'FF383B42', // #383B42
+  cyanAccent: 'FFE05A4F', // #E05A4F
+  bgLight: 'FFF3F5F8', // #F3F5F8
+  zebraEven: 'FFF3F5F8', // #F3F5F8
+  borderSubtle: 'FFE8E8ED', // #E8E8ED
+  textDark: 'FF1E2024', // #1E2024
+  textMuted: 'FF6E6E73', // #6E6E73
   white: 'FFFFFFFF',
-  // Natureza
-  publicaBg: 'FFDBEAFE', // #dbeafe
-  publicaText: 'FF1E40AF', // #1e40af
-  privadaBg: 'FFFCE7F3', // #fce7f3
-  privadaText: 'FF9D174D', // #9d174d
-  ppBg: 'FFFEF3C7', // #fef3c7
-  ppText: 'FF92400E', // #92400e
+  // Natureza (monocromática pura)
+  publicaBg: 'FFF3F5F8', // #F3F5F8
+  publicaText: 'FF1E2024', // #1E2024
+  privadaBg: 'FFE8E8ED', // #E8E8ED
+  privadaText: 'FF383B42', // #383B42
+  ppBg: 'FFF3F5F8', // #F3F5F8
+  ppText: 'FF383B42', // #383B42
   // Validação
-  validBg: 'FFD1FAE5', // #d1fae5
-  validText: 'FF065F46', // #065f46
-  invalidBg: 'FFFEE2E2', // #fee2e2
-  invalidText: 'FF991B1B', // #991b1b
+  validBg: 'FFF3F5F8', // #F3F5F8
+  validText: 'FF1E2024', // #1E2024
+  invalidBg: 'FFFDECEB', // #FDECEB
+  invalidText: 'FFC94237', // #C94237
   // Destaque Totais
-  totalBg: 'FFE0F2FE', // #e0f2fe
-  totalText: 'FF0B3D5C'
+  totalBg: 'FFF3F5F8', // #F3F5F8
+  totalText: 'FF1E2024'
 };
 
 /**
@@ -246,10 +246,10 @@ function buildStyledCapaSheet(
   privCell.font = { name: 'Segoe UI', size: 9.5, bold: true, color: { argb: SIGE_COLORS.validText } };
   privCell.alignment = { vertical: 'middle', horizontal: 'center' };
   privCell.border = {
-    top: { style: 'medium', color: { argb: 'FF10B981' } },
-    bottom: { style: 'medium', color: { argb: 'FF10B981' } },
-    left: { style: 'medium', color: { argb: 'FF10B981' } },
-    right: { style: 'medium', color: { argb: 'FF10B981' } },
+    top: { style: 'medium', color: { argb: SIGE_COLORS.petroleumMedium } },
+    bottom: { style: 'medium', color: { argb: SIGE_COLORS.petroleumMedium } },
+    left: { style: 'medium', color: { argb: SIGE_COLORS.petroleumMedium } },
+    right: { style: 'medium', color: { argb: SIGE_COLORS.petroleumMedium } },
   };
   ws.getRow(curRow).height = 26;
 }
@@ -463,9 +463,10 @@ export async function exportOfficialSigeExcel(
     async (report) => {
       report(15, 'A agregar indicadores e carregar insígnia...');
       const reportData = aggregateSigeDataset(dataset);
+      const { loadExcelJsSafe } = await import('./safeDynamicImport');
       const [emblemData, excelJsMod] = await Promise.all([
         getAngolaEmblemPngDataUrl(),
-        import('exceljs'),
+        loadExcelJsSafe(),
       ]);
       const ExcelJS = excelJsMod.default;
       const wb = new ExcelJS.Workbook();
@@ -656,16 +657,16 @@ function generateStandaloneHtmlDocument(
   <title>SIGE 2026/2027 — Estatística Oficial, Quêssua</title>
   <style>
     :root {
-      --bg: #f4f6f9;
-      --surface: #ffffff;
-      --border: #e2e8f0;
-      --text: #1e293b;
-      --muted: #64748b;
-      --header-bg: linear-gradient(135deg, #0b3d5c 0%, #0e7490 100%);
-      --accent: #0891b2;
-      --table-header: #0b3d5c;
-      --zebra: #f8fafc;
-      --hover: #e0f2fe;
+      --bg: #F3F5F8;
+      --surface: #FFFFFF;
+      --border: #E8E8ED;
+      --text: #1E2024;
+      --muted: #6E6E73;
+      --header-bg: linear-gradient(135deg, #1E2024 0%, #383B42 100%);
+      --accent: #383B42;
+      --table-header: #1E2024;
+      --zebra: #F3F5F8;
+      --hover: #F3F5F8;
     }
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
@@ -697,7 +698,7 @@ function generateStandaloneHtmlDocument(
       border-radius: 8px;
     }
     .header-title h1 { font-size: 18px; font-weight: 700; letter-spacing: -0.02em; }
-    .header-title p { font-size: 12px; opacity: 0.9; color: #cffafe; }
+    .header-title p { font-size: 12px; opacity: 0.9; color: #F3F5F8; }
     .meta-pills { display: flex; gap: 8px; flex-wrap: wrap; }
     .meta-pill {
       background: rgba(255,255,255,0.15);
@@ -707,7 +708,7 @@ function generateStandaloneHtmlDocument(
       font-size: 11px;
       font-weight: 600;
     }
-    .pill-green { background: rgba(16,185,129,0.25); border-color: rgba(52,211,153,0.4); color: #a7f3d0; }
+    .pill-green { background: rgba(255,255,255,0.18); border-color: rgba(255,255,255,0.32); color: #F3F5F8; }
     nav {
       background: #fff;
       border-bottom: 1px solid var(--border);
@@ -733,7 +734,7 @@ function generateStandaloneHtmlDocument(
     }
     .tab-btn:hover { color: var(--text); }
     .tab-btn.active {
-      color: #0b3d5c;
+      color: #1E2024;
       border-bottom-color: var(--accent);
       font-weight: 700;
     }
@@ -767,7 +768,7 @@ function generateStandaloneHtmlDocument(
       padding: 20px;
       box-shadow: 0 1px 3px rgba(0,0,0,0.03);
     }
-    .info-card h2 { font-size: 15px; font-weight: 700; color: #0b3d5c; margin-bottom: 14px; }
+    .info-card h2 { font-size: 15px; font-weight: 700; color: #1E2024; margin-bottom: 14px; }
     .info-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; }
     .info-item { display: flex; flex-direction: column; gap: 4px; }
     .info-item .label { font-size: 11px; color: var(--muted); text-transform: uppercase; font-weight: 600; }
@@ -782,7 +783,7 @@ function generateStandaloneHtmlDocument(
       flex-direction: column;
       gap: 6px;
     }
-    .kpi-card .num { font-size: 24px; font-weight: 700; color: #0b3d5c; font-variant-numeric: tabular-nums; }
+    .kpi-card .num { font-size: 24px; font-weight: 700; color: #1E2024; font-variant-numeric: tabular-nums; }
     .kpi-card .title { font-size: 12px; font-weight: 600; color: var(--muted); }
     .kpi-card .sub { font-size: 11px; color: var(--accent); font-weight: 500; }
     .table-container {
@@ -810,14 +811,14 @@ function generateStandaloneHtmlDocument(
     }
     tr:nth-child(even) { background: var(--zebra); }
     tr:hover { background: var(--hover); }
-    tr.total-row { background: #e0f2fe; font-weight: 700; color: #0b3d5c; }
+    tr.total-row { background: #F3F5F8; font-weight: 700; color: #1E2024; }
     .badge { padding: 2px 8px; border-radius: 4px; font-size: 10px; font-weight: 700; display: inline-block; }
-    .badge-publica { background: #dbeafe; color: #1e40af; }
-    .badge-privada { background: #fce7f3; color: #9d174d; }
-    .badge-pp { background: #fef3c7; color: #92400e; }
+    .badge-publica { background: #F3F5F8; color: #1E2024; }
+    .badge-privada { background: #FDECEB; color: #C94237; }
+    .badge-pp { background: #F3F5F8; color: #383B42; }
     .pill { padding: 3px 10px; border-radius: 9999px; font-size: 11px; font-weight: 700; display: inline-block; }
-    .pill-valid { background: #d1fae5; color: #065f46; }
-    .pill-invalid { background: #fee2e2; color: #991b1b; }
+    .pill-valid { background: #F3F5F8; color: #1E2024; }
+    .pill-invalid { background: #FDECEB; color: #C94237; }
     footer {
       padding: 16px 24px;
       text-align: center;
@@ -839,7 +840,7 @@ function generateStandaloneHtmlDocument(
         text-align: center;
         margin-bottom: 18px;
         padding-bottom: 10px;
-        border-bottom: 1.5px solid #0b3d5c;
+        border-bottom: 1.5px solid #1E2024;
       }
       .print-official-header img {
         width: 80px !important;
@@ -853,7 +854,7 @@ function generateStandaloneHtmlDocument(
       .tab-pane { display: block !important; margin-bottom: 40px; }
       body { background: #fff; }
       .table-container { border: none; box-shadow: none; }
-      th { background: #0b3d5c !important; -webkit-print-color-adjust: exact; }
+      th { background: #1E2024 !important; -webkit-print-color-adjust: exact; }
     }
   </style>
 </head>
@@ -873,7 +874,7 @@ function generateStandaloneHtmlDocument(
       <span class="meta-pill">Ano lectivo ${report.meta.anoLectivo}</span>
       <span class="meta-pill">Emissão ${report.meta.dataEmissao}</span>
       <span class="meta-pill pill-green">✓ Apenas dados agregados</span>
-      <button onclick="window.print()" style="background:#fff;color:#0b3d5c;border:none;padding:5px 12px;border-radius:6px;font-weight:700;cursor:pointer;font-size:11px;">Imprimir / PDF</button>
+      <button onclick="window.print()" style="background:#fff;color:#1E2024;border:none;padding:5px 12px;border-radius:6px;font-weight:700;cursor:pointer;font-size:11px;">Imprimir / PDF</button>
     </div>
   </header>
 
@@ -904,9 +905,9 @@ function generateStandaloneHtmlDocument(
   <main class="main-content">
     <div class="print-official-header">
       <img src="${emblemSrc}" alt="Insígnia da República de Angola" />
-      <div style="font-size:12px;font-weight: 700;text-transform:uppercase;color:#0b3d5c;">REPÚBLICA DE ANGOLA</div>
-      <div style="font-size:11px;font-weight:700;text-transform:uppercase;color:#1e293b;">${report.meta.ministerio}, ${report.meta.direccao}</div>
-      <div style="font-size:10px;font-weight:600;color:#475569;">Província de ${report.meta.provincia}, Município de ${report.meta.municipio}, Ano Lectivo ${report.meta.anoLectivo}</div>
+      <div style="font-size:12px;font-weight: 700;text-transform:uppercase;color:#1E2024;">REPÚBLICA DE ANGOLA</div>
+      <div style="font-size:11px;font-weight:700;text-transform:uppercase;color:#1E2024;">${report.meta.ministerio}, ${report.meta.direccao}</div>
+      <div style="font-size:10px;font-weight:600;color:#383B42;">Província de ${report.meta.provincia}, Município de ${report.meta.municipio}, Ano Lectivo ${report.meta.anoLectivo}</div>
     </div>
 
     <!-- CAPA -->
@@ -915,12 +916,12 @@ function generateStandaloneHtmlDocument(
         <div class="info-card">
           <div style="display:flex;flex-direction:column;align-items:center;text-align:center;margin-bottom:22px;padding:12px 16px 20px;border-bottom:1px solid var(--border);">
             <img src="${emblemSrc}" alt="Insígnia da República de Angola" style="width:88px;height:88px;object-fit:contain;display:block;margin:0 auto 12px;" />
-            <div style="font-size:12px;font-weight:700;letter-spacing:0.16em;text-transform:uppercase;color:#0b3d5c;">${report.meta.pais}</div>
-            <div style="font-size:12px;font-weight:600;letter-spacing:0.1em;text-transform:uppercase;color:#1e293b;margin-top:3px;">${report.meta.ministerio}</div>
-            <div style="font-size:11px;font-weight:500;color:#64748b;margin-top:3px;">${report.meta.direccao}</div>
-            <div style="width:56px;height:2px;background:#0891b2;border-radius:999px;margin:12px auto;"></div>
-            <h2 style="margin:0;font-size:20px;color:#0b3d5c;">Instrumento Estatístico Oficial — OALE / SIGE</h2>
-            <div style="font-size:12px;color:#475569;margin-top:6px;">Município de ${report.meta.municipio}, Província de ${report.meta.provincia}, Ano Lectivo ${report.meta.anoLectivo}</div>
+            <div style="font-size:12px;font-weight:700;letter-spacing:0.16em;text-transform:uppercase;color:#1E2024;">${report.meta.pais}</div>
+            <div style="font-size:12px;font-weight:600;letter-spacing:0.1em;text-transform:uppercase;color:#1E2024;margin-top:3px;">${report.meta.ministerio}</div>
+            <div style="font-size:11px;font-weight:500;color:#6E6E73;margin-top:3px;">${report.meta.direccao}</div>
+            <div style="width:56px;height:2px;background:#383B42;border-radius:999px;margin:12px auto;"></div>
+            <h2 style="margin:0;font-size:20px;color:#1E2024;">Instrumento Estatístico Oficial — OALE / SIGE</h2>
+            <div style="font-size:12px;color:#383B42;margin-top:6px;">Município de ${report.meta.municipio}, Província de ${report.meta.provincia}, Ano Lectivo ${report.meta.anoLectivo}</div>
           </div>
           <div class="info-grid">
             <div class="info-item"><span class="label">País</span><span class="val">${report.meta.pais}</span></div>

@@ -843,7 +843,7 @@ export const AdminAplicativosPage: React.FC<AdminAplicativosPageProps> = ({
                         type="button"
                         disabled={isVerifying}
                         onClick={() => void executeVerifiedDownload(card)}
-                        className="w-full h-11 rounded-xl bg-[#E05A4F] hover:bg-[#cf4d42] active:scale-[0.99] text-white font-semibold text-[14px] inline-flex items-center justify-center gap-2 transition-all cursor-pointer disabled:opacity-60 whitespace-nowrap"
+                        className="w-full h-11 rounded-xl bg-[#E05A4F] hover:bg-[#C94237] active:scale-[0.99] text-white font-semibold text-[14px] inline-flex items-center justify-center gap-2 transition-all cursor-pointer disabled:opacity-60 whitespace-nowrap"
                       >
                         <Download className="w-4 h-4" strokeWidth={2.2} />
                         <span>{isVerifying ? 'A preparar...' : card.binaryButtonLabel}</span>
@@ -873,7 +873,7 @@ export const AdminAplicativosPage: React.FC<AdminAplicativosPageProps> = ({
                       onClick={() => {
                         triggerBlobOrDirectDownload(officialReleasesUrl, card.fileName, true);
                       }}
-                      className="w-full h-11 rounded-xl bg-[#E05A4F] hover:bg-[#cf4d42] active:scale-[0.99] text-white font-semibold text-[14px] inline-flex items-center justify-center gap-2 transition-all cursor-pointer disabled:opacity-60 whitespace-nowrap"
+                      className="w-full h-11 rounded-xl bg-[#E05A4F] hover:bg-[#C94237] active:scale-[0.99] text-white font-semibold text-[14px] inline-flex items-center justify-center gap-2 transition-all cursor-pointer disabled:opacity-60 whitespace-nowrap"
                     >
                       <ExternalLink className="w-4 h-4" strokeWidth={2.2} />
                       <span>Abrir lançamentos oficiais</span>

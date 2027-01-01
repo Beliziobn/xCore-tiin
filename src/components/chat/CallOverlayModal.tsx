@@ -1,22 +1,13 @@
 import React, { useEffect, useRef, useState } from 'react';
-import {
-  Mic,
-  MicOff,
-  Phone,
-  PhoneOff,
-  SwitchCamera,
-  Video,
-  VideoOff,
-  Volume2,
-  VolumeX,
-  ShieldCheck,
-} from 'lucide-react';
+import { SigreIcon } from '../ui/SigreIcon';
 import {
   type ChatCallKind,
   type ChatCallSignalPayload,
   WEBRTC_ICE_CONFIG,
 } from '../../services/institutionalChatService';
 import type { ChatActorProfile } from '../../utils/chatHierarchy';
+import { triggerHaptic } from '../../utils/haptics';
+import { ActionProgressButton } from '../ui/SigrePrimitives';
 
 export type ActiveCallPhase = 'incoming' | 'outgoing' | 'connecting' | 'connected';
 
@@ -205,8 +196,9 @@ export const CallOverlayModal: React.FC<CallOverlayModalProps> = ({
   };
 
   const acquireLocalStream = async (kind: ChatCallKind): Promise<MediaStream | null> => {
+    setMediaError(null);
     if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia) {
-      setMediaError('Microfone/câmara indisponíveis neste navegador.');
+      setMediaError('Microfone ou câmara indisponíveis neste navegador. Actualize a aplicação ou abra noutra janela.');
       return null;
     }
     try {
@@ -218,10 +210,72 @@ export const CallOverlayModal: React.FC<CallOverlayModalProps> = ({
       if (localVideoRef.current) {
         localVideoRef.current.srcObject = stream;
       }
+      setMediaError(null);
       return stream;
     } catch {
-      setMediaError('Permissão de microfone ou câmara recusada pelo dispositivo.');
+      setMediaError('Permissão recusada. Toque no ícone de cadeado na barra do navegador para desbloquear microfone/câmara e tente novamente.');
       return null;
+    }
+  };
+
+  const handleRetryMediaPermissions = async () => {
+    if (!session) return;
+    const stream = await acquireLocalStream(session.kind);
+    if (!stream) return;
+    triggerHaptic('success');
+    const pc = pcRef.current || createPeerConnection(session);
+    const existingSenders = pc.getSenders();
+    stream.getTracks().forEach((track) => {
+      const matching = existingSenders.find((s) => s.track?.kind === track.kind);
+      if (matching) {
+        void matching.replaceTrack(track);
+      } else {
+        pc.addTrack(track, stream);
+      }
+    });
+
+    try {
+      if (session.phase === 'outgoing' && !pc.localDescription) {
+        const offer = await pc.createOffer();
+        await pc.setLocalDescription(offer);
+        await onSendSignal({
+          callId: session.callId,
+          conversationId: session.conversationId,
+          kind: session.kind,
+          fromUserId: currentActor.id,
+          fromUserName: currentActor.name,
+          fromUserRole: currentActor.roleSnapshot || currentActor.role || 'professor',
+          fromAvatarUrl: currentActor.avatarUrl,
+          toUserId: session.peer.id,
+          event: 'call:offer',
+          sdp: offer,
+          timestamp: new Date().toISOString(),
+        });
+      } else if (session.phase === 'incoming' && phase === 'connecting' && session.incomingOffer && !pc.remoteDescription) {
+        await pc.setRemoteDescription(new RTCSessionDescription(session.incomingOffer));
+        for (const cand of pendingIceRef.current) {
+          await pc.addIceCandidate(new RTCIceCandidate(cand)).catch(() => {});
+        }
+        pendingIceRef.current = [];
+        const answer = await pc.createAnswer();
+        await pc.setLocalDescription(answer);
+        await onSendSignal({
+          callId: session.callId,
+          conversationId: session.conversationId,
+          kind: session.kind,
+          fromUserId: currentActor.id,
+          fromUserName: currentActor.name,
+          fromUserRole: currentActor.roleSnapshot || currentActor.role || 'professor',
+          fromAvatarUrl: currentActor.avatarUrl,
+          toUserId: session.peer.id,
+          event: 'call:answer',
+          sdp: answer,
+          timestamp: new Date().toISOString(),
+        });
+        setPhase('connected');
+      }
+    } catch {
+      setMediaError('Dispositivos desbloqueados, mas não foi possível iniciar a chamada agora. Tente novamente.');
     }
   };
 
@@ -377,6 +431,7 @@ export const CallOverlayModal: React.FC<CallOverlayModalProps> = ({
   if (!session) return null;
 
   const handleAcceptIncoming = async () => {
+    triggerHaptic('success');
     setPhase('connecting');
     const stream = await acquireLocalStream(session.kind);
     if (!stream) return;
@@ -412,6 +467,7 @@ export const CallOverlayModal: React.FC<CallOverlayModalProps> = ({
   };
 
   const handleToggleMute = () => {
+    triggerHaptic('selection');
     const next = !isMuted;
     setIsMuted(next);
     localStreamRef.current?.getAudioTracks().forEach((t) => {
@@ -420,6 +476,7 @@ export const CallOverlayModal: React.FC<CallOverlayModalProps> = ({
   };
 
   const handleToggleCamera = () => {
+    triggerHaptic('selection');
     const next = !isCameraOff;
     setIsCameraOff(next);
     localStreamRef.current?.getVideoTracks().forEach((t) => {
@@ -428,6 +485,7 @@ export const CallOverlayModal: React.FC<CallOverlayModalProps> = ({
   };
 
   const handleToggleSpeaker = async () => {
+    triggerHaptic('selection');
     const nextSpeaker = !isSpeakerOn;
     setIsSpeakerOn(nextSpeaker);
 
@@ -462,6 +520,7 @@ export const CallOverlayModal: React.FC<CallOverlayModalProps> = ({
   const handleSwitchCamera = async () => {
     if (isSwitchingCamera || isCameraOff) return;
     if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia) return;
+    triggerHaptic('selection');
 
     const nextMode: 'user' | 'environment' = facingMode === 'user' ? 'environment' : 'user';
     setIsSwitchingCamera(true);
@@ -508,7 +567,7 @@ export const CallOverlayModal: React.FC<CallOverlayModalProps> = ({
       role="dialog"
       aria-modal="true"
       aria-label={`Chamada de ${isVideo ? 'vídeo' : 'voz'} com ${session.peer.name}`}
-      className="fixed inset-0 z-[10060] flex flex-col bg-slate-950 text-white"
+      className="fixed inset-0 z-[10060] flex flex-col bg-[#1E2024] text-white"
     >
       <audio ref={remoteAudioRef} autoPlay playsInline className="hidden" />
 
@@ -523,10 +582,10 @@ export const CallOverlayModal: React.FC<CallOverlayModalProps> = ({
       ) : null}
 
       {/* Subtle institutional top bar */}
-      <div className="relative z-10 flex items-center justify-between px-5 pt-6 pb-3 bg-gradient-to-b from-slate-950/85 to-transparent">
+      <div className="relative z-10 flex items-center justify-between px-5 pt-6 pb-3 bg-gradient-to-b from-[#1E2024]/85 to-transparent">
         <div className="flex items-center gap-2 text-xs font-medium text-white/80">
-          <ShieldCheck className="h-4 w-4 text-white/90" />
-          <span>Chamada Institucional SIGRE, Encriptada ponto-a-ponto</span>
+          <SigreIcon name="verified_user" size={16} className="text-white/90" />
+          <span>Chamada institucional encriptada</span>
         </div>
         {phase === 'connected' && (
           <span className="rounded-full bg-white/15 px-3 py-1 text-xs font-bold tabular-nums">
@@ -545,10 +604,10 @@ export const CallOverlayModal: React.FC<CallOverlayModalProps> = ({
                   src={session.peer.avatarUrl}
                   alt={session.peer.name}
                   referrerPolicy="no-referrer"
-                  className="h-28 w-28 rounded-full object-cover border-4 border-white/20 shadow-2xl"
+                  className="h-28 w-28 rounded-full object-cover border-4 border-white/20 shadow-[var(--shadow-soft-modal)]"
                 />
               ) : (
-                <div className="flex h-28 w-28 items-center justify-center rounded-full bg-[#E05A4F] text-3xl font-bold text-white border-4 border-white/20 shadow-2xl">
+                <div className="flex h-28 w-28 items-center justify-center rounded-full bg-[#E05A4F] text-3xl font-bold text-white border-4 border-white/20 shadow-[var(--shadow-soft-modal)]">
                   {getInitials(session.peer.name)}
                 </div>
               )}
@@ -577,14 +636,26 @@ export const CallOverlayModal: React.FC<CallOverlayModalProps> = ({
         )}
 
         {mediaError && (
-          <div className="mt-4 max-w-sm rounded-2xl bg-red-500/20 border border-red-400/40 px-4 py-2.5 text-xs text-red-100">
-            {mediaError}
+          <div className="mt-4 max-w-sm rounded-[20px] bg-[#E05A4F]/20 border border-[#E05A4F]/40 px-4 py-3 text-xs text-[#FDECEB] space-y-2.5 text-center">
+            <p className="leading-relaxed">{mediaError}</p>
+            <div className="flex justify-center">
+              <ActionProgressButton
+                size="sm"
+                variant="primary"
+                icon="refresh"
+                busyLabel="A verificar..."
+                onClick={handleRetryMediaPermissions}
+                className="min-h-[44px]"
+              >
+                Tentar novamente
+              </ActionProgressButton>
+            </div>
           </div>
         )}
 
         {/* PiP local camera preview */}
         {isVideo && !isCameraOff && (
-          <div className="absolute right-5 bottom-6 h-40 w-28 overflow-hidden rounded-2xl border-2 border-white/30 bg-slate-900 shadow-2xl">
+          <div className="absolute right-5 bottom-6 h-40 w-28 overflow-hidden rounded-[16px] border-2 border-white/30 bg-[#1E2024] shadow-[var(--shadow-soft-modal)]">
             <video
               ref={localVideoRef}
               autoPlay
@@ -596,17 +667,20 @@ export const CallOverlayModal: React.FC<CallOverlayModalProps> = ({
         )}
       </div>
 
-      {/* Bottom native control bar */}
-      <div className="relative z-10 flex items-center justify-center gap-4 sm:gap-5 px-5 pb-[max(2.5rem,env(safe-area-inset-bottom))] pt-4 bg-gradient-to-t from-slate-950/90 to-transparent">
+      {/* Bottom native control bar — exact width on < sm: 4×48 + 56 + 4×10 + 2×12 = 312px <= 360px */}
+      <div className="relative z-10 flex items-center justify-center gap-2.5 sm:gap-5 px-3 sm:px-5 pb-[max(2.5rem,env(safe-area-inset-bottom))] pt-4 bg-gradient-to-t from-[#1E2024]/90 to-transparent">
         {phase === 'incoming' ? (
           <>
             <button
               type="button"
-              onClick={() => finishCall('declined', true)}
-              className="flex flex-col items-center gap-2"
+              onClick={() => {
+                triggerHaptic('warning');
+                finishCall('declined', true);
+              }}
+              className="flex flex-col items-center gap-2 active:scale-[0.97] transition-transform"
             >
-              <span className="flex h-16 w-16 items-center justify-center rounded-full bg-red-600 text-white shadow-lg hover:bg-red-500 active:scale-95 transition-all">
-                <PhoneOff className="h-7 w-7" />
+              <span className="flex h-14 w-14 sm:h-16 sm:w-16 items-center justify-center rounded-full bg-[#E05A4F] text-white shadow-[var(--shadow-soft-cta)] hover:bg-[#C94237] active:scale-[0.97] transition-all">
+                <SigreIcon name="call_end" size={24} filled />
               </span>
               <span className="text-xs font-semibold text-white/85">Recusar</span>
             </button>
@@ -614,10 +688,10 @@ export const CallOverlayModal: React.FC<CallOverlayModalProps> = ({
             <button
               type="button"
               onClick={handleAcceptIncoming}
-              className="flex flex-col items-center gap-2"
+              className="flex flex-col items-center gap-2 active:scale-[0.97] transition-transform"
             >
-              <span className="flex h-16 w-16 items-center justify-center rounded-full bg-[#232529] ring-2 ring-white/25 text-white shadow-lg hover:bg-[#383B42] active:scale-95 transition-all">
-                {isVideo ? <Video className="h-7 w-7" /> : <Phone className="h-7 w-7" />}
+              <span className="flex h-14 w-14 sm:h-16 sm:w-16 items-center justify-center rounded-full bg-[#1E2024] ring-2 ring-white/25 text-white shadow-[var(--shadow-soft-card)] hover:bg-[#383B42] active:scale-[0.97] transition-all">
+                {isVideo ? <SigreIcon name="videocam" size={24} filled /> : <SigreIcon name="call" size={24} filled />}
               </span>
               <span className="text-xs font-semibold text-white/85">Aceitar</span>
             </button>
@@ -629,11 +703,11 @@ export const CallOverlayModal: React.FC<CallOverlayModalProps> = ({
               onClick={handleToggleMute}
               aria-label={isMuted ? 'Activar microfone' : 'Silenciar microfone'}
               title={isMuted ? 'Activar microfone' : 'Silenciar'}
-              className={`flex h-14 w-14 items-center justify-center rounded-full transition-all active:scale-95 ${
-                isMuted ? 'bg-white text-slate-900' : 'bg-white/15 text-white hover:bg-white/25'
+              className={`flex h-12 w-12 sm:h-14 sm:w-14 shrink-0 items-center justify-center rounded-full transition-all active:scale-[0.97] ${
+                isMuted ? 'bg-white text-[#1E2024]' : 'bg-white/15 text-white hover:bg-white/25'
               }`}
             >
-              {isMuted ? <MicOff className="h-6 w-6" /> : <Mic className="h-6 w-6" />}
+              {isMuted ? <SigreIcon name="mic_off" size={20} /> : <SigreIcon name="mic" size={20} />}
             </button>
 
             {isVideo && (
@@ -643,11 +717,11 @@ export const CallOverlayModal: React.FC<CallOverlayModalProps> = ({
                   onClick={handleToggleCamera}
                   aria-label={isCameraOff ? 'Ligar câmara' : 'Desligar câmara'}
                   title={isCameraOff ? 'Ligar câmara' : 'Desligar câmara'}
-                  className={`flex h-14 w-14 items-center justify-center rounded-full transition-all active:scale-95 ${
-                    isCameraOff ? 'bg-white text-slate-900' : 'bg-white/15 text-white hover:bg-white/25'
+                  className={`flex h-12 w-12 sm:h-14 sm:w-14 shrink-0 items-center justify-center rounded-full transition-all active:scale-[0.97] ${
+                    isCameraOff ? 'bg-white text-[#1E2024]' : 'bg-white/15 text-white hover:bg-white/25'
                   }`}
                 >
-                  {isCameraOff ? <VideoOff className="h-6 w-6" /> : <Video className="h-6 w-6" />}
+                  {isCameraOff ? <SigreIcon name="videocam_off" size={20} /> : <SigreIcon name="videocam" size={20} />}
                 </button>
 
                 <button
@@ -660,9 +734,9 @@ export const CallOverlayModal: React.FC<CallOverlayModalProps> = ({
                       : 'Alternar para câmara frontal'
                   }
                   title="Alternar câmara frontal / traseira"
-                  className="flex h-14 w-14 items-center justify-center rounded-full bg-white/15 text-white hover:bg-white/25 active:scale-95 disabled:opacity-40 transition-all"
+                  className="flex h-12 w-12 sm:h-14 sm:w-14 shrink-0 items-center justify-center rounded-full bg-white/15 text-white hover:bg-white/25 active:scale-[0.97] disabled:opacity-40 transition-all"
                 >
-                  <SwitchCamera className="h-6 w-6" />
+                  <SigreIcon name="flip_camera_ios" size={20} />
                 </button>
               </>
             )}
@@ -673,26 +747,27 @@ export const CallOverlayModal: React.FC<CallOverlayModalProps> = ({
               aria-pressed={isSpeakerOn}
               aria-label={isSpeakerOn ? 'Mudar para auricular' : 'Ativar altifalante'}
               title={isSpeakerOn ? 'Altifalante ativo' : 'Modo auricular'}
-              className={`flex h-14 w-14 items-center justify-center rounded-full transition-all active:scale-95 ${
-                isSpeakerOn ? 'bg-white text-slate-900' : 'bg-white/15 text-white hover:bg-white/25'
+              className={`flex h-12 w-12 sm:h-14 sm:w-14 shrink-0 items-center justify-center rounded-full transition-all active:scale-[0.97] ${
+                isSpeakerOn ? 'bg-white text-[#1E2024]' : 'bg-white/15 text-white hover:bg-white/25'
               }`}
             >
-              {isSpeakerOn ? <Volume2 className="h-6 w-6" /> : <VolumeX className="h-6 w-6" />}
+              {isSpeakerOn ? <SigreIcon name="volume_up" size={20} /> : <SigreIcon name="volume_off" size={20} />}
             </button>
 
             <button
               type="button"
-              onClick={() =>
+              onClick={() => {
+                triggerHaptic('warning');
                 finishCall(
                   phase === 'connected' ? 'completed' : 'cancelled',
                   true
-                )
-              }
+                );
+              }}
               aria-label="Terminar chamada"
               title="Terminar chamada"
-              className="flex h-16 w-16 items-center justify-center rounded-full bg-red-600 text-white shadow-xl hover:bg-red-500 active:scale-95 transition-all"
+              className="flex h-14 w-14 sm:h-16 sm:w-16 shrink-0 items-center justify-center rounded-full bg-[#E05A4F] text-white shadow-[var(--shadow-soft-cta)] hover:bg-[#C94237] active:scale-[0.97] transition-all"
             >
-              <PhoneOff className="h-7 w-7" />
+              <SigreIcon name="call_end" size={24} filled />
             </button>
           </>
         )}

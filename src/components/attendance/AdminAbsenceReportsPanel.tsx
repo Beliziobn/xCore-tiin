@@ -37,7 +37,7 @@ function getStatusVisual(status: AbsenceReportStatus): {
     return { label: 'Homologado (Visto)', textClass: 'text-[#232529]', Icon: CheckCircle2 };
   }
   if (status === 'devolvido') {
-    return { label: 'Devolvido à Escola', textClass: 'text-[#f75142]', Icon: RotateCcw };
+    return { label: 'Devolvido à Escola', textClass: 'text-[#E05A4F]', Icon: RotateCcw };
   }
   return { label: 'Aguardando Visto', textClass: 'text-[#6E6E73]', Icon: Clock };
 }
@@ -197,7 +197,7 @@ export const AdminAbsenceReportsPanel: React.FC<AdminAbsenceReportsPanelProps> =
         </div>
         <div className="p-4 sm:p-5">
           <div className="text-xs text-[#6E6E73]">Devolvidos</div>
-          <div className="text-2xl font-bold text-[#f75142] mt-1">{counts.devolvido}</div>
+          <div className="text-2xl font-bold text-[#E05A4F] mt-1">{counts.devolvido}</div>
           <div className="text-[11px] text-[#6E6E73] mt-0.5">Em esclarecimento na escola</div>
         </div>
       </div>
@@ -401,7 +401,7 @@ export const AdminAbsenceReportsPanel: React.FC<AdminAbsenceReportsPanelProps> =
                   type="button"
                   onClick={() => handleDecision('devolvido')}
                   disabled={isReviewing}
-                  className="h-10 px-4 rounded-lg border border-[#FCA5A5] bg-white hover:bg-[#FEF2F2] text-[#DC2626] text-xs font-semibold inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-50"
+                  className="h-10 px-4 rounded-lg border border-[#FDECEB] bg-white hover:bg-[#FDECEB] text-[#C94237] text-xs font-semibold inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-50"
                 >
                   <RotateCcw className="w-3.5 h-3.5" />
                   Devolver para Esclarecimento
@@ -497,7 +497,7 @@ export const AdminAbsenceReportsPanel: React.FC<AdminAbsenceReportsPanelProps> =
                           <td className="py-2.5 px-3 text-[#4B5563]">{row.shift}</td>
                           <td className="py-2.5 px-3 text-[#4B5563]">{formatDatePtShort(row.date)}</td>
                           <td className="py-2.5 px-3 font-semibold">
-                            <span className={row.justified ? 'text-[#232529]' : 'text-[#f75142]'}>
+                            <span className={row.justified ? 'text-[#232529]' : 'text-[#E05A4F]'}>
                               {row.justified ? 'Justificada' : 'Injustificada'}
                             </span>
                           </td>

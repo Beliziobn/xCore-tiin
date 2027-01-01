@@ -7,6 +7,7 @@ import {
 } from './firestoreSync';
 import { areSameCanonicalSchool, isPlaceholderSchoolName, resolveCanonicalSchool } from './schoolMatcher';
 import { postSigreBroadcast } from './realtimeBroadcast';
+import { supabaseDeleteConfirmed } from './supabaseSync';
 import {
   getStudentsForTurma,
   normalizeClasseName,
@@ -1770,6 +1771,65 @@ export async function saveTeacherMiniPautaAsync(
 }
 
 /**
+ * Restaura um snapshot anterior de uma mini-pauta (usado pelo botão "Desfazer" de 8s).
+ * Se `previousRecord` existir, repõe exactas as notas anteriores; se for null, remove o registo recém-criado.
+ */
+export async function restoreMiniPautaSnapshotAsync(params: {
+  previousRecord: TeacherMiniPautaRecord | null;
+  savedRecordId: string;
+}): Promise<CloudWriteResult> {
+  const current = getStoredMiniPautas();
+  const nowTs = Date.now();
+  const nowIso = new Date(nowTs).toISOString();
+
+  if (params.previousRecord) {
+    const restoredRecord: TeacherMiniPautaRecord = {
+      ...JSON.parse(JSON.stringify(params.previousRecord)),
+      updatedAt: nowIso,
+      _updatedAt: nowTs,
+    };
+    const filtered = current.filter(
+      (item) =>
+        item.id !== restoredRecord.id &&
+        item.id !== params.savedRecordId &&
+        !isSameMiniPautaTarget(item, restoredRecord)
+    );
+    const next = [restoredRecord, ...filtered];
+    if (typeof window !== 'undefined' && typeof localStorage !== 'undefined') {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+        postSigreBroadcast({
+          type: 'MINI_PAUTAS_UPDATED',
+          id: restoredRecord.id,
+          timestamp: nowTs,
+        });
+        window.dispatchEvent(new CustomEvent('sigre-minipautas-updated'));
+      } catch {}
+    }
+    return await saveMiniPautaToFirestore(restoredRecord);
+  }
+
+  const remaining = current.filter((item) => item.id !== params.savedRecordId);
+  if (typeof window !== 'undefined' && typeof localStorage !== 'undefined') {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(remaining));
+      postSigreBroadcast({
+        type: 'MINI_PAUTAS_UPDATED',
+        id: params.savedRecordId,
+        timestamp: nowTs,
+      });
+      window.dispatchEvent(new CustomEvent('sigre-minipautas-updated'));
+    } catch {}
+  }
+  try {
+    await supabaseDeleteConfirmed('grades', params.savedRecordId, { recordTombstone: false });
+  } catch (err) {
+    console.warn('[MiniPautaStorage] Aviso ao reverter mini-pauta recém-criada na nuvem:', err);
+  }
+  return { ok: true, id: params.savedRecordId };
+}
+
+/**
  * Grava múltiplas mini-pautas (ex.: várias disciplinas no Perfil do Aluno)
  * enviando um ÚNICO pedido em lote ao Supabase em vez de dezenas de chamadas individuais.
  */
@@ -2412,7 +2472,8 @@ export function consolidateTurmaPauta(
 }
 
 async function getJsPDFCtor(): Promise<any> {
-  const mod: any = await import('jspdf');
+  const { loadJsPdfSafe } = await import('./safeDynamicImport');
+  const mod: any = await loadJsPdfSafe();
   const jsPDF = mod?.jsPDF || mod?.default || mod;
   if (typeof jsPDF?.jsPDF === 'function') return jsPDF.jsPDF;
   if (typeof jsPDF === 'function') return jsPDF;

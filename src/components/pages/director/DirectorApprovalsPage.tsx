@@ -9,7 +9,7 @@ import type {
 } from '../../../types';
 import type { CloudPageCursor } from '../../../utils/firestoreSync';
 import { PaginationControls } from '../../PaginationControls';
-import { getPendingApplications, approveApplication, rejectApplication, resolveSchoolDirectorName, isSchoolDirectorApproval, schoolsMatch, deduplicateApplicationsList, syncApplicationsFromServer, syncArchivedApplicationsPage } from '../../../utils/authApprovalStorage';
+import { getPendingApplications, approveApplicationAsync, rejectApplicationAsync, resolveSchoolDirectorName, isSchoolDirectorApproval, schoolsMatch, deduplicateApplicationsList, syncApplicationsFromServer, syncArchivedApplicationsPage } from '../../../utils/authApprovalStorage';
 import { PAGINATION_PAGE_SIZE } from '../../../utils/firestoreSync';
 import { isSubdirectorOrNonTeachingRole, saveTeacher } from '../../../utils/teacherStorage';
 import { saveStudent } from '../../../utils/studentStorage';
@@ -249,7 +249,7 @@ export const DirectorApprovalsPage: React.FC<DirectorApprovalsPageProps> = ({
   };
 
   // Confirm Approval
-  const handleConfirmApprove = () => {
+  const handleConfirmApprove = async () => {
     if (!appToApprove) return;
     setIsSubmitting(true);
 
@@ -276,7 +276,7 @@ export const DirectorApprovalsPage: React.FC<DirectorApprovalsPageProps> = ({
         appToApprove.approverDirectorName ||
         resolveSchoolDirectorName(null, appToApprove.schoolName || schoolName) ||
         directorName;
-      const res = approveApplication(appToApprove.id, effectiveDirectorName, compData);
+      const res = await approveApplicationAsync(appToApprove.id, effectiveDirectorName, compData);
       if (res.success && res.app) {
         const updated = res.app;
         loadApplications();
@@ -449,12 +449,12 @@ export const DirectorApprovalsPage: React.FC<DirectorApprovalsPageProps> = ({
   };
 
   // Confirm Rejection
-  const handleConfirmReject = () => {
+  const handleConfirmReject = async () => {
     if (!appToReject || !rejectReason.trim()) return;
     setIsSubmitting(true);
 
     try {
-      const res = rejectApplication(appToReject.id, rejectReason.trim(), directorName);
+      const res = await rejectApplicationAsync(appToReject.id, rejectReason.trim(), directorName);
       if (res.success) {
         loadApplications();
         const notify = showToast || ((msg: string) => showGlobalSaveToast('info', msg));
@@ -538,7 +538,7 @@ export const DirectorApprovalsPage: React.FC<DirectorApprovalsPageProps> = ({
                   onClick={() => setStatusFilter(tab.key as any)}
                   className={`px-3.5 py-2 rounded-full text-xs font-semibold transition-all whitespace-nowrap cursor-pointer ${
                     statusFilter === tab.key
-                      ? "bg-[#E05A4F] text-white shadow-[0_4px_12px_rgba(247,81,66,0.22)]"
+                      ? "bg-[#E05A4F] text-white shadow-[0_4px_12px_rgba(224, 90, 79,0.22)]"
                       : "bg-[#F3F5F8] text-[#383B42] hover:bg-[#E8E8ED] hover:text-[#232529]"
                   }`}
                 >

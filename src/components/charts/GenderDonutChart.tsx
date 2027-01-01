@@ -1,7 +1,6 @@
 import React, { useMemo, useState } from 'react';
-import { motion } from 'motion/react';
 import { ChartHeader } from './ChartHeader';
-import { SigreIcon } from '../ui/SigreIcon';
+import { useCountUp } from './useCountUp';
 
 interface GenderDonutChartProps {
   femaleCount: number;
@@ -15,24 +14,21 @@ interface GenderDonutChartProps {
 
 const GENDER_COLORS = {
   female: '#E05A4F',
-  male: '#232529',
+  male: '#1E2024',
 };
 
-const RADIUS = 81;
+const RADIUS = 76;
 const CIRCUMFERENCE = 2 * Math.PI * RADIUS;
 
 export const GenderDonutChart: React.FC<GenderDonutChartProps> = ({
   femaleCount = 0,
   maleCount = 0,
   totalCount,
-  title = 'Distribuição por Género',
-  badgeText = 'Alunos',
-  subtitle = 'Composição do corpo discente por género',
+  title = 'Género',
   onSelectGender,
 }) => {
   const [hoveredIndex, setHoveredIndex] = useState<number | null>(null);
   const [selectedGender, setSelectedGender] = useState<'Feminino' | 'Masculino' | null>(null);
-  const [displayUnit, setDisplayUnit] = useState<'percent' | 'count'>('percent');
 
   const safeFemaleCount = Math.max(0, Number(femaleCount ?? 0));
   const safeMaleCount = Math.max(0, Number(maleCount ?? 0));
@@ -69,14 +65,15 @@ export const GenderDonutChart: React.FC<GenderDonutChartProps> = ({
         ? data.findIndex((d) => d.name === selectedGender)
         : null;
   const activeItem = activeIdx !== null && activeIdx >= 0 ? data[activeIdx] : null;
-  const hoveredItem = hoveredIndex !== null ? data[hoveredIndex] : null;
+
+  const centerTarget = activeItem ? activeItem.percent : calculatedTotal;
+  const animatedCenter = useCountUp(centerTarget, 650);
 
   const handleGenderClick = (gender: 'Feminino' | 'Masculino') => {
-    setSelectedGender(selectedGender === gender ? null : gender);
+    setSelectedGender((prev) => (prev === gender ? null : gender));
     onSelectGender?.(gender);
   };
 
-  // Compute native SVG ring arc geometry (safe for 0%, 100%, and split ratios)
   const segments = useMemo(() => {
     if (sumCounts <= 0) return [];
     const nonZero = data.filter((d) => d.value > 0);
@@ -92,7 +89,7 @@ export const GenderDonutChart: React.FC<GenderDonutChartProps> = ({
       ];
     }
 
-    const gapPx = 12;
+    const gapPx = 10;
     let currentAngleDeg = -90;
     return data.map((item, idx) => {
       const ratio = item.value / sumCounts;
@@ -110,104 +107,59 @@ export const GenderDonutChart: React.FC<GenderDonutChartProps> = ({
   }, [data, sumCounts]);
 
   return (
-    <motion.div
-      initial={{ opacity: 0, y: 14 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
-      className="bg-white rounded-[28px] p-5 sm:p-6 shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] flex flex-col justify-between relative"
-    >
+    <div className="bg-white rounded-[24px] p-5 sm:p-6 border border-[#E8E8ED] flex flex-col justify-between h-full">
       <ChartHeader
         title={title}
-        badgeText={badgeText}
-        subtitle={subtitle}
-        icon={<SigreIcon name="group" size={16} className="text-[#232529]" />}
-        highlightMetric={{
-          value: calculatedTotal.toLocaleString('pt-AO'),
-          status: `${femalePercent}% F, ${malePercent}% M`,
-          trend: 'neutral',
-        }}
-        segmentedControl={{
-          options: ['% Taxa', 'N.º Alunos'],
-          selected: displayUnit === 'percent' ? '% Taxa' : 'N.º Alunos',
-          onChange: (val) => setDisplayUnit(val === '% Taxa' ? 'percent' : 'count'),
-        }}
+        highlightMetric={{ value: calculatedTotal.toLocaleString('pt-AO') }}
       />
 
-      {/* Native SVG Donut with animated dashed track & breathing halo */}
-      <div className="relative h-60 w-full flex items-center justify-center my-2">
-        {hoveredItem && (
-          <div className="absolute top-1 left-1/2 -translate-x-1/2 z-10 bg-[#232529] text-white px-3.5 py-2 rounded-[16px] shadow-[var(--shadow-soft-hover)] text-xs pointer-events-none whitespace-nowrap">
-            <div className="flex items-center gap-2">
-              <span
-                className="w-2.5 h-2.5 rounded-full shrink-0"
-                style={{ backgroundColor: hoveredItem.color }}
-              />
-              <span className="font-semibold text-white">{hoveredItem.name}:</span>
-              <span className="font-semibold text-white tabular-nums">
-                {hoveredItem.value.toLocaleString('pt-AO')} ({hoveredItem.percent}%)
-              </span>
-            </div>
-          </div>
-        )}
-
+      {/* Donut fino monocromático com arco animado (780ms) */}
+      <div className="relative h-48 w-full flex items-center justify-center my-1">
         <svg
-          className="w-full h-full max-w-[240px] max-h-[240px] overflow-visible"
-          viewBox="0 0 240 240"
+          className="w-full h-full max-w-[196px] max-h-[196px] overflow-visible"
+          viewBox="0 0 200 200"
+          preserveAspectRatio="xMidYMid meet"
           role="img"
           aria-label={`${title}: ${femalePercent}% Feminino, ${malePercent}% Masculino`}
         >
-          {/* Outer dashed guide track */}
           <circle
-            cx="120"
-            cy="120"
-            r="102"
-            fill="none"
-            stroke="#E8E8ED"
-            strokeWidth="1.25"
-            strokeDasharray="4 5"
-            className="sigre-dash-alive pointer-events-none"
-          />
-          {/* Inner breathing halo */}
-          <circle
-            cx="120"
-            cy="120"
-            r="60"
-            fill="none"
-            stroke="#F3F5F8"
-            strokeWidth="2"
-            className="sigre-center-halo pointer-events-none"
-            style={{ transformOrigin: '120px 120px' }}
-          />
-          {/* Base neutral track when total is zero */}
-          <circle
-            cx="120"
-            cy="120"
+            cx="100"
+            cy="100"
             r={RADIUS}
             fill="none"
             stroke="#F3F5F8"
-            strokeWidth="22"
+            strokeWidth="14"
           />
 
-          {/* Interactive Donut Arcs */}
           {segments.map((seg) => {
             const isSelected = selectedGender === seg.name;
             const isHighlighted = activeIdx === seg.idx;
+            const isDimmed = activeIdx !== null && activeIdx !== seg.idx;
+            const arcOffset = CIRCUMFERENCE - seg.dashLength;
+
             return (
               <circle
                 key={seg.name}
-                cx="120"
-                cy="120"
+                cx="100"
+                cy="100"
                 r={RADIUS}
                 fill="none"
                 stroke={seg.color}
-                strokeWidth={isSelected || isHighlighted ? 25 : 22}
+                strokeWidth={isSelected || isHighlighted ? 16 : 14}
                 strokeLinecap={segments.length === 1 ? 'butt' : 'round'}
-                strokeDasharray={`${seg.dashLength} ${CIRCUMFERENCE}`}
-                transform={`rotate(${seg.startAngleDeg} 120 120)`}
-                className="transition-all duration-300 cursor-pointer"
-                style={{
-                  opacity: selectedGender && !isSelected ? 0.35 : 1,
-                }}
+                strokeDasharray={CIRCUMFERENCE}
+                strokeDashoffset={arcOffset}
+                transform={`rotate(${seg.startAngleDeg} 100 100)`}
+                className="sigre-donut-alive cursor-pointer"
+                style={
+                  {
+                    '--sigre-arc-total': CIRCUMFERENCE,
+                    '--sigre-arc-target': arcOffset,
+                    animationDelay: `${seg.idx * 90}ms`,
+                    opacity: isDimmed ? 0.34 : 1,
+                    transition: 'stroke-width 220ms cubic-bezier(0.22, 1, 0.36, 1), opacity 220ms ease-out',
+                  } as React.CSSProperties
+                }
                 onMouseEnter={() => setHoveredIndex(seg.idx)}
                 onMouseLeave={() => setHoveredIndex(null)}
                 onClick={() => handleGenderClick(seg.name)}
@@ -216,77 +168,47 @@ export const GenderDonutChart: React.FC<GenderDonutChartProps> = ({
           })}
         </svg>
 
-        {/* Center Readout */}
-        <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
-          <span className="text-[11px] font-medium text-[#6E6E73]">
-            {activeItem ? activeItem.name : 'Total alunos'}
-          </span>
-          <span className="text-[28px] font-semibold text-[#232529] tracking-[-0.03em] tabular-nums leading-tight mt-0.5 transition-all duration-300">
+        <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none text-center">
+          <span className="text-[26px] font-semibold text-[#1E2024] tracking-[-0.03em] tabular-nums leading-none">
             {activeItem
-              ? displayUnit === 'percent'
-                ? `${activeItem.percent}%`
-                : activeItem.value.toLocaleString('pt-AO')
-              : calculatedTotal.toLocaleString('pt-AO')}
+              ? `${Math.round(animatedCenter)}%`
+              : Math.round(animatedCenter).toLocaleString('pt-AO')}
           </span>
-          <span className="text-[11px] font-medium text-[#6E6E73] flex items-center gap-1.5 mt-0.5">
-            <span className="w-1.5 h-1.5 rounded-full bg-[#E05A4F] sigre-line-alive" />
-            {selectedGender ? 'Clique p/ limpar' : 'Activos no ano'}
+          <span className="text-[11px] font-medium text-[#6E6E73] mt-1">
+            {activeItem ? activeItem.shortLabel : 'Total'}
           </span>
         </div>
       </div>
 
-      {/* Structured Legend */}
-      <div className="pt-3 border-t border-[#E8E8ED] grid grid-cols-2 gap-3">
+      {/* Legenda plana de uma linha */}
+      <div className="pt-3 mt-2 border-t border-[#E8E8ED] flex items-center justify-between gap-3">
         {data.map((item, idx) => {
-          const isSelected = selectedGender === item.name;
           const isHighlighted = activeIdx === idx;
+          const isDimmed = activeIdx !== null && !isHighlighted;
           return (
             <button
               key={item.name}
               type="button"
-              className={`p-3 rounded-[18px] text-left border-0 transition-all duration-200 cursor-pointer ${
-                isSelected
-                  ? 'bg-[#F3F5F8] ring-1 ring-[#232529]/15'
-                  : isHighlighted
-                    ? 'bg-[#F3F5F8]'
-                    : 'bg-[#F8F9FA] hover:bg-[#F3F5F8]'
-              }`}
               onClick={() => handleGenderClick(item.name)}
               onMouseEnter={() => setHoveredIndex(idx)}
               onMouseLeave={() => setHoveredIndex(null)}
+              className="inline-flex items-center gap-1.5 text-[11px] bg-transparent border-0 p-0 cursor-pointer transition-opacity duration-200 tabular-nums"
+              style={{ opacity: isDimmed ? 0.35 : 1 }}
             >
-              <div className="flex items-center justify-between mb-1">
-                <span className="inline-flex items-center gap-1.5 min-w-0">
-                  <span
-                    className="w-2.5 h-2.5 rounded-full shrink-0"
-                    style={{ backgroundColor: item.color }}
-                  />
-                  <span className="text-xs font-semibold text-[#232529] truncate">
-                    {item.shortLabel}
-                  </span>
-                </span>
-                <span className="text-xs font-semibold text-[#232529] tabular-nums">
-                  {displayUnit === 'percent' ? `${item.percent}%` : item.value.toLocaleString('pt-AO')}
-                </span>
-              </div>
-
-              <div className="text-[11px] text-[#6E6E73] mb-2 tabular-nums">
-                {item.value.toLocaleString('pt-AO')} inscritos
-              </div>
-
-              <div className="w-full bg-[#E8E8ED] h-1.5 rounded-full overflow-hidden">
-                <motion.div
-                  initial={{ width: 0 }}
-                  animate={{ width: `${item.percent}%` }}
-                  transition={{ duration: 0.85, delay: 0.15 + idx * 0.1, ease: [0.22, 1, 0.36, 1] }}
-                  className="h-full rounded-full sigre-progress-sheen"
-                  style={{ backgroundColor: item.color }}
-                />
-              </div>
+              <span
+                className="w-2 h-2 rounded-full shrink-0"
+                style={{ backgroundColor: item.color }}
+              />
+              <span className={isHighlighted ? 'font-semibold text-[#1E2024]' : 'font-medium text-[#6E6E73]'}>
+                {item.shortLabel}
+              </span>
+              <span className="font-semibold text-[#1E2024]">
+                {item.percent}%
+              </span>
             </button>
           );
         })}
       </div>
-    </motion.div>
+    </div>
   );
 };

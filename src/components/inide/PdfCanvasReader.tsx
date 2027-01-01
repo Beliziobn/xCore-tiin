@@ -317,7 +317,7 @@ export const PdfCanvasReader: React.FC<PdfCanvasReaderProps> = ({
       <div
         className={`rounded-[24px] bg-white border border-black/[0.06] p-8 sm:p-12 text-center flex flex-col items-center justify-center min-h-[340px] ${className}`}
       >
-        <div className="w-14 h-14 rounded-2xl bg-[#F2F2F7] text-[#f75142] flex items-center justify-center mb-4">
+        <div className="w-14 h-14 rounded-2xl bg-[#F2F2F7] text-[#E05A4F] flex items-center justify-center mb-4">
           <FileWarning className="w-7 h-7" />
         </div>
         <h3 className="text-base sm:text-lg font-semibold text-[#232529] mb-1.5">
@@ -331,7 +331,7 @@ export const PdfCanvasReader: React.FC<PdfCanvasReaderProps> = ({
           <button
             type="button"
             onClick={onRequestUpload}
-            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-[#f75142] text-white text-sm font-semibold hover:bg-[#e04133] transition-colors cursor-pointer"
+            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-[#E05A4F] text-white text-sm font-semibold hover:bg-[#C94237] transition-colors cursor-pointer"
           >
             Carregar ou Importar PDF
           </button>
@@ -454,7 +454,7 @@ export const PdfCanvasReader: React.FC<PdfCanvasReaderProps> = ({
               type="button"
               onClick={() => setFullscreen(!isFs)}
               className={`w-8 h-8 rounded-full flex items-center justify-center transition-colors cursor-pointer ${
-                isFs ? 'bg-[#f75142] text-white hover:bg-[#e04133]' : 'hover:bg-[#F2F2F7]'
+                isFs ? 'bg-[#E05A4F] text-white hover:bg-[#C94237]' : 'hover:bg-[#F2F2F7]'
               }`}
               title={isFs ? 'Sair de ecrã inteiro (Esc)' : 'Ecrã inteiro'}
               aria-label={isFs ? 'Sair de ecrã inteiro' : 'Ecrã inteiro'}
@@ -469,8 +469,8 @@ export const PdfCanvasReader: React.FC<PdfCanvasReaderProps> = ({
         <div
           className={`flex flex-wrap items-center justify-between gap-2 px-3 sm:px-4 py-2 text-xs font-medium border-b ${
             isFs
-              ? 'bg-[#3a1f1d] border-[#f75142]/40 text-white'
-              : 'bg-[#fff5f4] border-[#f75142]/20 text-[#c83a2d]'
+              ? 'bg-[#1E2024] border-[#E05A4F]/40 text-white'
+              : 'bg-[#FDECEB] border-[#E05A4F]/20 text-[#C94237]'
           }`}
         >
           <span>{downloadError}</span>
@@ -504,14 +504,14 @@ export const PdfCanvasReader: React.FC<PdfCanvasReaderProps> = ({
       >
         {loading && (
           <div className="absolute inset-0 flex flex-col items-center justify-center gap-2.5 bg-white/70 backdrop-blur-[2px] z-10 text-[#232529]">
-            <Loader2 className="w-6 h-6 animate-spin text-[#f75142]" />
+            <Loader2 className="w-6 h-6 animate-spin text-[#E05A4F]" />
             <span className="text-xs sm:text-sm font-medium">A abrir {title}...</span>
           </div>
         )}
 
         {errorMsg && !loading && (
           <div className="my-auto max-w-md rounded-2xl bg-white p-6 text-center shadow-sm border border-black/[0.06] text-[#232529]">
-            <FileWarning className="w-8 h-8 text-[#f75142] mx-auto mb-2.5" />
+            <FileWarning className="w-8 h-8 text-[#E05A4F] mx-auto mb-2.5" />
             <p className="text-sm font-medium mb-4">{errorMsg}</p>
             <div className="flex flex-wrap items-center justify-center gap-2">
               <button

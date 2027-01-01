@@ -260,7 +260,7 @@ export const SchoolAnnouncementsReadingRoom: React.FC<SchoolAnnouncementsReading
               className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-full border border-black/[0.08] bg-white hover:bg-[#F5F5F7] text-xs font-semibold text-[#232529] transition-colors cursor-pointer"
             >
               <span
-                className={`w-1.5 h-1.5 rounded-full ${isCurrentRead ? 'bg-[#8E8E93]' : 'bg-[#f75142]'}`}
+                className={`w-1.5 h-1.5 rounded-full ${isCurrentRead ? 'bg-[#8E8E93]' : 'bg-[#E05A4F]'}`}
               />
               <span>{isCurrentRead ? 'Lido' : 'Não lido'}</span>
             </button>
@@ -268,7 +268,7 @@ export const SchoolAnnouncementsReadingRoom: React.FC<SchoolAnnouncementsReading
             <button
               type="button"
               onClick={() => void exportDemandEditalPdf(current)}
-              className="inline-flex items-center gap-1.5 h-9 px-4 rounded-full bg-[#f75142] hover:bg-[#e14334] text-white text-xs font-semibold transition-colors shadow-xs cursor-pointer"
+              className="inline-flex items-center gap-1.5 h-9 px-4 rounded-full bg-[#E05A4F] hover:bg-[#C94237] text-white text-xs font-semibold transition-colors shadow-xs cursor-pointer"
             >
               <FileDown className="w-3.5 h-3.5" />
               <span>Exportar PDF</span>
@@ -290,12 +290,12 @@ export const SchoolAnnouncementsReadingRoom: React.FC<SchoolAnnouncementsReading
                   type="button"
                   onClick={() => setSelectedIndex(idx)}
                   className={`w-full text-left p-4 transition-colors cursor-pointer ${
-                    active ? 'bg-[#fff5f4]' : 'hover:bg-[#FAFAFC]'
+                    active ? 'bg-[#FDECEB]' : 'hover:bg-[#FAFAFC]'
                   }`}
                 >
                   <div className="flex items-center justify-between gap-2 mb-1">
                     <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-[#6E6E73] tabular-nums">
-                      {unread && <span className="w-1.5 h-1.5 rounded-full bg-[#f75142]" />}
+                      {unread && <span className="w-1.5 h-1.5 rounded-full bg-[#E05A4F]" />}
                       {item.referenceCode}
                     </span>
                     <span className="text-[11px] text-[#8E8E93] tabular-nums">
@@ -339,14 +339,14 @@ export const SchoolAnnouncementsReadingRoom: React.FC<SchoolAnnouncementsReading
             {/* Barra inferior de cumprimento */}
             <div className="rounded-[22px] bg-white border border-black/[0.08] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div className="flex items-center gap-3 min-w-0">
-                <div className="w-10 h-10 rounded-xl bg-[#fff3f1] text-[#f75142] flex items-center justify-center shrink-0">
+                <div className="w-10 h-10 rounded-xl bg-[#FDECEB] text-[#E05A4F] flex items-center justify-center shrink-0">
                   <Mail className="w-5 h-5" />
                 </div>
                 <div className="min-w-0">
                   <p className="text-[11px] font-medium text-[#6E6E73]">Estado de Cumprimento</p>
                   <p
                     className={`text-sm font-bold ${
-                      effectiveStatus === 'concluido' ? 'text-[#232529]' : 'text-[#f75142]'
+                      effectiveStatus === 'concluido' ? 'text-[#232529]' : 'text-[#E05A4F]'
                     }`}
                   >
                     {STATUS_LABELS[effectiveStatus]}
@@ -387,7 +387,7 @@ export const SchoolAnnouncementsReadingRoom: React.FC<SchoolAnnouncementsReading
                         type="button"
                         disabled={updatingStatus}
                         onClick={() => void handleStatusUpdate('concluido')}
-                        className="inline-flex items-center gap-1.5 h-10 px-5 rounded-full bg-[#f75142] hover:bg-[#e14334] text-white text-xs sm:text-sm font-semibold transition-colors cursor-pointer disabled:opacity-60"
+                        className="inline-flex items-center gap-1.5 h-10 px-5 rounded-full bg-[#E05A4F] hover:bg-[#C94237] text-white text-xs sm:text-sm font-semibold transition-colors cursor-pointer disabled:opacity-60"
                       >
                         <CheckCircle2 className="w-4 h-4" />
                         <span>Confirmar Cumprimento</span>
@@ -413,7 +413,7 @@ export const SchoolAnnouncementsReadingRoom: React.FC<SchoolAnnouncementsReading
                     className={`inline-flex items-center gap-1.5 h-10 px-5 rounded-full text-xs sm:text-sm font-semibold transition-colors cursor-pointer ${
                       isCurrentRead
                         ? 'bg-[#F5F5F7] text-[#232529]'
-                        : 'bg-[#f75142] hover:bg-[#e14334] text-white'
+                        : 'bg-[#E05A4F] hover:bg-[#C94237] text-white'
                     }`}
                   >
                     <CheckCircle2 className="w-4 h-4" />

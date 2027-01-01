@@ -52,7 +52,7 @@ export const MobileFilterChips: React.FC<MobileFilterChipsProps> = ({
             ? 'bg-[var(--md-pill-active,#FDECEB)] border-[var(--md-accent-primary,#E05A4F)] text-[var(--md-pill-ink,#C94237)]'
             : 'bg-[var(--md-bg-base,#FFFFFF)] border-[var(--md-outline,#C4C7C5)] text-[var(--md-ink-primary,#1F1F1F)] hover:bg-[var(--md-surface-2,#F8F9FA)]'
           : hasFiltersActive
-          ? 'bg-[#f75142] border-[#f75142] text-white shadow-[0_4px_12px_rgba(247,81,66,0.24)]'
+          ? 'bg-[#E05A4F] border-[#E05A4F] text-white shadow-[0_4px_12px_rgba(224, 90, 79,0.24)]'
           : 'bg-white border-black/[0.06] text-[#383B42] shadow-[var(--shadow-soft-pill)] hover:bg-[#F8F9FA]'
       }`}
     >
@@ -97,7 +97,7 @@ export const MobileFilterChips: React.FC<MobileFilterChipsProps> = ({
                     ? 'bg-[var(--md-pill-active,#FDECEB)] border-[var(--md-accent-primary,#E05A4F)] text-[var(--md-pill-ink,#C94237)] font-semibold'
                     : 'bg-[var(--md-bg-base,#FFFFFF)] border-[var(--md-outline,#C4C7C5)] text-[var(--md-ink-primary,#1F1F1F)] hover:bg-[var(--md-surface-2,#F8F9FA)]'
                   : isActive
-                  ? 'bg-[#f75142] border-[#f75142] text-white shadow-[0_4px_12px_rgba(247,81,66,0.22)] font-semibold'
+                  ? 'bg-[#E05A4F] border-[#E05A4F] text-white shadow-[0_4px_12px_rgba(224, 90, 79,0.22)] font-semibold'
                   : 'bg-white border-black/[0.06] text-[#383B42] shadow-[var(--shadow-soft-pill)] hover:bg-[#F8F9FA]'
               }`}
             >

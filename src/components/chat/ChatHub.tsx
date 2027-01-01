@@ -2,6 +2,8 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useAppEnvironment } from '../../utils/appEnvironment';
 import { useModalStackEntry } from '../../utils/modalStack';
 import { acquireModalBodyScrollLock } from '../ui/SigrePrimitives';
+import { useSaveFeedback } from '../ui/SaveFeedbackProvider';
+import { triggerHaptic } from '../../utils/haptics';
 import type { UserAccount } from '../../types';
 import {
   type ChatActorProfile,
@@ -22,6 +24,8 @@ import {
   buildInstitutionalDirectory,
   clearOwnChatNote,
   collectRecentCallLogs,
+  deleteOwnChatMessage,
+  drainChatOutbox,
   ensureDirectConversation,
   fetchActiveChatNotes,
   fetchConversationsForUser,
@@ -35,6 +39,7 @@ import {
   getOnlineStatusVisibility,
   markConversationAsRead,
   publishChatNote,
+  restoreDeletedChatMessage,
   sendInstitutionalMessage,
   setChatNotificationPrefs,
   subscribeInstitutionalChatRealtime,
@@ -69,7 +74,19 @@ export const ChatHub: React.FC<ChatHubProps> = ({
   externalRealtimeManaged = false,
   onRequestStartCall,
 }) => {
+  const { notifyWarning, notifyInfo } = useSaveFeedback();
   const { isApk, isExe, isNativeAppShell, platformType } = useAppEnvironment();
+
+  const sanitizeHumanNotice = useCallback((rawMessage: string | undefined, fallback: string) => {
+    const clean = (rawMessage || '').trim();
+    if (
+      !clean ||
+      /supabase|rpc|pgrst|postgres|sql|42501|bucket|row-level|rls|networkerror|fetch/i.test(clean)
+    ) {
+      return fallback;
+    }
+    return clean;
+  }, []);
 
   const [viewportWidth, setViewportWidth] = useState<number>(() =>
     typeof window !== 'undefined' ? window.innerWidth : 1280
@@ -168,6 +185,9 @@ export const ChatHub: React.FC<ChatHubProps> = ({
 
   // Refrescar lista de conversas, notas e directório real do Supabase (zero reset local!)
   const refreshAll = useCallback(async () => {
+    if (typeof navigator === 'undefined' || navigator.onLine !== false) {
+      void drainChatOutbox();
+    }
     const [nextConvs, nextNotes, nextContacts] = await Promise.all([
       fetchConversationsForUser(currentActor),
       fetchActiveChatNotes(currentActor),
@@ -260,6 +280,12 @@ export const ChatHub: React.FC<ChatHubProps> = ({
       };
     }
 
+    const onOutboxMsgEvt = (evt: Event) => {
+      const detail = (evt as CustomEvent<{ message?: ChatMessageRecord }>).detail;
+      if (detail?.message) handleRealtimeMessage(detail.message);
+    };
+    window.addEventListener(CHAT_REALTIME_MESSAGE_EVENT, onOutboxMsgEvt);
+
     const sub = subscribeInstitutionalChatRealtime(currentActor, {
       onMessageUpsert: handleRealtimeMessage,
       onConversationChange: () => {
@@ -294,6 +320,7 @@ export const ChatHub: React.FC<ChatHubProps> = ({
     sendCallSignalRef.current = sub.sendCallSignal;
 
     return () => {
+      window.removeEventListener(CHAT_REALTIME_MESSAGE_EVENT, onOutboxMsgEvt);
       sendCallSignalRef.current = null;
       sub.unsubscribe();
     };
@@ -323,11 +350,15 @@ export const ChatHub: React.FC<ChatHubProps> = ({
         });
         setActiveTab('chats');
         setActiveConversationId(conv.id);
-      } catch {
-        // Hierarchy blocked
+      } catch (err) {
+        const msg = sanitizeHumanNotice(
+          err instanceof Error ? err.message : undefined,
+          'A hierarquia institucional não permite iniciar esta conversa.'
+        );
+        notifyWarning(msg);
       }
     },
-    [currentActor]
+    [currentActor, notifyWarning, sanitizeHumanNotice]
   );
 
   const appendOptimisticMessage = useCallback((msg: ChatMessageRecord) => {
@@ -386,6 +417,8 @@ export const ChatHub: React.FC<ChatHubProps> = ({
         replyToId,
         mediaUrl: uploaded.mediaUrl,
         mediaMeta: uploaded.mediaMeta,
+        pendingBlob: uploaded.pendingBlob,
+        mediaPending: uploaded.pending,
       });
       appendOptimisticMessage(msg);
     },
@@ -416,10 +449,95 @@ export const ChatHub: React.FC<ChatHubProps> = ({
         replyToId,
         mediaUrl: uploaded.mediaUrl,
         mediaMeta: uploaded.mediaMeta,
+        pendingBlob: uploaded.pendingBlob,
+        mediaPending: uploaded.pending,
       });
       appendOptimisticMessage(msg);
     },
     [activeConversation, currentActor, appendOptimisticMessage]
+  );
+
+  const handleDeleteMessage = useCallback(
+    async (msg: ChatMessageRecord) => {
+      const targetConv =
+        conversations.find((c) => c.id === msg.conversationId) ||
+        (activeConversation?.id === msg.conversationId ? activeConversation : undefined) || {
+          id: msg.conversationId,
+          type: 'direct' as const,
+          initiatedByDme: false,
+          title: '',
+          status: 'open' as const,
+          lastMessageAt: msg.createdAt,
+          createdAt: msg.createdAt,
+          participants: [],
+          unreadCount: 0,
+        };
+      const remaining = await deleteOwnChatMessage({
+        conversationId: msg.conversationId,
+        messageId: msg.id,
+        actorId: currentActor.id,
+        deferRemoteMs: 8000,
+      });
+      setMessagesByConv((prev) => ({
+        ...prev,
+        [msg.conversationId]: remaining,
+      }));
+      const formatPreview = (item: ChatMessageRecord) =>
+        item.contentType === 'audio'
+          ? 'Mensagem de voz'
+          : item.contentType === 'image'
+            ? 'Fotografia'
+            : item.contentType === 'document'
+              ? item.mediaMeta?.fileName || 'Documento'
+              : item.body;
+      const latest = remaining[remaining.length - 1];
+      setConversations((prev) =>
+        prev.map((c) =>
+          c.id === msg.conversationId
+            ? {
+                ...c,
+                lastMessagePreview: latest ? formatPreview(latest) : '',
+                lastMessageAt: latest ? latest.createdAt : c.lastMessageAt,
+              }
+            : c
+        )
+      );
+
+      notifyInfo('Mensagem eliminada.', {
+        actionLabel: 'Desfazer',
+        durationMs: 8000,
+        onAction: async () => {
+          const restored = await restoreDeletedChatMessage({
+            actor: currentActor,
+            conversation: targetConv,
+            message: msg,
+          });
+          let restoredLatest: ChatMessageRecord = restored;
+          setMessagesByConv((prev) => {
+            const list = prev[msg.conversationId] || [];
+            const nextList = list.some((m) => m.id === restored.id)
+              ? list
+              : [...list, restored].sort(
+                  (a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime()
+                );
+            restoredLatest = nextList[nextList.length - 1] || restored;
+            return { ...prev, [msg.conversationId]: nextList };
+          });
+          setConversations((prev) =>
+            prev.map((c) =>
+              c.id === msg.conversationId
+                ? {
+                    ...c,
+                    lastMessagePreview: formatPreview(restoredLatest),
+                    lastMessageAt: restoredLatest.createdAt,
+                  }
+                : c
+            )
+          );
+        },
+      });
+    },
+    [conversations, activeConversation, currentActor, notifyInfo]
   );
 
   const handleToggleReaction = useCallback(
@@ -446,7 +564,12 @@ export const ChatHub: React.FC<ChatHubProps> = ({
       if (!activeConversation || !activeConversation.otherParticipant) return;
       try {
         assertCanStartCall(currentActor, activeConversation);
-      } catch {
+      } catch (err) {
+        const msg = sanitizeHumanNotice(
+          err instanceof Error ? err.message : undefined,
+          'Não é possível iniciar chamada neste canal.'
+        );
+        notifyWarning(msg);
         return;
       }
 
@@ -470,7 +593,7 @@ export const ChatHub: React.FC<ChatHubProps> = ({
         setActiveCall(nextSession);
       }
     },
-    [activeConversation, currentActor, onRequestStartCall]
+    [activeConversation, currentActor, notifyWarning, onRequestStartCall, sanitizeHumanNotice]
   );
 
   const handleCallEnded = useCallback(
@@ -540,10 +663,28 @@ export const ChatHub: React.FC<ChatHubProps> = ({
 
   const handleToggleArchiveConversation = useCallback(
     (conversationId: string) => {
+      const wasArchived = archivedIds.includes(conversationId);
+      triggerHaptic('warning');
       const next = toggleArchiveConversationId(currentActor.id, conversationId);
       setArchivedIds(next);
+
+      if (!wasArchived) {
+        notifyInfo('Conversa arquivada.', {
+          actionLabel: 'Desfazer',
+          durationMs: 8000,
+          onAction: () => {
+            const latestArchived = getArchivedConversationIds(currentActor.id);
+            if (latestArchived.includes(conversationId)) {
+              const restored = toggleArchiveConversationId(currentActor.id, conversationId);
+              setArchivedIds(restored);
+            } else {
+              setArchivedIds(latestArchived);
+            }
+          },
+        });
+      }
     },
-    [currentActor.id]
+    [archivedIds, currentActor.id, notifyInfo]
   );
 
   const handleUpdateChatPrefs = useCallback((next: ChatNotificationPrefs) => {
@@ -596,7 +737,7 @@ export const ChatHub: React.FC<ChatHubProps> = ({
           className={`fixed inset-x-0 z-[10040] flex items-center justify-center ${
             isFullscreenShell
               ? 'top-[var(--sigre-chat-viewport-top,0px)] h-[var(--sigre-chat-viewport-h,100dvh)] bg-white'
-              : 'inset-y-0 bg-slate-950/50 backdrop-blur-xs p-3 md:p-5 lg:p-6'
+              : 'inset-y-0 bg-[#1E2024]/50 backdrop-blur-xs p-3 md:p-5 lg:p-6'
           }`}
           onClick={!isFullscreenShell ? onClose : undefined}
         >
@@ -609,7 +750,7 @@ export const ChatHub: React.FC<ChatHubProps> = ({
                   ? 'h-[var(--sigre-chat-viewport-h,100dvh)] max-w-none rounded-none border-0 bg-white'
                   : isNativeAppShell
                     ? 'h-[100dvh] max-w-none rounded-none border-0 bg-white'
-                    : 'h-[min(88dvh,840px)] max-w-[1180px] rounded-3xl bg-white shadow-2xl border border-slate-200/90'
+                    : 'h-[min(88dvh,840px)] max-w-[1180px] rounded-[24px] bg-white shadow-[var(--shadow-soft-modal)] border border-[#E8E8ED]'
             }`}
           >
             {/* Mobile / APK: Navegação nativa View 1 (Lista) -> View 2 (Sala) */}
@@ -628,6 +769,7 @@ export const ChatHub: React.FC<ChatHubProps> = ({
                     onSendAudio={handleSendAudio}
                     onSendMediaFile={handleSendMediaFile}
                     onToggleReaction={handleToggleReaction}
+                    onDeleteMessage={handleDeleteMessage}
                     onStartCall={handleStartCall}
                     onToggleSupportStatus={handleToggleSupportStatus}
                     onJumpToSupport={handleJumpToSupport}
@@ -694,7 +836,7 @@ export const ChatHub: React.FC<ChatHubProps> = ({
             ) : (
               /* Tablet / Desktop / EXE / Site Web >= 768px: Split responsivo 280px (tablet) -> 340px (desktop) */
               <>
-                <div className="relative h-full w-[280px] lg:w-[340px] shrink-0 border-r border-slate-100 overflow-hidden">
+                <div className="relative h-full w-[280px] lg:w-[340px] shrink-0 border-r border-[#E8E8ED] overflow-hidden">
                   <ChatConversationList
                     currentActor={currentActor}
                     conversations={conversations}
@@ -764,6 +906,7 @@ export const ChatHub: React.FC<ChatHubProps> = ({
                     onSendAudio={handleSendAudio}
                     onSendMediaFile={handleSendMediaFile}
                     onToggleReaction={handleToggleReaction}
+                    onDeleteMessage={handleDeleteMessage}
                     onStartCall={handleStartCall}
                     onToggleSupportStatus={handleToggleSupportStatus}
                     onJumpToSupport={handleJumpToSupport}

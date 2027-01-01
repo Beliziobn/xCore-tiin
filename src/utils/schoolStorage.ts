@@ -11,7 +11,19 @@ import type {
   SchoolAuditHistoryItem,
   SchoolDeficiencia,
 } from '../types';
-import { saveSchoolToFirestore, deleteSchoolFromFirestore, deleteTeacherFromFirestore, deleteStudentFromFirestore, deleteDirectorFromFirestore, isEntityTombstoned, isBannedSchoolOrEntity, getEntityTombstones, removeEntityTombstone, deleteApplicationFromFirestore } from './firestoreSync';
+import {
+  saveSchoolToFirestore,
+  syncSchoolCascadeEntitiesToCloud,
+  deleteSchoolFromFirestore,
+  deleteTeacherFromFirestore,
+  deleteStudentFromFirestore,
+  deleteDirectorFromFirestore,
+  isEntityTombstoned,
+  isBannedSchoolOrEntity,
+  getEntityTombstones,
+  removeEntityTombstone,
+  deleteApplicationFromFirestore,
+} from './firestoreSync';
 import {
   isQuotaExceededError,
   reclaimLocalStorageSpace,
@@ -32,6 +44,8 @@ import { extractFlatRegistrationData, stripNestedRegistrationData } from './svgS
 import {
   areSameCanonicalSchool,
   deduplicateSchoolsCanonical,
+  doesStudentBelongToSchool,
+  doesTeacherBelongToSchool,
   isPlaceholderSchoolName,
   resolveCanonicalSchool,
 } from './schoolMatcher';
@@ -359,6 +373,70 @@ export function getSchoolRegistrationData(school?: AdminSchool): SchoolRegistrat
 }
 
 /**
+ * Dynamically derives the canonical school category from its current educational offer
+ * and Complexo Escolar regime — always reflecting changes (e.g. Primária <-> Complexo Escolar).
+ */
+export function computeSchoolCategoryFromRegistration(
+  data: Pick<SchoolRegistrationData, 'oferta' | 'situacao'>
+): AdminSchool['category'] {
+  const hasSecundario = Boolean(data?.oferta?.secundario?.activo);
+  const hasCiclo2 = Boolean(
+    data?.oferta?.secundario?.ciclo2Geral ||
+      data?.oferta?.secundario?.ciclo2TecnicoProfissional ||
+      data?.oferta?.secundario?.ciclo2FormacaoProfessores
+  );
+  const hasCiclo1 = Boolean(
+    data?.oferta?.secundario?.ciclo1Geral ||
+      data?.oferta?.secundario?.ciclo1TecnicoProfissional ||
+      data?.oferta?.secundario?.ciclo1AdultosEJA
+  );
+  const hasPrimario = Boolean(data?.oferta?.primario?.activo);
+  const isComplexo = Boolean(data?.situacao?.regimeComplexoEscolar);
+
+  if (hasSecundario) {
+    if (hasCiclo2) {
+      return hasPrimario || isComplexo ? 'Polivalente' : 'IIº Ciclo';
+    }
+    if (hasPrimario || isComplexo) {
+      return 'Polivalente';
+    }
+    if (hasCiclo1) {
+      return 'Iº Ciclo';
+    }
+    return 'Iº Ciclo';
+  }
+  if (isComplexo) {
+    return 'Polivalente';
+  }
+  return 'Ensino Primário';
+}
+
+function mergePreviousSchoolNames(
+  existingNames: string[] | undefined,
+  oldName: string | undefined,
+  nextName: string
+): string[] | undefined {
+  const norm = (s?: string) =>
+    (s || '')
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .trim()
+      .toLowerCase()
+      .replace(/\s+/g, ' ');
+  const nextNorm = norm(nextName);
+  const seen = new Set<string>();
+  const list: string[] = [];
+  for (const candidate of [...(existingNames || []), oldName || '']) {
+    const clean = String(candidate || '').trim();
+    const cNorm = norm(clean);
+    if (!clean || !cNorm || cNorm === nextNorm || seen.has(cNorm)) continue;
+    seen.add(cNorm);
+    list.push(clean);
+  }
+  return list.length > 0 ? list : undefined;
+}
+
+/**
  * Syncs back SchoolRegistrationData into an AdminSchool entity
  */
 export function convertRegistrationDataToAdminSchool(data: SchoolRegistrationData, existing?: AdminSchool): AdminSchool {
@@ -368,19 +446,14 @@ export function convertRegistrationDataToAdminSchool(data: SchoolRegistrationDat
     (data.infraestrutura.salasImprovisadas || 0) +
     (data.infraestrutura.salasAoArLivre || 0);
 
-  // Determine standard display category
-  let category: 'Ensino Primário' | 'Iº Ciclo' | 'IIº Ciclo' | 'Polivalente' = 'Ensino Primário';
-  if (data.oferta.secundario.activo) {
-    if (data.oferta.secundario.ciclo2Geral || data.oferta.secundario.ciclo2TecnicoProfissional || data.oferta.secundario.ciclo2FormacaoProfessores) {
-      category = 'IIº Ciclo';
-    } else if (data.oferta.primario.activo) {
-      category = 'Polivalente';
-    } else {
-      category = 'Iº Ciclo';
-    }
-  } else if (data.situacao.regimeComplexoEscolar) {
-    category = 'Polivalente';
-  }
+  // Always recalculate category from current oferta + regimeComplexoEscolar so transitions
+  // (e.g. Escola Primária <-> Complexo Escolar) take effect immediately.
+  const category = computeSchoolCategoryFromRegistration(data);
+  const previousNames = mergePreviousSchoolNames(
+    existing?.previousNames,
+    existing?.name,
+    data.nomeOficial.trim()
+  );
 
   const locationString = `${data.endereco.bairro || data.endereco.municipio} - ${data.endereco.rua || 'Sede'}`;
 
@@ -404,12 +477,13 @@ export function convertRegistrationDataToAdminSchool(data: SchoolRegistrationDat
     declaredStudentsCount: declaredStudents,
     performanceRate: existing?.performanceRate ?? 0,
     attendanceRate: existing?.attendanceRate ?? 0,
-    category: existing?.category || category,
+    category,
     natureza: data.natureza,
     codigoSIGE: data.codigoSIGE,
     phone: data.contactoTelefonico || '',
     email: data.emailDireccao || `${data.nomeOficial.toLowerCase().replace(/\s+/g, '')}@sigre.edu.ao`,
     logoSvg: existing?.logoSvg,
+    ...(previousNames ? { previousNames } : {}),
     registrationData: data,
     updatedAt: new Date().toISOString(),
     _updatedAt: Date.now(),
@@ -795,7 +869,7 @@ export function deleteSchoolAndRelatedData(schoolId: string, schoolName?: string
  */
 export function saveRegisteredSchool(
   school: AdminSchool,
-  options?: { skipCloudWrite?: boolean }
+  options?: { skipCloudWrite?: boolean; skipCascade?: boolean }
 ): AdminSchool[] {
   if (typeof window === 'undefined' || typeof localStorage === 'undefined') {
     return [school];
@@ -864,7 +938,13 @@ export function saveRegisteredSchool(
       existingIdx = safeList.findIndex((s) => areSameCanonicalSchool(s, schoolWithReg));
     }
 
-    const oldSchoolName = existingIdx >= 0 ? safeList[existingIdx].name : undefined;
+    const existingSchool = existingIdx >= 0 ? safeList[existingIdx] : undefined;
+    const oldSchoolName = existingSchool?.name;
+    const mergedPreviousNames = mergePreviousSchoolNames(
+      [...(existingSchool?.previousNames || []), ...(schoolWithReg.previousNames || [])],
+      oldSchoolName,
+      schoolWithReg.name
+    );
 
     let nextSchools: AdminSchool[];
     if (existingIdx >= 0) {
@@ -873,6 +953,7 @@ export function saveRegisteredSchool(
         ...safeList[existingIdx],
         ...schoolWithReg,
         id: targetId,
+        ...(mergedPreviousNames ? { previousNames: mergedPreviousNames } : {}),
         registrationData: schoolWithReg.registrationData
           ? { ...schoolWithReg.registrationData, id: targetId }
           : safeList[existingIdx].registrationData,
@@ -890,7 +971,12 @@ export function saveRegisteredSchool(
       if (isPlaceholderSchoolName(schoolWithReg.name)) {
         return safeList;
       }
-      nextSchools = [schoolWithReg, ...safeList];
+      nextSchools = [
+        mergedPreviousNames
+          ? { ...schoolWithReg, previousNames: mergedPreviousNames }
+          : schoolWithReg,
+        ...safeList,
+      ];
     }
 
     nextSchools = deduplicateSchoolsCanonical(
@@ -933,19 +1019,38 @@ export function saveRegisteredSchool(
 
     localStorage.setItem('sigre_school_registrations', JSON.stringify(nextRegList));
 
-    // 2b. Referential Integrity Cascade: propagate canonical schoolId & schoolName to all linked collections
+    // 2b. Referential Integrity Cascade: propagate canonical schoolId, schoolName & natureza
+    // across 100% of linked collections (students, teachers, directors, classes, rooms, grades,
+    // attendance, announcements, chat, staff, HR docs, active user).
     const finalCanonicalId =
       existingIdx >= 0 ? safeList[existingIdx].id || schoolWithReg.id : schoolWithReg.id;
     const finalCanonicalName = schoolWithReg.name;
-    cascadeSchoolRenameToLinkedEntities(finalCanonicalId, finalCanonicalName, oldSchoolName);
+    const cascadeReport: SchoolCascadeReport = options?.skipCascade
+      ? { totalUpdated: 0, updatedByCollection: {}, changedCloudBatches: {}, activeUserUpdated: false }
+      : cascadeSchoolUpdateToLinkedEntities({
+          schoolId: finalCanonicalId,
+          canonicalName: finalCanonicalName,
+          oldSchoolName,
+          previousNames: mergedPreviousNames,
+          nextNatureza: schoolWithReg.natureza,
+        });
+
+    const finalSchoolForCloud: AdminSchool = {
+      ...schoolWithReg,
+      id: finalCanonicalId,
+      ...(mergedPreviousNames ? { previousNames: mergedPreviousNames } : {}),
+    };
 
     // 3. Persist immediately to Supabase PostgreSQL in real time (shared across ALL devices & URLs)
     if (!options?.skipCloudWrite) {
-      void saveSchoolToFirestore({ ...schoolWithReg, id: finalCanonicalId }).then((res) => {
+      void saveSchoolToFirestore(finalSchoolForCloud).then((res) => {
         if (!res.ok) {
           console.error('[SchoolStorage] Falha ao gravar escola no Supabase:', res.error);
         }
       });
+      if (cascadeReport.totalUpdated > 0) {
+        void syncSchoolCascadeEntitiesToCloud(cascadeReport.changedCloudBatches).catch(() => {});
+      }
     }
 
     // 4. Push to shared backend store so other users/browsers on this server see this school immediately
@@ -953,13 +1058,19 @@ export function saveRegisteredSchool(
       fetch('/api/network/schools', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ school: { ...schoolWithReg, id: finalCanonicalId } }),
+        body: JSON.stringify({ school: finalSchoolForCloud }),
         keepalive: true,
       }).catch(() => {});
     }
 
     window.dispatchEvent(new CustomEvent('sigre-data-synced'));
     window.dispatchEvent(new CustomEvent('ucore-schools-updated'));
+    if (cascadeReport.totalUpdated > 0) {
+      window.dispatchEvent(new CustomEvent('sigre-minipautas-updated'));
+      window.dispatchEvent(new CustomEvent('sigre-attendance-updated'));
+      window.dispatchEvent(new CustomEvent('sigre-announcements-updated'));
+      window.dispatchEvent(new CustomEvent('ucore-approvals-updated'));
+    }
     postSigreBroadcast({ type: 'SCHOOLS_UPDATED', timestamp: Date.now() });
     return nextSchools;
   } catch (err) {
@@ -968,14 +1079,23 @@ export function saveRegisteredSchool(
   }
 }
 
+export interface SchoolCascadeReport {
+  totalUpdated: number;
+  updatedByCollection: Record<string, number>;
+  changedCloudBatches: Record<string, Record<string, any>[]>;
+  activeUserUpdated: boolean;
+}
+
 /**
- * Awaits confirmed persistence in Supabase BEFORE reporting success or updating UI state.
+ * Awaits confirmed persistence in Supabase BEFORE reporting success or updating UI state,
+ * and propagates school rename / natureza cascades across all local and cloud collections.
  */
 export async function saveRegisteredSchoolAsync(school: AdminSchool): Promise<{
   ok: boolean;
   error?: string;
   school?: AdminSchool;
   schools: AdminSchool[];
+  cascadeReport?: SchoolCascadeReport;
 }> {
   if (!school || !school.name || isModeloCentralSchool(school.name)) {
     return { ok: false, error: 'Dados da unidade escolar inválidos.', schools: [] };
@@ -987,6 +1107,28 @@ export async function saveRegisteredSchoolAsync(school: AdminSchool): Promise<{
   const normalizedNatureza: SchoolNatureza =
     (rawNatureza as string) === 'Comparticipada' ? 'Público-Privada' : rawNatureza;
   const targetId = school.id || baseRegData.id || `sch-${nowTs}`;
+
+  // Look up prior stored school BEFORE writing so we capture oldSchoolName & previousNames
+  let existingStoredSchool: AdminSchool | undefined;
+  try {
+    const rawSchools = typeof localStorage !== 'undefined' ? localStorage.getItem(STORAGE_KEY_SCHOOLS) : null;
+    const parsed: AdminSchool[] = rawSchools ? JSON.parse(rawSchools) : [];
+    if (Array.isArray(parsed)) {
+      existingStoredSchool =
+        parsed.find((s) => s?.id && String(s.id).trim().toLowerCase() === String(targetId).trim().toLowerCase()) ||
+        parsed.find((s) => areSameCanonicalSchool(s, school));
+    }
+  } catch {}
+
+  const previousNames = mergePreviousSchoolNames(
+    [...(existingStoredSchool?.previousNames || []), ...(school.previousNames || [])],
+    existingStoredSchool?.name,
+    school.name.trim()
+  );
+  const computedCategory = school.registrationData
+    ? computeSchoolCategoryFromRegistration(school.registrationData)
+    : school.category;
+
   const regData: SchoolRegistrationData = {
     ...baseRegData,
     id: targetId,
@@ -1004,11 +1146,13 @@ export async function saveRegisteredSchoolAsync(school: AdminSchool): Promise<{
     ...school,
     id: targetId,
     name: regData.nomeOficial,
+    category: computedCategory,
     codigoSIGE: regData.codigoSIGE,
     natureza: regData.natureza,
     directorName: regData.director.nome,
     phone: regData.contactoTelefonico,
     email: regData.emailDireccao,
+    ...(previousNames ? { previousNames } : {}),
     registrationData: regData,
     _updatedAt: nowTs,
     updatedAt: nowIso,
@@ -1027,24 +1171,64 @@ export async function saveRegisteredSchoolAsync(school: AdminSchool): Promise<{
     ...schoolToSave,
     id: cloudRes.id || schoolToSave.id,
   };
-  const nextSchools = saveRegisteredSchool(confirmedSchool, { skipCloudWrite: true });
+  const nextSchools = saveRegisteredSchool(confirmedSchool, {
+    skipCloudWrite: true,
+    skipCascade: true,
+  });
+
+  // Run deterministic cascade ONCE so changedCloudBatches captures 100% of migrated records
+  const cascadeReport = cascadeSchoolUpdateToLinkedEntities({
+    schoolId: confirmedSchool.id,
+    canonicalName: confirmedSchool.name,
+    oldSchoolName: existingStoredSchool?.name,
+    previousNames,
+    nextNatureza: confirmedSchool.natureza,
+  });
+
+  if (cascadeReport.totalUpdated > 0) {
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('sigre-data-synced'));
+      window.dispatchEvent(new CustomEvent('sigre-minipautas-updated'));
+      window.dispatchEvent(new CustomEvent('sigre-attendance-updated'));
+      window.dispatchEvent(new CustomEvent('sigre-announcements-updated'));
+      window.dispatchEvent(new CustomEvent('ucore-approvals-updated'));
+    }
+    await syncSchoolCascadeEntitiesToCloud(cascadeReport.changedCloudBatches).catch(() => {});
+  }
+
   return {
     ok: true,
     school: confirmedSchool,
     schools: nextSchools,
+    cascadeReport,
   };
 }
 
+export interface SchoolCascadeParams {
+  schoolId: string;
+  canonicalName: string;
+  oldSchoolName?: string;
+  previousNames?: string[];
+  nextNatureza?: SchoolNatureza;
+}
+
 /**
- * Keeps cross-collection links (schoolId + schoolName) canonically synchronized whenever
- * a school is created, edited, or renamed, preventing orphaned references or stale names.
+ * Keeps cross-collection links (schoolId + schoolName + naturezaEscola) canonically synchronized
+ * whenever a school is created, edited, renamed, or changes nature — across 100% of SIGRE collections.
  */
-function cascadeSchoolRenameToLinkedEntities(
-  schoolId: string,
-  canonicalName: string,
-  oldSchoolName?: string
-): void {
-  if (typeof localStorage === 'undefined' || !schoolId || !canonicalName) return;
+export function cascadeSchoolUpdateToLinkedEntities(
+  params: SchoolCascadeParams
+): SchoolCascadeReport {
+  const report: SchoolCascadeReport = {
+    totalUpdated: 0,
+    updatedByCollection: {},
+    changedCloudBatches: {},
+    activeUserUpdated: false,
+  };
+
+  const { schoolId, canonicalName, oldSchoolName, previousNames, nextNatureza } = params;
+  if (typeof localStorage === 'undefined' || !schoolId || !canonicalName) return report;
+
   const norm = (str?: string) =>
     (str || '')
       .normalize('NFD')
@@ -1056,79 +1240,593 @@ function cascadeSchoolRenameToLinkedEntities(
 
   const targetIdLower = String(schoolId).trim().toLowerCase();
   const targetNameNorm = norm(canonicalName);
-  const oldNameNorm = oldSchoolName ? norm(oldSchoolName) : '';
+  const aliasNorms = new Set<string>();
+  if (oldSchoolName) {
+    const n = norm(oldSchoolName);
+    if (n) aliasNorms.add(n);
+  }
+  if (Array.isArray(previousNames)) {
+    for (const prev of previousNames) {
+      const n = norm(prev);
+      if (n) aliasNorms.add(n);
+    }
+  }
 
-  const linkedStorageKeys = [
-    'ucore_admin_directors',
-    'ucore_registered_directors_v2',
-    'ucore_admin_teachers',
-    'ucore_director_teachers_v1',
-    'ucore_registered_teachers_v2',
-    'ucore_admin_students',
-    'ucore_director_students_v1',
-    'ucore_registered_users',
-    'ucore_pending_applications',
-    'sigre_declaracao_servico_v1',
-    'sigre_guias_ferias_records_v1',
-    'sigre_guias_ferias_v1',
+  const nowTs = Date.now();
+  const nowIso = new Date(nowTs).toISOString();
+
+  const isMatchingSchoolName = (candidate?: string): boolean => {
+    const cNorm = norm(candidate);
+    if (!cNorm) return false;
+    return cNorm === targetNameNorm || aliasNorms.has(cNorm);
+  };
+
+  const isOldSchoolNameOnly = (candidate?: string): boolean => {
+    const cNorm = norm(candidate);
+    if (!cNorm || cNorm === targetNameNorm) return false;
+    return aliasNorms.has(cNorm);
+  };
+
+  interface LinkedKeySpec {
+    key: string;
+    cloudCol?: string;
+    propagateNatureza?: boolean;
+    isStudentStore?: boolean;
+    isTeacherStore?: boolean;
+    isAnnouncementStore?: boolean;
+    isChatChannelStore?: boolean;
+    isColocacaoOrQuickStore?: boolean;
+  }
+
+  const linkedSpecs: LinkedKeySpec[] = [
+    // Alunos (ALL 5 storage keys — previously ucore_registered_students_v2 was missing!)
+    { key: 'ucore_registered_students_v2', cloudCol: 'students', propagateNatureza: true, isStudentStore: true },
+    { key: 'ucore_admin_students', cloudCol: 'students', propagateNatureza: true, isStudentStore: true },
+    { key: 'ucore_director_students', propagateNatureza: true, isStudentStore: true },
+    { key: 'ucore_director_students_v1', propagateNatureza: true, isStudentStore: true },
+    { key: 'ucore_teacher_students', propagateNatureza: true, isStudentStore: true },
+    // Professores (ALL 3 storage keys)
+    { key: 'ucore_registered_teachers_v2', cloudCol: 'teachers', propagateNatureza: true, isTeacherStore: true },
+    { key: 'ucore_admin_teachers', cloudCol: 'teachers', propagateNatureza: true, isTeacherStore: true },
+    { key: 'ucore_director_teachers_v1', propagateNatureza: true, isTeacherStore: true },
+    // Directores
+    { key: 'ucore_admin_directors', cloudCol: 'directors' },
+    { key: 'ucore_registered_directors_v2', cloudCol: 'directors' },
+    // Turmas & Salas
+    { key: 'ucore_director_classes', cloudCol: 'classes' },
+    { key: 'ucore_director_classes_v1' },
+    { key: 'sigre_director_classes' },
+    { key: 'ucore_director_rooms', cloudCol: 'rooms' },
+    { key: 'ucore_director_rooms_v1' },
+    { key: 'sigre_director_rooms' },
+    // Mini-pautas / Notas
+    { key: 'sigre_teacher_mini_pautas_v5_blank', cloudCol: 'grades' },
+    // Presenças / Faltas / Diários
+    { key: 'ucore_student_attendance_records_v2', cloudCol: 'student_attendance' },
+    { key: 'ucore_teacher_attendance_records_v2', cloudCol: 'teacher_attendance' },
+    { key: 'ucore_attendance_diary_notes', cloudCol: 'attendance_notes' },
+    // Comunicados / Avisos
+    { key: 'ucore_school_announcements_v1', cloudCol: 'announcements', isAnnouncementStore: true },
+    // Chat da escola
+    { key: 'ucore_chat_channels_v3', cloudCol: 'chat_channels', isChatChannelStore: true },
+    { key: 'ucore_chat_channels', isChatChannelStore: true },
+    { key: 'ucore_chat_messages', cloudCol: 'chatMessages' },
+    // Contas & Candidaturas
+    { key: 'ucore_registered_users', cloudCol: 'users' },
+    { key: 'ucore_pending_applications', cloudCol: 'applications' },
+    // Pessoal não docente & Documentos RH / Serviços Rápidos
+    { key: 'ucore_registered_staff_v1', cloudCol: 'staff' },
+    { key: 'sigre_admin_other_staff_v1' },
+    { key: 'sigre_cadastramento_efectividade_v2', cloudCol: 'efectividade' },
+    { key: 'sigre_declaracao_servico_v1', cloudCol: 'declaracao_servico' },
+    { key: 'sigre_guias_ferias_records_v1', cloudCol: 'guias_ferias' },
+    { key: 'sigre_guias_ferias_v1' },
+    { key: 'sigre_guias_colocacao_records_v1', cloudCol: 'guias_colocacao', isColocacaoOrQuickStore: true },
+    { key: 'sigre_fichas_avaliacao_records_v1', cloudCol: 'fichas_avaliacao' },
+    { key: 'cadastro-docente-registos', cloudCol: 'cadastro_docente' },
+    { key: 'sigre_quick_services_local_cache', cloudCol: 'quickRequests', isColocacaoOrQuickStore: true },
   ];
 
-  for (const key of linkedStorageKeys) {
+  const recordCloudChange = (cloudCol: string | undefined, item: Record<string, any>) => {
+    if (!cloudCol) return;
+    if (!report.changedCloudBatches[cloudCol]) {
+      report.changedCloudBatches[cloudCol] = [];
+    }
+    report.changedCloudBatches[cloudCol].push(item);
+  };
+
+  for (const spec of linkedSpecs) {
     try {
-      const raw = localStorage.getItem(key);
+      const raw = localStorage.getItem(spec.key);
       if (!raw) continue;
       const list = JSON.parse(raw);
       if (!Array.isArray(list) || list.length === 0) continue;
 
-      let changed = false;
+      let keyChangedCount = 0;
       const updated = list.map((item: any) => {
         if (!item || typeof item !== 'object') return item;
-        const itemSchoolId = String(item.schoolId || item.escolaId || '').trim().toLowerCase();
-        const itemSchoolName = item.schoolName || item.nomeEscola || item.escola || '';
-        const itemNameNorm = norm(itemSchoolName);
 
-        const matches =
-          (itemSchoolId && itemSchoolId === targetIdLower) ||
-          (oldNameNorm && itemNameNorm === oldNameNorm) ||
-          (itemNameNorm && itemNameNorm === targetNameNorm);
+        const itemSchoolId = String(
+          item.schoolId ||
+            item.escolaId ||
+            item.registrationData?.schoolId ||
+            item.registrationData?.escolaId ||
+            ''
+        )
+          .trim()
+          .toLowerCase();
 
-        if (!matches) return item;
+        const candidateNames: string[] = [
+          item.schoolName,
+          item.nomeEscola,
+          item.escola,
+          item.registrationData?.nomeEscola,
+          item.registrationData?.escola,
+          item.targetSchoolName,
+          item.placementSchool,
+          item.escolaOrigem,
+          item.escolaDestino,
+        ].filter((v): v is string => typeof v === 'string' && v.trim().length > 0);
 
-        const needsUpdate =
-          item.schoolId !== schoolId ||
-          (item.schoolName && item.schoolName !== canonicalName) ||
-          (item.nomeEscola && item.nomeEscola !== canonicalName) ||
-          (item.escola && item.escola !== canonicalName) ||
-          (item.registrationData?.nomeEscola && item.registrationData.nomeEscola !== canonicalName);
+        const matchesPrimary =
+          (Boolean(itemSchoolId) && itemSchoolId === targetIdLower) ||
+          candidateNames.some((n) => isMatchingSchoolName(n));
 
-        if (!needsUpdate) return item;
-        changed = true;
-        return {
-          ...item,
-          schoolId,
-          ...('escolaId' in item ? { escolaId: schoolId } : {}),
-          ...('schoolName' in item || key.includes('users') || key.includes('applications') || key.includes('directors') || key.includes('teachers') || key.includes('students')
-            ? { schoolName: canonicalName }
-            : {}),
-          ...('nomeEscola' in item ? { nomeEscola: canonicalName } : {}),
-          ...('escola' in item ? { escola: canonicalName } : {}),
-          ...(item.registrationData && typeof item.registrationData === 'object'
-            ? {
-                registrationData: {
-                  ...item.registrationData,
-                  ...('escolaId' in item.registrationData ? { escolaId: schoolId } : {}),
-                  ...('nomeEscola' in item.registrationData ? { nomeEscola: canonicalName } : {}),
-                },
+        const matchesAnnouncementTarget =
+          Boolean(spec.isAnnouncementStore) &&
+          (isOldSchoolNameOnly(item.targetSchools) ||
+            (Array.isArray(item.targetSchoolNames) &&
+              item.targetSchoolNames.some((n: string) => isOldSchoolNameOnly(n))));
+
+        const matchesChatChannelTitle =
+          Boolean(spec.isChatChannelStore) &&
+          Boolean(oldSchoolName) &&
+          ((typeof item.name === 'string' && norm(item.name).includes(norm(oldSchoolName))) ||
+            (typeof item.title === 'string' && norm(item.title).includes(norm(oldSchoolName))));
+
+        if (!matchesPrimary && !matchesAnnouncementTarget && !matchesChatChannelTitle) {
+          return item;
+        }
+
+        const nextItem: Record<string, any> = { ...item };
+        let itemChanged = false;
+
+        if (matchesPrimary) {
+          if (item.schoolId !== schoolId && ('schoolId' in item || !('escolaId' in item))) {
+            nextItem.schoolId = schoolId;
+            itemChanged = true;
+          }
+          if ('escolaId' in item && item.escolaId !== schoolId) {
+            nextItem.escolaId = schoolId;
+            itemChanged = true;
+          }
+          if (
+            ('schoolName' in item ||
+              spec.isStudentStore ||
+              spec.isTeacherStore ||
+              spec.key.includes('users') ||
+              spec.key.includes('applications') ||
+              spec.key.includes('directors')) &&
+            item.schoolName !== canonicalName
+          ) {
+            nextItem.schoolName = canonicalName;
+            itemChanged = true;
+          }
+          if ('nomeEscola' in item && item.nomeEscola !== canonicalName) {
+            nextItem.nomeEscola = canonicalName;
+            itemChanged = true;
+          }
+          if ('escola' in item && item.escola !== canonicalName) {
+            nextItem.escola = canonicalName;
+            itemChanged = true;
+          }
+          if (spec.isColocacaoOrQuickStore) {
+            if (isOldSchoolNameOnly(item.targetSchoolName)) {
+              nextItem.targetSchoolName = canonicalName;
+              itemChanged = true;
+            }
+            if (isOldSchoolNameOnly(item.placementSchool)) {
+              nextItem.placementSchool = canonicalName;
+              itemChanged = true;
+            }
+            if (isOldSchoolNameOnly(item.escolaOrigem)) {
+              nextItem.escolaOrigem = canonicalName;
+              itemChanged = true;
+            }
+            if (isOldSchoolNameOnly(item.escolaDestino)) {
+              nextItem.escolaDestino = canonicalName;
+              itemChanged = true;
+            }
+          }
+
+          // Propagate school Natureza (Pública / Privada / Público-Privada) to linked students & teachers
+          if (spec.propagateNatureza && nextNatureza) {
+            if (spec.isStudentStore) {
+              if ('naturezaEscola' in item && item.naturezaEscola !== nextNatureza) {
+                nextItem.naturezaEscola = nextNatureza;
+                itemChanged = true;
               }
-            : {}),
-        };
+              if ('schoolType' in item && item.schoolType !== nextNatureza) {
+                nextItem.schoolType = nextNatureza;
+                itemChanged = true;
+              }
+            }
+            if (spec.isTeacherStore && 'naturezaEscola' in item && item.naturezaEscola !== nextNatureza) {
+              nextItem.naturezaEscola = nextNatureza;
+              itemChanged = true;
+            }
+          }
+
+          if (item.registrationData && typeof item.registrationData === 'object') {
+            const nextReg: Record<string, any> = { ...item.registrationData };
+            let regChanged = false;
+            if ('schoolId' in nextReg && nextReg.schoolId !== schoolId) {
+              nextReg.schoolId = schoolId;
+              regChanged = true;
+            }
+            if ('escolaId' in nextReg && nextReg.escolaId !== schoolId) {
+              nextReg.escolaId = schoolId;
+              regChanged = true;
+            }
+            if ('nomeEscola' in nextReg && nextReg.nomeEscola !== canonicalName) {
+              nextReg.nomeEscola = canonicalName;
+              regChanged = true;
+            }
+            if ('escola' in nextReg && nextReg.escola !== canonicalName) {
+              nextReg.escola = canonicalName;
+              regChanged = true;
+            }
+            if (
+              spec.propagateNatureza &&
+              nextNatureza &&
+              'naturezaEscola' in nextReg &&
+              nextReg.naturezaEscola !== nextNatureza
+            ) {
+              nextReg.naturezaEscola = nextNatureza;
+              regChanged = true;
+            }
+            if (regChanged) {
+              nextItem.registrationData = nextReg;
+              itemChanged = true;
+            }
+          }
+        }
+
+        if (spec.isAnnouncementStore) {
+          if (isOldSchoolNameOnly(item.targetSchools)) {
+            nextItem.targetSchools = canonicalName;
+            itemChanged = true;
+          }
+          if (Array.isArray(item.targetSchoolNames)) {
+            const mappedTargets = item.targetSchoolNames.map((t: string) =>
+              isOldSchoolNameOnly(t) ? canonicalName : t
+            );
+            if (mappedTargets.some((v: string, idx: number) => v !== item.targetSchoolNames[idx])) {
+              nextItem.targetSchoolNames = mappedTargets;
+              itemChanged = true;
+            }
+          }
+        }
+
+        if (spec.isChatChannelStore && oldSchoolName && norm(oldSchoolName) !== targetNameNorm) {
+          const escapedOld = oldSchoolName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+          const oldRe = new RegExp(escapedOld, 'i');
+          if (typeof item.name === 'string' && oldRe.test(item.name)) {
+            nextItem.name = item.name.replace(oldRe, canonicalName);
+            itemChanged = true;
+          }
+          if (typeof item.title === 'string' && oldRe.test(item.title)) {
+            nextItem.title = item.title.replace(oldRe, canonicalName);
+            itemChanged = true;
+          }
+        }
+
+        if (!itemChanged) return item;
+        nextItem._updatedAt = nowTs;
+        nextItem.updatedAt = nowIso;
+        keyChangedCount++;
+        recordCloudChange(spec.cloudCol, nextItem);
+        return nextItem;
       });
 
-      if (changed) {
-        localStorage.setItem(key, JSON.stringify(updated));
+      if (keyChangedCount > 0) {
+        localStorage.setItem(spec.key, JSON.stringify(updated));
+        report.updatedByCollection[spec.key] = keyChangedCount;
+        report.totalUpdated += keyChangedCount;
       }
     } catch {}
   }
+
+  // Also synchronize the currently logged-in user session if bound to this school
+  try {
+    const rawActive = localStorage.getItem('ucore_active_user');
+    if (rawActive) {
+      const activeUser = JSON.parse(rawActive);
+      if (activeUser && typeof activeUser === 'object') {
+        const activeId = String(activeUser.schoolId || activeUser.escolaId || '').trim().toLowerCase();
+        const matchesActive =
+          (Boolean(activeId) && activeId === targetIdLower) ||
+          isMatchingSchoolName(activeUser.schoolName) ||
+          isMatchingSchoolName(activeUser.nomeEscola) ||
+          isMatchingSchoolName(activeUser.escola);
+        if (matchesActive) {
+          const needsActiveUpdate =
+            activeUser.schoolId !== schoolId ||
+            (activeUser.schoolName && activeUser.schoolName !== canonicalName) ||
+            (activeUser.nomeEscola && activeUser.nomeEscola !== canonicalName) ||
+            (activeUser.escola && activeUser.escola !== canonicalName);
+          if (needsActiveUpdate) {
+            const nextActive = {
+              ...activeUser,
+              schoolId,
+              ...('escolaId' in activeUser ? { escolaId: schoolId } : {}),
+              ...('schoolName' in activeUser ? { schoolName: canonicalName } : { schoolName: canonicalName }),
+              ...('nomeEscola' in activeUser ? { nomeEscola: canonicalName } : {}),
+              ...('escola' in activeUser ? { escola: canonicalName } : {}),
+            };
+            localStorage.setItem('ucore_active_user', JSON.stringify(nextActive));
+            report.activeUserUpdated = true;
+          }
+        }
+      }
+    }
+  } catch {}
+
+  return report;
+}
+
+/**
+ * Determines whether a class/grade label (e.g. "7ª Classe", "4.ª Classe", "Iniciação")
+ * is supported by a school's configured educational offer (SchoolOfertaEducativa).
+ */
+export function isClassSupportedByOferta(
+  classLabel: string | undefined,
+  oferta: SchoolOfertaEducativa
+): boolean {
+  if (!classLabel || !oferta) return true;
+  const clean = classLabel
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .trim()
+    .toLowerCase();
+  if (!clean) return true;
+
+  // Pré-escolar / Iniciação
+  if (
+    clean.includes('iniciacao') ||
+    clean.includes('creche') ||
+    clean.includes('jardim') ||
+    clean.includes('pre-escolar') ||
+    clean.includes('pre escolar')
+  ) {
+    return Boolean(oferta.preEscolar?.activo || oferta.ensinoEspecial?.preEscolarIniciacao);
+  }
+
+  // PRAEER / Módulos / Adultos Primário
+  if (clean.includes('praeer') || clean.includes('etapa')) {
+    return Boolean(oferta.primario?.activo && oferta.primario?.praeerEtapas);
+  }
+  if (clean.includes('modulo')) {
+    return Boolean(
+      (oferta.primario?.activo && oferta.primario?.adultosModulos) ||
+        (oferta.secundario?.activo && oferta.secundario?.ciclo1AdultosEJA)
+    );
+  }
+
+  // Numeric grade 1..13
+  const numMatch = clean.match(/\b(1[0-3]|[1-9])\s*[aª°.]?\s*(?:classe|ano)?\b/);
+  if (!numMatch) return true;
+  const grade = parseInt(numMatch[1], 10);
+
+  if (grade >= 1 && grade <= 6) {
+    return Boolean(oferta.primario?.activo || oferta.ensinoEspecial?.primarioEspecial);
+  }
+  if (grade >= 7 && grade <= 9) {
+    const hasCiclo1 = Boolean(
+      oferta.secundario?.activo &&
+        (oferta.secundario.ciclo1Geral ||
+          oferta.secundario.ciclo1TecnicoProfissional ||
+          oferta.secundario.ciclo1AdultosEJA)
+    );
+    return hasCiclo1 || Boolean(oferta.ensinoEspecial?.ciclo1Especial);
+  }
+  if (grade >= 10 && grade <= 13) {
+    const hasCiclo2 = Boolean(
+      oferta.secundario?.activo &&
+        (oferta.secundario.ciclo2Geral ||
+          oferta.secundario.ciclo2TecnicoProfissional ||
+          oferta.secundario.ciclo2FormacaoProfessores)
+    );
+    return hasCiclo2 || Boolean(oferta.ensinoEspecial?.ciclo2Especial);
+  }
+  return true;
+}
+
+export interface SchoolEditImpactReport {
+  isRenamed: boolean;
+  isNaturezaChanged: boolean;
+  isCategoryChanged: boolean;
+  isRegimeChanged: boolean;
+  oldName: string;
+  nextName: string;
+  oldNatureza: SchoolNatureza;
+  nextNatureza: SchoolNatureza;
+  oldCategory: AdminSchool['category'];
+  nextCategory: AdminSchool['category'];
+  linkedCounts: {
+    students: number;
+    teachers: number;
+    classes: number;
+    rooms: number;
+    miniPautas: number;
+  };
+  outOfOfferStudentsCount: number;
+  outOfOfferClassesCount: number;
+  outOfOfferGrades: string[];
+  removedLevelLabels: string[];
+  addedLevelLabels: string[];
+  hasLevelReductionConflict: boolean;
+  hasStructuralMigration: boolean;
+}
+
+function extractLevelFlags(oferta?: SchoolOfertaEducativa): Record<string, boolean> {
+  return {
+    'Pré-Escolar / Iniciação': Boolean(oferta?.preEscolar?.activo),
+    'Ensino Primário (1.ª–6.ª)': Boolean(oferta?.primario?.activo),
+    'I.º Ciclo (7.ª–9.ª)': Boolean(
+      oferta?.secundario?.activo &&
+        (oferta.secundario.ciclo1Geral ||
+          oferta.secundario.ciclo1TecnicoProfissional ||
+          oferta.secundario.ciclo1AdultosEJA)
+    ),
+    'II.º Ciclo (10.ª–13.ª)': Boolean(
+      oferta?.secundario?.activo &&
+        (oferta.secundario.ciclo2Geral ||
+          oferta.secundario.ciclo2TecnicoProfissional ||
+          oferta.secundario.ciclo2FormacaoProfessores)
+    ),
+    'Ensino Especial': Boolean(oferta?.ensinoEspecial?.activo),
+  };
+}
+
+/**
+ * Computes a live pre-save impact analysis when editing a school (rename, natureza change,
+ * Primária <-> Complexo Escolar transition, or educational offer reduction).
+ */
+export function analyzeSchoolEditImpact(
+  existingSchool: AdminSchool,
+  nextRegData: SchoolRegistrationData
+): SchoolEditImpactReport {
+  const norm = (s?: string) =>
+    (s || '')
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .trim()
+      .toLowerCase()
+      .replace(/\s+/g, ' ');
+
+  const oldReg = existingSchool.registrationData || getSchoolRegistrationData(existingSchool);
+  const oldName = (existingSchool.name || oldReg.nomeOficial || '').trim();
+  const nextName = (nextRegData.nomeOficial || '').trim();
+  const oldNatureza: SchoolNatureza = existingSchool.natureza || oldReg.natureza || 'Pública';
+  const nextNatureza: SchoolNatureza = nextRegData.natureza || 'Pública';
+  const oldCategory: AdminSchool['category'] =
+    existingSchool.category || computeSchoolCategoryFromRegistration(oldReg);
+  const nextCategory: AdminSchool['category'] = computeSchoolCategoryFromRegistration(nextRegData);
+  const oldRegime = Boolean(oldReg.situacao?.regimeComplexoEscolar);
+  const nextRegime = Boolean(nextRegData.situacao?.regimeComplexoEscolar);
+
+  const isRenamed = Boolean(oldName && nextName && norm(oldName) !== norm(nextName));
+  const isNaturezaChanged = oldNatureza !== nextNatureza;
+  const isCategoryChanged = oldCategory !== nextCategory;
+  const isRegimeChanged = oldRegime !== nextRegime;
+
+  const oldFlags = extractLevelFlags(oldReg.oferta);
+  const nextFlags = extractLevelFlags(nextRegData.oferta);
+  const removedLevelLabels: string[] = [];
+  const addedLevelLabels: string[] = [];
+  for (const label of Object.keys(oldFlags)) {
+    if (oldFlags[label] && !nextFlags[label]) removedLevelLabels.push(label);
+    if (!oldFlags[label] && nextFlags[label]) addedLevelLabels.push(label);
+  }
+
+  const readArr = (key: string): any[] => {
+    if (typeof localStorage === 'undefined') return [];
+    try {
+      const raw = localStorage.getItem(key);
+      const parsed = raw ? JSON.parse(raw) : [];
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  };
+
+  const allSchools = readArr(STORAGE_KEY_SCHOOLS) as AdminSchool[];
+
+  // Deduplicate students across detailed + admin stores
+  const studentMap = new Map<string, any>();
+  for (const st of [...readArr('ucore_registered_students_v2'), ...readArr('ucore_admin_students')]) {
+    if (!st || typeof st !== 'object') continue;
+    if (!doesStudentBelongToSchool(st, existingSchool, allSchools.length > 0 ? allSchools : [existingSchool])) {
+      continue;
+    }
+    const key = String(st.id || `${norm(st.nomeCompleto || st.name)}::${norm(st.classe || st.gradeClass)}`);
+    if (!studentMap.has(key)) studentMap.set(key, st);
+  }
+
+  // Deduplicate teachers across detailed + admin stores
+  const teacherMap = new Map<string, any>();
+  for (const t of [...readArr('ucore_registered_teachers_v2'), ...readArr('ucore_admin_teachers')]) {
+    if (!t || typeof t !== 'object') continue;
+    if (!doesTeacherBelongToSchool(t, existingSchool, allSchools.length > 0 ? allSchools : [existingSchool])) {
+      continue;
+    }
+    const key = String(t.id || norm(t.nomeCompleto || t.name));
+    if (!teacherMap.has(key)) teacherMap.set(key, t);
+  }
+
+  const matchesSchoolSimple = (item: any): boolean => {
+    if (!item || typeof item !== 'object') return false;
+    const id = String(item.schoolId || item.escolaId || '').trim().toLowerCase();
+    if (id && existingSchool.id && id === String(existingSchool.id).trim().toLowerCase()) return true;
+    const name = item.schoolName || item.nomeEscola || item.escola || '';
+    if (!name) return false;
+    return norm(name) === norm(oldName) || areSameCanonicalSchool({ name }, existingSchool);
+  };
+
+  const linkedClasses = readArr('ucore_director_classes').filter(matchesSchoolSimple);
+  const linkedRooms = readArr('ucore_director_rooms').filter(matchesSchoolSimple);
+  const linkedMiniPautas = readArr('sigre_teacher_mini_pautas_v5_blank').filter(matchesSchoolSimple);
+
+  const outOfOfferGradesSet = new Set<string>();
+  let outOfOfferStudentsCount = 0;
+  for (const st of studentMap.values()) {
+    const grade = String(st.classeEtapaModulo || st.classe || st.gradeClass || '').trim();
+    if (grade && !isClassSupportedByOferta(grade, nextRegData.oferta)) {
+      outOfOfferStudentsCount++;
+      outOfOfferGradesSet.add(grade);
+    }
+  }
+
+  let outOfOfferClassesCount = 0;
+  for (const cls of linkedClasses) {
+    const grade = String(cls.name || cls.classe || '').trim();
+    if (grade && !isClassSupportedByOferta(grade, nextRegData.oferta)) {
+      outOfOfferClassesCount++;
+      outOfOfferGradesSet.add(grade);
+    }
+  }
+
+  const hasLevelReductionConflict = outOfOfferStudentsCount > 0 || outOfOfferClassesCount > 0;
+  const hasStructuralMigration =
+    isRenamed || isNaturezaChanged || isCategoryChanged || isRegimeChanged || hasLevelReductionConflict;
+
+  return {
+    isRenamed,
+    isNaturezaChanged,
+    isCategoryChanged,
+    isRegimeChanged,
+    oldName,
+    nextName,
+    oldNatureza,
+    nextNatureza,
+    oldCategory,
+    nextCategory,
+    linkedCounts: {
+      students: studentMap.size,
+      teachers: teacherMap.size,
+      classes: linkedClasses.length,
+      rooms: linkedRooms.length,
+      miniPautas: linkedMiniPautas.length,
+    },
+    outOfOfferStudentsCount,
+    outOfOfferClassesCount,
+    outOfOfferGrades: Array.from(outOfOfferGradesSet),
+    removedLevelLabels,
+    addedLevelLabels,
+    hasLevelReductionConflict,
+    hasStructuralMigration,
+  };
 }
 
 // ============================================================================
@@ -1353,7 +2051,7 @@ export function flushPendingSyncNow(options?: { keepalive?: boolean; force?: boo
     clearTimeout(flushTimer);
     flushTimer = null;
   }
-  if (!isExpressApiAvailable()) {
+  if (!isExpressApiAvailable() || (isSupabaseConfigured() && !options?.force)) {
     if (hasDirty) {
       dirtyCollections.clear();
       dirtyStorageKeys.clear();
@@ -1509,6 +2207,7 @@ export function initUniversalRealtimeSyncEngine(): void {
         isApplyingServerState ||
         (window as any).__SIGRE_APPLYING_SERVER_STATE ||
         key.startsWith('sigre_sync_receipt_') ||
+        key.startsWith('sigre_sync_rcpt_') ||
         key.startsWith('sigre_inst_chat_') ||
         key.startsWith('sigre_desktop_rail_') ||
         key.startsWith('sigre_perf_') ||
@@ -1520,14 +2219,12 @@ export function initUniversalRealtimeSyncEngine(): void {
 
       const colConfig = KEY_TO_COLLECTION_CONFIG[key];
       if (colConfig) {
-        if (hasCompletedInitialServerPull || prevRaw !== null) {
+        if ((hasCompletedInitialServerPull || prevRaw !== null) && isExpressApiAvailable() && !isSupabaseConfigured()) {
           dirtyCollections.add(colConfig.payloadKey);
           dirtyStorageKeys.set(colConfig.payloadKey, key);
-          if (isExpressApiAvailable()) {
-            scheduleDirtyFlush();
-          }
+          scheduleDirtyFlush();
         }
-      } else if (isSyncedKvKey(key)) {
+      } else if (isSyncedKvKey(key) && isExpressApiAvailable() && !isSupabaseConfigured()) {
         const nowTs = Date.now();
         dirtyKvStore[key] = { value, updatedAt: nowTs };
         try {
@@ -1535,9 +2232,7 @@ export function initUniversalRealtimeSyncEngine(): void {
           tsMap[key] = nowTs;
           rawSetItem.call(this, KV_TIMESTAMPS_KEY, JSON.stringify(tsMap));
         } catch {}
-        if (isExpressApiAvailable()) {
-          scheduleDirtyFlush();
-        }
+        scheduleDirtyFlush();
       }
     };
   }
@@ -1567,7 +2262,7 @@ export function initUniversalRealtimeSyncEngine(): void {
     }
   }
 
-  if (!realtimeSocket && isExpressApiAvailable()) {
+  if (!realtimeSocket && isExpressApiAvailable() && !isSupabaseConfigured()) {
     void import('socket.io-client')
       .then(({ io }) => {
         if (realtimeSocket || !isExpressApiAvailable()) return;

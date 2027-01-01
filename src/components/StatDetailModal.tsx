@@ -26,7 +26,7 @@ export const StatDetailModal: React.FC<StatDetailModalProps> = ({ card, onClose,
           <button
             type="button"
             onClick={onClose}
-            className="bg-[#E05A4F] hover:brightness-95 text-white text-[13px] font-semibold px-6 h-10 rounded-full shadow-[0_4px_14px_rgba(247,81,66,0.22)] transition-all cursor-pointer"
+            className="bg-[#E05A4F] hover:brightness-95 text-white text-[13px] font-semibold px-6 h-10 rounded-full shadow-[0_4px_14px_rgba(224, 90, 79,0.22)] transition-all cursor-pointer"
           >
             {card.actionText || 'Entendido'}
           </button>

@@ -70,12 +70,14 @@ export function dedupeInFlight<T>(key: string, factory: () => Promise<T>): Promi
   return promise;
 }
 
-function trackTableKey(table: string, key: string): void {
-  const normTable = table.trim().toLowerCase();
-  let set = tableKeysIndex.get(normTable);
+function trackTableKey(tableOrScopedTag: string, key: string): void {
+  const norm = String(tableOrScopedTag || '').trim().toLowerCase();
+  if (!norm) return;
+  const scopedTag = norm.includes('::') ? norm : getScopedTableTag(norm);
+  let set = tableKeysIndex.get(scopedTag);
   if (!set) {
     set = new Set<string>();
-    tableKeysIndex.set(normTable, set);
+    tableKeysIndex.set(scopedTag, set);
   }
   set.add(key);
 }
@@ -460,8 +462,10 @@ export function upsertSwrRecord<T extends Record<string, any>>(table: string, re
     existingDocEntry?.data && typeof existingDocEntry.data === 'object'
       ? { ...(existingDocEntry.data as Record<string, any>), ...record }
       : record;
-  memoryL1.set(docKey, { key: docKey, table: scopedTag, data: mergedDoc, updatedAt: now });
+  const docEntry: SwrCacheEntry = { key: docKey, table: scopedTag, data: mergedDoc, updatedAt: now };
+  memoryL1.set(docKey, docEntry);
   trackTableKey(scopedTag, docKey);
+  touchedKeys.push(docEntry);
 
   if (touchedKeys.length > 0) {
     void openSwrDb().then((db) => {
@@ -604,7 +608,7 @@ export async function swrFetch<T>(options: {
     ) {
       if (!memoryL1.has(key)) {
         memoryL1.set(key, l1Entry);
-        trackTableKey(l1Entry.table || table, key);
+        trackTableKey(l1Entry.table || getScopedTableTag(table), key);
       }
       onData(l1Entry.data as T, { fromCache: true });
       return l1Entry.data as T;

@@ -29,72 +29,53 @@ interface ChartHeaderProps {
   onToggleAutoPlay?: () => void;
 }
 
+/**
+ * Minimalist monochrome chart header:
+ * Displays only the concise title (1-3 words) and, when provided,
+ * the primary tabular-nums metric or segmented control aligned cleanly at top.
+ */
 export const ChartHeader: React.FC<ChartHeaderProps> = ({
   title,
-  subtitle,
   extraAction,
-  icon,
   highlightMetric,
   segmentedControl,
 }) => {
   return (
-    <div className="flex flex-col gap-3 mb-3">
-      <div className="flex items-start justify-between gap-3">
-        <div className="flex-1 min-w-0">
-          <div className="flex items-center gap-2">
-            {icon && <span className="text-[#6E6E73] shrink-0">{icon}</span>}
-            <h3 className="text-[15px] font-semibold text-[#232529] tracking-[-0.015em] truncate m-0">
-              {title}
-            </h3>
-          </div>
-          {subtitle && (
-            <p className="text-xs text-[#6E6E73] leading-relaxed truncate m-0 mt-0.5">
-              {subtitle}
-            </p>
-          )}
+    <div className="flex items-center justify-between gap-3 mb-4 min-h-[26px]">
+      <h3 className="text-[14px] font-semibold text-[#1E2024] tracking-[-0.015em] truncate m-0">
+        {title}
+      </h3>
 
-          {highlightMetric && (
-            <div className="flex items-baseline gap-2 mt-2">
-              <span className="text-2xl font-semibold text-[#232529] tracking-[-0.02em] tabular-nums">
-                {highlightMetric.value}
-              </span>
-              {highlightMetric.status && (
-                <span
-                  className={`text-xs font-medium ${
-                    highlightMetric.trend === 'down' ? 'text-[#E05A4F]' : 'text-[#6E6E73]'
+      <div className="flex items-center gap-2.5 shrink-0">
+        {highlightMetric && (
+          <span className="text-[17px] font-semibold text-[#1E2024] tracking-[-0.02em] tabular-nums leading-none">
+            {highlightMetric.value}
+          </span>
+        )}
+
+        {segmentedControl && (
+          <div className="inline-flex items-center p-0.5 bg-[#F3F5F8] rounded-full text-xs">
+            {segmentedControl.options.map((opt) => {
+              const isActive = segmentedControl.selected === opt;
+              return (
+                <button
+                  key={opt}
+                  type="button"
+                  onClick={() => segmentedControl.onChange(opt)}
+                  className={`px-2.5 py-1 rounded-full text-[11px] font-medium transition-colors cursor-pointer border-0 whitespace-nowrap ${
+                    isActive
+                      ? 'bg-white text-[#1E2024] shadow-[0_1px_2px_rgba(30,32,36,0.06)]'
+                      : 'bg-transparent text-[#6E6E73] hover:text-[#1E2024]'
                   }`}
                 >
-                  {highlightMetric.status}
-                </span>
-              )}
-            </div>
-          )}
-        </div>
+                  {opt}
+                </button>
+              );
+            })}
+          </div>
+        )}
 
-        <div className="flex items-center gap-2 shrink-0 self-start">
-          {segmentedControl && (
-            <div className="inline-flex items-center p-0.5 bg-[#F3F5F8] rounded-full text-xs">
-              {segmentedControl.options.map((opt) => {
-                const isActive = segmentedControl.selected === opt;
-                return (
-                  <button
-                    key={opt}
-                    type="button"
-                    onClick={() => segmentedControl.onChange(opt)}
-                    className={`px-2.5 py-1 rounded-full text-[11px] font-medium transition-colors cursor-pointer border-0 whitespace-nowrap ${
-                      isActive
-                        ? 'bg-white text-[#232529] shadow-[var(--shadow-soft-pill)]'
-                        : 'bg-transparent text-[#6E6E73] hover:text-[#232529]'
-                    }`}
-                  >
-                    {opt}
-                  </button>
-                );
-              })}
-            </div>
-          )}
-          {extraAction}
-        </div>
+        {extraAction}
       </div>
     </div>
   );

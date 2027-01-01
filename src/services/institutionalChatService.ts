@@ -4,6 +4,13 @@ import { compressImageFileToDataUrl } from '../utils/imageCompressor';
 import { normalizeSchoolText } from '../utils/schoolMatcher';
 import { buildIdbKey, idbGet, idbGetSync, idbSet } from './idbCache';
 import {
+  clearSignedUrlCache,
+  formatStorageReference,
+  parseStorageReference,
+  resolveSignedStorageUrl,
+  validateUploadFileStrict,
+} from '../utils/supabaseStorageHelper';
+import {
   BROADCAST_CHANNEL_TITLE,
   BROADCAST_CONVERSATION_ID,
   type ChatActorProfile,
@@ -31,6 +38,8 @@ export interface ChatMediaMeta {
   durationSec?: number;
   width?: number;
   height?: number;
+  storagePath?: string;
+  storageBucket?: string;
   callKind?: 'voice' | 'video';
   callStatus?: 'completed' | 'missed' | 'declined' | 'cancelled';
 }
@@ -118,6 +127,7 @@ export const CHAT_UNREAD_EVENT = 'sigre-chat-unread-updated';
 export const CHAT_REALTIME_MESSAGE_EVENT = 'sigre-chat-realtime-message';
 export const CHAT_REALTIME_CONVERSATIONS_EVENT = 'sigre-chat-realtime-conversations';
 export const CHAT_REALTIME_NOTES_EVENT = 'sigre-chat-realtime-notes';
+export const CHAT_OUTBOX_UPDATED_EVENT = 'sigre-chat-outbox-updated';
 export const CHAT_PRESENCE_PREF_KEY = 'sigre_chat_online_visible_v1';
 
 // Metadados ultraleves (< 256 bytes) no localStorage; arrays pesados vivem exclusivamente em memória + IndexedDB
@@ -133,33 +143,16 @@ const IDB_SCOPE_MESSAGES = 'chat_messages';
 const IDB_SCOPE_NOTES = 'chat_notes';
 const IDB_SCOPE_DIRECTORY = 'chat_directory';
 
+export const CHAT_OUTBOX_DB_NAME = 'sigre_chat_outbox';
+const CHAT_OUTBOX_DB_VERSION = 1;
+const CHAT_OUTBOX_STORE = 'outbox';
+
 const DIRECTORY_FRESH_TTL_MS = 5 * 60 * 1000; // 5 min SWR fresh window
 const DIRECTORY_MAX_AGE_MS = 30 * 60 * 1000; // 30 min max offline cache
 const CHAT_IDB_MAX_AGE_MS = 24 * 60 * 60 * 1000; // 24h local SWR snapshot
 
 const CHAT_MEDIA_BUCKET = 'chat-media';
 const CALL_SIGNAL_CHANNEL = 'sigre-chat-call-signal';
-
-const ALLOWED_DOCUMENT_MIMES = new Set([
-  'application/pdf',
-  'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-  'application/msword',
-  'application/vnd.ms-excel',
-]);
-
-const ALLOWED_DOCUMENT_EXTENSIONS = new Set(['pdf', 'docx', 'xlsx', 'doc', 'xls']);
-
-const ALLOWED_IMAGE_MIMES = new Set(['image/jpeg', 'image/png', 'image/webp']);
-const ALLOWED_AUDIO_MIMES = new Set([
-  'audio/webm',
-  'audio/ogg',
-  'audio/mp4',
-  'audio/mpeg',
-  'audio/wav',
-  'audio/webm;codecs=opus',
-  'audio/ogg;codecs=opus',
-]);
 
 // Retry automático com backoff suave (substitui a trava permanente remoteTablesMissing = true)
 const REMOTE_BACKOFF_SCHEDULE_MS = [5_000, 15_000, 30_000, 60_000, 120_000];
@@ -308,6 +301,74 @@ export function isSafeMediaUrl(url?: string | null): boolean {
     return true;
   }
   return false;
+}
+
+/**
+ * Converte uma URL de mídia do chat para uma referência durável (`storage://chat-media/<path>`)
+ * antes de gravar no PostgreSQL, impedindo que signed URLs de 1h fiquem expiradas no banco.
+ */
+export function buildPersistedChatMediaUrl(
+  mediaUrl?: string | null,
+  mediaMeta?: ChatMediaMeta
+): string | null {
+  if (mediaMeta?.storagePath) {
+    const bucket = mediaMeta.storageBucket || CHAT_MEDIA_BUCKET;
+    const ref = formatStorageReference(bucket, mediaMeta.storagePath);
+    if (ref) return ref;
+  }
+  if (!mediaUrl || typeof mediaUrl !== 'string') return null;
+  const trimmed = mediaUrl.trim();
+  if (!trimmed || trimmed.startsWith('blob:')) return null;
+  const parsed = parseStorageReference(trimmed);
+  if (parsed) {
+    return formatStorageReference(parsed.bucket, parsed.path);
+  }
+  return trimmed;
+}
+
+/**
+ * Regenera signed URLs (cache em memória de 50 min) para mensagens que guardam
+ * `storagePath` ou referência `storage://` (incluindo signed URLs antigas do Supabase).
+ */
+export async function hydrateChatMessagesSignedUrls(
+  messages: ChatMessageRecord[],
+  clientOverride?: Parameters<typeof resolveSignedStorageUrl>[0] | null
+): Promise<ChatMessageRecord[]> {
+  if (!Array.isArray(messages) || messages.length === 0) return messages;
+  const client =
+    clientOverride !== undefined
+      ? clientOverride
+      : !isNavigatorOffline() && isSupabaseConfigured()
+      ? getSupabaseClient()
+      : null;
+  if (!client) return messages;
+
+  return Promise.all(
+    messages.map(async (msg) => {
+      if (msg.pending || (msg.mediaUrl && msg.mediaUrl.startsWith('blob:'))) {
+        return msg;
+      }
+      const explicitPath = msg.mediaMeta?.storagePath?.trim().replace(/^\/+/, '');
+      const parsed = !explicitPath ? parseStorageReference(msg.mediaUrl) : null;
+      const bucket = explicitPath
+        ? msg.mediaMeta?.storageBucket || CHAT_MEDIA_BUCKET
+        : parsed?.bucket;
+      const storagePath = explicitPath || parsed?.path;
+      if (!bucket || !storagePath) return msg;
+
+      const freshSignedUrl = await resolveSignedStorageUrl(client, bucket, storagePath);
+      if (!freshSignedUrl) return msg;
+      return {
+        ...msg,
+        mediaUrl: freshSignedUrl,
+        mediaMeta: {
+          ...(msg.mediaMeta || {}),
+          storagePath,
+          storageBucket: bucket,
+        },
+      };
+    })
+  );
 }
 
 export function getOnlineStatusVisibility(): boolean {
@@ -1269,13 +1330,30 @@ export async function fetchConversationsForUser(
   try {
     const actorTier = classifyChatActor(actor);
 
-    // 1. Buscar conversas onde o utilizador participa
-    const { data: myPartRows, error: partErr } = await client
-      .from('chat_participants')
-      .select('conversation_id')
-      .eq('user_id', actor.id)
-      .limit(120);
+    // 1. Buscar participações, canal Broadcast e (se DME) suporte em paralelo
+    const [myPartRes, broadcastRes, supportRes] = await Promise.all([
+      client
+        .from('chat_participants')
+        .select('conversation_id')
+        .eq('user_id', actor.id)
+        .limit(120),
+      client
+        .from('chat_conversations')
+        .select('*')
+        .eq('type', 'broadcast')
+        .order('last_message_at', { ascending: false })
+        .limit(10),
+      actorTier === 'dme'
+        ? client
+            .from('chat_conversations')
+            .select('*')
+            .eq('type', 'support')
+            .order('last_message_at', { ascending: false })
+            .limit(80)
+        : Promise.resolve({ data: null as any[] | null }),
+    ]);
 
+    const { data: myPartRows, error: partErr } = myPartRes;
     if (partErr) {
       noteRemoteChatFailure(partErr);
       emitUnreadCount(localSnap);
@@ -1288,31 +1366,18 @@ export async function fetchConversationsForUser(
 
     // Canal Broadcast oficial e, se DME, tickets de suporte
     let convRows: any[] = [];
-    const { data: broadcastRows } = await client
-      .from('chat_conversations')
-      .select('*')
-      .eq('type', 'broadcast')
-      .order('last_message_at', { ascending: false })
-      .limit(10);
+    const broadcastRows = broadcastRes?.data;
     if (broadcastRows) {
       convRows.push(...broadcastRows);
       broadcastRows.forEach((r: any) => convIds.add(String(r.id)));
     }
 
-    if (actorTier === 'dme') {
-      const { data: supportRows } = await client
-        .from('chat_conversations')
-        .select('*')
-        .eq('type', 'support')
-        .order('last_message_at', { ascending: false })
-        .limit(80);
-      if (supportRows) {
-        const seen = new Set(convRows.map((c) => String(c.id)));
-        supportRows.forEach((r: any) => {
-          if (!seen.has(String(r.id))) convRows.push(r);
-          convIds.add(String(r.id));
-        });
-      }
+    if (actorTier === 'dme' && supportRes?.data) {
+      const seen = new Set(convRows.map((c) => String(c.id)));
+      supportRes.data.forEach((r: any) => {
+        if (!seen.has(String(r.id))) convRows.push(r);
+        convIds.add(String(r.id));
+      });
     }
 
     const idArray = Array.from(convIds);
@@ -1426,7 +1491,34 @@ export async function fetchMessagesForConversation(
     }
   }
 
-  const local = getCachedMessagesForConversation(conversationId);
+  const outboxForConv = (await getChatOutboxItems()).filter(
+    (item) => item.conversationId === conversationId && !pendingDeletesByMsgId.has(item.msgId)
+  );
+  const outboxMsgIds = new Set(outboxForConv.map((o) => o.msgId));
+
+  const hydratePendingMedia = (msgs: ChatMessageRecord[]): ChatMessageRecord[] => {
+    const visible = msgs.filter((m) => !pendingDeletesByMsgId.has(m.id));
+    if (outboxForConv.length === 0) return visible;
+    const outboxById = new Map(outboxForConv.map((o) => [o.msgId, o]));
+    return visible.map((m) => {
+      const queued = outboxById.get(m.id);
+      if (!queued) return m;
+      let resolvedUrl = m.mediaUrl;
+      if (
+        queued.attachment?.blob &&
+        (!resolvedUrl || (!resolvedUrl.startsWith('blob:') && !resolvedUrl.startsWith('http')))
+      ) {
+        resolvedUrl = getOrCreateObjectUrlForMsg(m.id, queued.attachment.blob) || resolvedUrl;
+      }
+      return {
+        ...m,
+        mediaUrl: resolvedUrl ?? null,
+        pending: true,
+      };
+    });
+  };
+
+  const local = hydratePendingMedia(getCachedMessagesForConversation(conversationId));
   const client = canQueryRemoteChat() ? getSupabaseClient() : null;
   if (!client) return local;
 
@@ -1444,18 +1536,47 @@ export async function fetchMessagesForConversation(
     }
 
     noteRemoteChatSuccess();
-    const remote = (data || []).map(mapSupabaseMessageRow);
+    const remote = (data || [])
+      .map(mapSupabaseMessageRow)
+      .filter((m) => !pendingDeletesByMsgId.has(m.id));
     const byId = new Map<string, ChatMessageRecord>();
     for (const m of local) byId.set(m.id, m);
-    for (const m of remote) byId.set(m.id, { ...m, pending: false });
+    for (const m of remote) {
+      const isQueued = outboxMsgIds.has(m.id);
+      byId.set(m.id, { ...m, pending: isQueued });
+    }
+    for (const queued of outboxForConv) {
+      if (!byId.has(queued.msgId)) {
+        const localUrl = queued.attachment?.blob
+          ? getOrCreateObjectUrlForMsg(queued.msgId, queued.attachment.blob) || queued.mediaUrl || null
+          : queued.mediaUrl || null;
+        byId.set(queued.msgId, {
+          id: queued.msgId,
+          conversationId: queued.conversationId,
+          senderId: queued.actor.id,
+          senderName: queued.actor.name,
+          senderRole: resolveActorRoleSnapshot(queued.actor),
+          replyToId: queued.replyToId || null,
+          contentType: queued.contentType,
+          body: queued.body,
+          mediaUrl: localUrl,
+          mediaMeta: queued.mediaMeta || {},
+          reactions: {},
+          readAt: null,
+          createdAt: queued.createdAt,
+          pending: true,
+        });
+      }
+    }
     const merged = Array.from(byId.values()).sort(
       (a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime()
     );
-    saveMessagesLocally(conversationId, merged);
-    return merged;
+    const hydratedMerged = await hydrateChatMessagesSignedUrls(merged, client);
+    saveMessagesLocally(conversationId, hydratedMerged);
+    return hydratedMerged;
   } catch (err) {
     noteRemoteChatFailure(err);
-    return local;
+    return await hydrateChatMessagesSignedUrls(local, client);
   }
 }
 
@@ -1675,6 +1796,529 @@ export async function publishOfficialBroadcastAnnouncement(params: {
   });
 }
 
+// ============================================================================
+// FILA OFFLINE PERSISTENTE EM INDEXEDDB (`sigre_chat_outbox`) + DRENAGEM AUTOMÁTICA
+// ============================================================================
+
+export interface ChatOutboxMediaAttachment {
+  blob: Blob;
+  kind: 'audio' | 'image' | 'document';
+  fileName: string;
+  mimeType: string;
+  durationSec?: number;
+}
+
+export interface ChatOutboxRecord {
+  msgId: string;
+  conversationId: string;
+  senderId: string;
+  actor: ChatActorProfile;
+  conversation: ChatConversationRecord;
+  contentType: ChatMessageContentType;
+  body: string;
+  replyToId?: string | null;
+  mediaUrl?: string | null;
+  mediaMeta?: ChatMediaMeta;
+  attachment?: ChatOutboxMediaAttachment | null;
+  createdAt: string;
+  attempts: number;
+  lastError?: string | null;
+}
+
+const memoryOutboxByMsgId = new Map<string, ChatOutboxRecord>();
+const pendingMediaByObjectUrl = new Map<string, ChatOutboxMediaAttachment>();
+const pendingMediaByMsgId = new Map<string, ChatOutboxMediaAttachment>();
+const objectUrlByMsgId = new Map<string, string>();
+
+interface PendingDeferredDeleteEntry {
+  message: ChatMessageRecord;
+  actorId: string;
+  outboxItem: ChatOutboxRecord | null;
+  timer: ReturnType<typeof setTimeout> | null;
+}
+
+const pendingDeletesByMsgId = new Map<string, PendingDeferredDeleteEntry>();
+let outboxDbPromise: Promise<IDBDatabase | null> | null = null;
+let outboxIdbBlocked = false;
+let drainOutboxPromise: Promise<{ sentCount: number; remainingCount: number }> | null = null;
+let onlineAutoDrainListenerAttached = false;
+
+function isNavigatorOffline(): boolean {
+  return typeof navigator !== 'undefined' && navigator.onLine === false;
+}
+
+function createSafeObjectUrl(blob: Blob): string {
+  try {
+    if (typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function') {
+      return URL.createObjectURL(blob);
+    }
+  } catch {
+    // ignore in restricted environments
+  }
+  return '';
+}
+
+function safeRevokeObjectUrl(url?: string | null): void {
+  if (!url || !url.startsWith('blob:')) return;
+  try {
+    if (typeof URL !== 'undefined' && typeof URL.revokeObjectURL === 'function') {
+      URL.revokeObjectURL(url);
+    }
+  } catch {
+    // ignore
+  }
+}
+
+function getOrCreateObjectUrlForMsg(msgId: string, blob: Blob): string {
+  const existing = objectUrlByMsgId.get(msgId);
+  if (existing) return existing;
+  const created = createSafeObjectUrl(blob);
+  if (created) {
+    objectUrlByMsgId.set(msgId, created);
+  }
+  return created;
+}
+
+function revokeObjectUrlForMsg(msgId: string, replacementUrl?: string | null): void {
+  const existing = objectUrlByMsgId.get(msgId);
+  if (existing && existing !== replacementUrl) {
+    safeRevokeObjectUrl(existing);
+    pendingMediaByObjectUrl.delete(existing);
+    objectUrlByMsgId.delete(msgId);
+  }
+}
+
+function openOutboxDb(): Promise<IDBDatabase | null> {
+  const idbFactory =
+    typeof globalThis !== 'undefined'
+      ? (globalThis as unknown as { indexedDB?: IDBFactory }).indexedDB
+      : undefined;
+  if (outboxIdbBlocked || !idbFactory) {
+    return Promise.resolve(null);
+  }
+  if (outboxDbPromise) return outboxDbPromise;
+
+  outboxDbPromise = new Promise<IDBDatabase | null>((resolve) => {
+    try {
+      const req = idbFactory.open(CHAT_OUTBOX_DB_NAME, CHAT_OUTBOX_DB_VERSION);
+      req.onupgradeneeded = () => {
+        const db = req.result;
+        if (!db.objectStoreNames.contains(CHAT_OUTBOX_STORE)) {
+          const store = db.createObjectStore(CHAT_OUTBOX_STORE, { keyPath: 'msgId' });
+          store.createIndex('by_createdAt', 'createdAt', { unique: false });
+        }
+      };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => {
+        outboxIdbBlocked = true;
+        resolve(null);
+      };
+      req.onblocked = () => resolve(null);
+    } catch {
+      outboxIdbBlocked = true;
+      resolve(null);
+    }
+  });
+  return outboxDbPromise;
+}
+
+function emitOutboxUpdated(items: ChatOutboxRecord[]): void {
+  if (typeof window === 'undefined') return;
+  window.dispatchEvent(
+    new CustomEvent(CHAT_OUTBOX_UPDATED_EVENT, {
+      detail: { count: items.length, msgIds: items.map((i) => i.msgId) },
+    })
+  );
+}
+
+export async function enqueueChatOutboxItem(item: ChatOutboxRecord): Promise<void> {
+  memoryOutboxByMsgId.set(item.msgId, item);
+  const db = await openOutboxDb();
+  if (db) {
+    await new Promise<void>((resolve) => {
+      try {
+        const tx = db.transaction(CHAT_OUTBOX_STORE, 'readwrite');
+        tx.objectStore(CHAT_OUTBOX_STORE).put(item);
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => resolve();
+        tx.onabort = () => resolve();
+      } catch {
+        resolve();
+      }
+    });
+  }
+  emitOutboxUpdated(Array.from(memoryOutboxByMsgId.values()));
+}
+
+export async function getChatOutboxItems(): Promise<ChatOutboxRecord[]> {
+  const db = await openOutboxDb();
+  if (db) {
+    const dbItems = await new Promise<ChatOutboxRecord[] | null>((resolve) => {
+      try {
+        const tx = db.transaction(CHAT_OUTBOX_STORE, 'readonly');
+        const req = tx.objectStore(CHAT_OUTBOX_STORE).getAll();
+        req.onsuccess = () => {
+          resolve(Array.isArray(req.result) ? (req.result as ChatOutboxRecord[]) : []);
+        };
+        req.onerror = () => resolve(null);
+      } catch {
+        resolve(null);
+      }
+    });
+    if (dbItems) {
+      for (const item of dbItems) {
+        if (!memoryOutboxByMsgId.has(item.msgId)) {
+          memoryOutboxByMsgId.set(item.msgId, item);
+        }
+      }
+    }
+  }
+  return Array.from(memoryOutboxByMsgId.values()).sort(
+    (a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime()
+  );
+}
+
+export async function removeChatOutboxItem(
+  msgId: string,
+  options?: { preserveObjectUrl?: boolean }
+): Promise<void> {
+  memoryOutboxByMsgId.delete(msgId);
+  pendingMediaByMsgId.delete(msgId);
+  if (!options?.preserveObjectUrl) {
+    revokeObjectUrlForMsg(msgId);
+  }
+  const db = await openOutboxDb();
+  if (db) {
+    await new Promise<void>((resolve) => {
+      try {
+        const tx = db.transaction(CHAT_OUTBOX_STORE, 'readwrite');
+        tx.objectStore(CHAT_OUTBOX_STORE).delete(msgId);
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => resolve();
+        tx.onabort = () => resolve();
+      } catch {
+        resolve();
+      }
+    });
+  }
+  emitOutboxUpdated(Array.from(memoryOutboxByMsgId.values()));
+}
+
+export async function getPendingChatOutboxCount(): Promise<number> {
+  const items = await getChatOutboxItems();
+  return items.length;
+}
+
+export async function clearChatOutbox(): Promise<void> {
+  memoryOutboxByMsgId.clear();
+  pendingMediaByMsgId.clear();
+  pendingMediaByObjectUrl.clear();
+  for (const url of objectUrlByMsgId.values()) {
+    safeRevokeObjectUrl(url);
+  }
+  objectUrlByMsgId.clear();
+  clearSignedUrlCache();
+  const db = await openOutboxDb();
+  if (db) {
+    await new Promise<void>((resolve) => {
+      try {
+        const tx = db.transaction(CHAT_OUTBOX_STORE, 'readwrite');
+        tx.objectStore(CHAT_OUTBOX_STORE).clear();
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => resolve();
+        tx.onabort = () => resolve();
+      } catch {
+        resolve();
+      }
+    });
+  }
+  emitOutboxUpdated([]);
+}
+
+/**
+ * Permite testar/resetar caches do outbox em memória (uso exclusivo em testes unitários).
+ */
+export function _resetChatOutboxRuntimeForTests(): void {
+  memoryOutboxByMsgId.clear();
+  pendingMediaByMsgId.clear();
+  pendingMediaByObjectUrl.clear();
+  for (const url of objectUrlByMsgId.values()) {
+    safeRevokeObjectUrl(url);
+  }
+  objectUrlByMsgId.clear();
+  for (const entry of pendingDeletesByMsgId.values()) {
+    if (entry.timer) clearTimeout(entry.timer);
+  }
+  pendingDeletesByMsgId.clear();
+  outboxDbPromise = null;
+  outboxIdbBlocked = false;
+  drainOutboxPromise = null;
+}
+
+function buildMessagePreview(
+  contentType: ChatMessageContentType,
+  body: string,
+  mediaMeta?: ChatMediaMeta
+): string {
+  if (contentType === 'audio') return 'Mensagem de voz';
+  if (contentType === 'image') return 'Fotografia';
+  if (contentType === 'document') return mediaMeta?.fileName || 'Documento';
+  return body.slice(0, 120);
+}
+
+function updateLocalMessageConfirmation(confirmedMsg: ChatMessageRecord): void {
+  revokeObjectUrlForMsg(confirmedMsg.id, confirmedMsg.mediaUrl);
+  const existing = getCachedMessagesForConversation(confirmedMsg.conversationId);
+  const idx = existing.findIndex((m) => m.id === confirmedMsg.id);
+  const nextList =
+    idx >= 0
+      ? existing.map((m, i) => (i === idx ? confirmedMsg : m))
+      : [...existing, confirmedMsg];
+  saveMessagesLocally(confirmedMsg.conversationId, nextList);
+
+  const preview = buildMessagePreview(
+    confirmedMsg.contentType,
+    confirmedMsg.body,
+    confirmedMsg.mediaMeta
+  );
+  broadcastLocalChatEvent({ type: 'message', message: confirmedMsg, preview });
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(
+      new CustomEvent(CHAT_REALTIME_MESSAGE_EVENT, { detail: { message: confirmedMsg } })
+    );
+  }
+}
+
+async function uploadPendingAttachmentBlob(
+  item: ChatOutboxRecord
+): Promise<{ mediaUrl: string; mediaMeta: ChatMediaMeta } | null> {
+  const att = item.attachment;
+  if (!att?.blob) {
+    return item.mediaUrl && !item.mediaUrl.startsWith('blob:')
+      ? { mediaUrl: item.mediaUrl, mediaMeta: item.mediaMeta || {} }
+      : null;
+  }
+
+  const client = isSupabaseConfigured() ? getSupabaseClient() : null;
+  if (!client || isNavigatorOffline()) return null;
+
+  const validation = validateUploadFileStrict({
+    file: att.blob,
+    fileName: att.fileName,
+    kind: att.kind,
+    maxBytes: CHAT_MAX_MEDIA_BYTES,
+  });
+  if (!validation.ok) return null;
+
+  const safeName = (att.fileName || `media-${Date.now()}.${validation.extension || 'bin'}`)
+    .replace(/[^a-zA-Z0-9._-]/g, '_')
+    .slice(0, 80);
+  const storagePath = `${item.conversationId}/${Date.now()}_${safeName}`.replace(/^\/+/, '');
+  const mediaMeta: ChatMediaMeta = {
+    ...(item.mediaMeta || {}),
+    fileName: att.fileName,
+    fileSize: att.blob.size,
+    mimeType: validation.mimeType,
+    storagePath,
+    storageBucket: CHAT_MEDIA_BUCKET,
+    ...(typeof att.durationSec === 'number' ? { durationSec: att.durationSec } : {}),
+  };
+
+  try {
+    const { error } = await client.storage.from(CHAT_MEDIA_BUCKET).upload(storagePath, att.blob, {
+      contentType: validation.mimeType,
+      upsert: false,
+    });
+    if (error) return null;
+    const signedUrl = await resolveSignedStorageUrl(client, CHAT_MEDIA_BUCKET, storagePath);
+    if (!signedUrl) return null;
+    return { mediaUrl: signedUrl, mediaMeta };
+  } catch {
+    return null;
+  }
+}
+
+export async function drainChatOutbox(options?: {
+  onDrainItem?: (item: ChatOutboxRecord) => Promise<{ ok: boolean; mediaUrl?: string | null }>;
+}): Promise<{ sentCount: number; remainingCount: number }> {
+  if (drainOutboxPromise) return drainOutboxPromise;
+
+  drainOutboxPromise = (async () => {
+    const items = await getChatOutboxItems();
+    if (items.length === 0) return { sentCount: 0, remainingCount: 0 };
+    if (isNavigatorOffline()) {
+      return { sentCount: 0, remainingCount: items.length };
+    }
+
+    let sentCount = 0;
+    const blockedConvs = new Set<string>();
+
+    for (const item of items) {
+      if (isNavigatorOffline()) break;
+      if (pendingDeletesByMsgId.has(item.msgId)) continue;
+      if (blockedConvs.has(item.conversationId)) continue;
+
+      if (options?.onDrainItem) {
+        try {
+          const customRes = await options.onDrainItem(item);
+          if (!customRes.ok) {
+            await enqueueChatOutboxItem({ ...item, attempts: item.attempts + 1 });
+            blockedConvs.add(item.conversationId);
+            continue;
+          }
+          const finalUrl = customRes.mediaUrl ?? item.mediaUrl ?? null;
+          await removeChatOutboxItem(item.msgId);
+          updateLocalMessageConfirmation({
+            id: item.msgId,
+            conversationId: item.conversationId,
+            senderId: item.senderId,
+            senderName: item.actor.name,
+            senderRole: resolveActorRoleSnapshot(item.actor),
+            replyToId: item.replyToId || null,
+            contentType: item.contentType,
+            body: item.body,
+            mediaUrl: finalUrl,
+            mediaMeta: item.mediaMeta || {},
+            reactions: {},
+            readAt: null,
+            createdAt: item.createdAt,
+            pending: false,
+          });
+          sentCount += 1;
+          continue;
+        } catch (err) {
+          await enqueueChatOutboxItem({
+            ...item,
+            attempts: item.attempts + 1,
+            lastError: err instanceof Error ? err.message : 'Falha de reenvio',
+          });
+          blockedConvs.add(item.conversationId);
+          continue;
+        }
+      }
+
+      const client = isSupabaseConfigured() ? getSupabaseClient() : null;
+      if (!client) break;
+
+      try {
+        let finalMediaUrl = item.mediaUrl ?? null;
+        let finalMediaMeta = item.mediaMeta || {};
+
+        if (item.attachment?.blob || (finalMediaUrl && finalMediaUrl.startsWith('blob:'))) {
+          const uploaded = await uploadPendingAttachmentBlob(item);
+          if (!uploaded) {
+            await enqueueChatOutboxItem({
+              ...item,
+              attempts: item.attempts + 1,
+              lastError: 'Upload pendente de rede',
+            });
+            blockedConvs.add(item.conversationId);
+            continue;
+          }
+          finalMediaUrl = uploaded.mediaUrl;
+          finalMediaMeta = uploaded.mediaMeta;
+        }
+
+        if (item.conversation.type === 'support') {
+          await ensureSupportConversationInDb(item.actor, item.conversation);
+        } else if (item.conversation.type === 'broadcast') {
+          await ensureBroadcastConversationInDb(item.actor, item.conversation);
+        }
+
+        const { error } = await client.from('chat_messages').upsert(
+          {
+            id: item.msgId,
+            conversation_id: item.conversationId,
+            sender_id: item.senderId,
+            sender_name: item.actor.name,
+            sender_role: resolveActorRoleSnapshot(item.actor),
+            reply_to_id: item.replyToId || null,
+            content_type: item.contentType,
+            body: item.body,
+            media_url: buildPersistedChatMediaUrl(finalMediaUrl, finalMediaMeta),
+            media_meta: finalMediaMeta,
+            reactions: {},
+            created_at: item.createdAt,
+          },
+          { onConflict: 'id' }
+        );
+
+        if (error) {
+          noteRemoteChatFailure(error);
+          await enqueueChatOutboxItem({
+            ...item,
+            attempts: item.attempts + 1,
+            lastError: error.message,
+          });
+          blockedConvs.add(item.conversationId);
+          continue;
+        }
+
+        noteRemoteChatSuccess();
+        await removeChatOutboxItem(item.msgId);
+        updateLocalMessageConfirmation({
+          id: item.msgId,
+          conversationId: item.conversationId,
+          senderId: item.senderId,
+          senderName: item.actor.name,
+          senderRole: resolveActorRoleSnapshot(item.actor),
+          replyToId: item.replyToId || null,
+          contentType: item.contentType,
+          body: item.body,
+          mediaUrl: finalMediaUrl,
+          mediaMeta: finalMediaMeta,
+          reactions: {},
+          readAt: null,
+          createdAt: item.createdAt,
+          pending: false,
+        });
+        sentCount += 1;
+      } catch (err) {
+        noteRemoteChatFailure(err);
+        await enqueueChatOutboxItem({
+          ...item,
+          attempts: item.attempts + 1,
+          lastError: err instanceof Error ? err.message : 'Falha de rede',
+        });
+        blockedConvs.add(item.conversationId);
+      }
+    }
+
+    const remaining = await getChatOutboxItems();
+    return { sentCount, remainingCount: remaining.length };
+  })().finally(() => {
+    drainOutboxPromise = null;
+  });
+
+  return drainOutboxPromise;
+}
+
+export function ensureChatOutboxAutoDrain(): void {
+  if (typeof window === 'undefined' || onlineAutoDrainListenerAttached) return;
+  onlineAutoDrainListenerAttached = true;
+  window.addEventListener('online', () => {
+    resetRemoteChatBackoff();
+    void drainChatOutbox();
+  });
+  window.addEventListener('pagehide', () => {
+    // Garante que eliminações pendentes além do ciclo de Undo são executadas ao fechar a aba
+    for (const [msgId, entry] of pendingDeletesByMsgId.entries()) {
+      if (entry.timer) clearTimeout(entry.timer);
+      pendingDeletesByMsgId.delete(msgId);
+      void commitRemoteChatDelete(msgId, entry.actorId);
+    }
+  });
+  if (!isNavigatorOffline()) {
+    window.setTimeout(() => {
+      if (!isNavigatorOffline()) {
+        void drainChatOutbox();
+      }
+    }, 1200);
+  }
+}
+
+ensureChatOutboxAutoDrain();
+
 function dataUrlToBlob(dataUrl: string): Blob {
   const [header, base64] = dataUrl.split(',');
   const mimeMatch = header.match(/data:([^;]+);/);
@@ -1690,19 +2334,21 @@ function dataUrlToBlob(dataUrl: string): Blob {
 /**
  * Valida, comprime (no caso de fotos) e faz upload seguro de áudio, foto ou documento
  * para o bucket `chat-media` do Supabase Storage (limite rigoroso de 10 MB).
- * Nunca grava Base64 (`dataUrl`) no localStorage — em modo estritamente offline usa
- * URL efémero de sessão (`blob:`) que nunca sobrecarrega o armazenamento persistente.
+ * Em modo offline ou falha de rede, mantém o `Blob` original em memória/IndexedDB (`sigre_chat_outbox`),
+ * devolvendo `{ mediaUrl, mediaMeta, pending: true, pendingBlob }` para reprodução local imediata
+ * e reenvio automático assim que a ligação regressar.
  */
 export async function uploadChatMedia(params: {
   file: File | Blob;
   kind: 'audio' | 'image' | 'document';
   conversationId: string;
   senderId: string;
+  msgId?: string;
   fileName?: string;
   durationSec?: number;
   quality?: 'standard' | 'hd';
-}): Promise<{ mediaUrl: string; mediaMeta: ChatMediaMeta }> {
-  const { kind, conversationId, senderId, durationSec, quality = 'standard' } = params;
+}): Promise<{ mediaUrl: string; mediaMeta: ChatMediaMeta; pending: boolean; pendingBlob?: Blob }> {
+  const { kind, conversationId, senderId, msgId, durationSec, quality = 'standard' } = params;
   const originalFile = params.file;
   const rawName =
     params.fileName ||
@@ -1713,48 +2359,49 @@ export async function uploadChatMedia(params: {
     throw new Error('O ficheiro ultrapassa o limite máximo de 10 MB.');
   }
 
-  let uploadBlob: Blob = originalFile;
-  let mimeType = originalFile.type || '';
+  const initialValidation = validateUploadFileStrict({
+    file: originalFile,
+    fileName: rawName,
+    kind,
+    maxBytes: CHAT_MAX_MEDIA_BYTES,
+  });
+  if (!initialValidation.ok) {
+    throw new Error(initialValidation.error || 'Formato de ficheiro inválido.');
+  }
 
-  if (kind === 'image') {
-    if (mimeType && !ALLOWED_IMAGE_MIMES.has(mimeType) && !mimeType.startsWith('image/')) {
-      throw new Error('Formato de imagem inválido. Utilize JPG, PNG ou WebP.');
-    }
-    if (originalFile instanceof File) {
-      const isHd = quality === 'hd';
-      const compressedDataUrl = await compressImageFileToDataUrl(originalFile, {
-        maxWidth: isHd ? 2048 : 1280,
-        maxHeight: isHd ? 2048 : 1280,
-        quality: isHd ? 0.9 : 0.78,
-        maxBytes: isHd ? 1500 * 1024 : 420 * 1024,
-        maxBase64Chars: isHd ? 2_100_000 : 600_000,
-        mimeType: 'image/jpeg',
-      });
-      uploadBlob = dataUrlToBlob(compressedDataUrl);
-      mimeType = 'image/jpeg';
-    }
-  } else if (kind === 'audio') {
-    if (mimeType && !ALLOWED_AUDIO_MIMES.has(mimeType) && !mimeType.startsWith('audio/')) {
-      throw new Error('Formato de áudio não suportado.');
-    }
-    mimeType = mimeType || 'audio/webm';
-  } else if (kind === 'document') {
-    const ext = rawName.split('.').pop()?.toLowerCase() || '';
-    if (!ALLOWED_DOCUMENT_MIMES.has(mimeType) && !ALLOWED_DOCUMENT_EXTENSIONS.has(ext)) {
-      throw new Error('Apenas documentos leves PDF, DOCX ou XLSX são permitidos (até 10 MB).');
+  let uploadBlob: Blob = originalFile;
+  let mimeType = initialValidation.mimeType;
+  let effectiveName = rawName;
+
+  if (kind === 'image' && originalFile instanceof File) {
+    const isHd = quality === 'hd';
+    const compressedDataUrl = await compressImageFileToDataUrl(originalFile, {
+      maxWidth: isHd ? 2048 : 1280,
+      maxHeight: isHd ? 2048 : 1280,
+      quality: isHd ? 0.9 : 0.78,
+      maxBytes: isHd ? 1500 * 1024 : 420 * 1024,
+      maxBase64Chars: isHd ? 2_100_000 : 600_000,
+      mimeType: 'image/jpeg',
+    });
+    uploadBlob = dataUrlToBlob(compressedDataUrl);
+    mimeType = 'image/jpeg';
+    if (!/\.(jpg|jpeg)$/i.test(effectiveName)) {
+      effectiveName = `${effectiveName.replace(/\.[^.]+$/, '')}.jpg`;
     }
   }
 
-  const safeName = rawName.replace(/[^a-zA-Z0-9._-]/g, '_').slice(0, 80);
-  const storagePath = `${conversationId}/${senderId}/${Date.now()}_${safeName}`;
+  const safeName = effectiveName.replace(/[^a-zA-Z0-9._-]/g, '_').slice(0, 80);
+  const storagePath = `${conversationId}/${Date.now()}_${safeName}`.replace(/^\/+/, '');
   const mediaMeta: ChatMediaMeta = {
-    fileName: rawName,
+    fileName: effectiveName,
     fileSize: uploadBlob.size,
     mimeType: mimeType || 'application/octet-stream',
+    storagePath,
+    storageBucket: CHAT_MEDIA_BUCKET,
     ...(typeof durationSec === 'number' ? { durationSec } : {}),
   };
 
-  const client = isSupabaseConfigured() ? getSupabaseClient() : null;
+  const client = !isNavigatorOffline() && isSupabaseConfigured() ? getSupabaseClient() : null;
   if (client) {
     try {
       const { error } = await client.storage.from(CHAT_MEDIA_BUCKET).upload(storagePath, uploadBlob, {
@@ -1762,21 +2409,67 @@ export async function uploadChatMedia(params: {
         upsert: false,
       });
       if (!error) {
-        const { data: pub } = client.storage.from(CHAT_MEDIA_BUCKET).getPublicUrl(storagePath);
-        if (pub?.publicUrl) {
-          return { mediaUrl: pub.publicUrl, mediaMeta };
+        const signedUrl = await resolveSignedStorageUrl(client, CHAT_MEDIA_BUCKET, storagePath);
+        if (signedUrl) {
+          return { mediaUrl: signedUrl, mediaMeta, pending: false };
         }
       }
     } catch {
-      // Fallback para ObjectURL efémero em memória (nunca Base64 no localStorage)
+      // Fallback persistente em sigre_chat_outbox com Object URL local
     }
   }
 
-  const transientObjectUrl = URL.createObjectURL(uploadBlob);
-  return { mediaUrl: transientObjectUrl, mediaMeta };
+  const transientObjectUrl = msgId
+    ? getOrCreateObjectUrlForMsg(msgId, uploadBlob)
+    : createSafeObjectUrl(uploadBlob);
+  const attachment: ChatOutboxMediaAttachment = {
+    blob: uploadBlob,
+    kind,
+    fileName: rawName,
+    mimeType: mediaMeta.mimeType || 'application/octet-stream',
+    ...(typeof durationSec === 'number' ? { durationSec } : {}),
+  };
+  if (transientObjectUrl) {
+    pendingMediaByObjectUrl.set(transientObjectUrl, attachment);
+  }
+  if (msgId) {
+    pendingMediaByMsgId.set(msgId, attachment);
+    await enqueueChatOutboxItem({
+      msgId,
+      conversationId,
+      senderId,
+      actor: { id: senderId, name: senderId },
+      conversation: {
+        id: conversationId,
+        type: 'direct',
+        initiatedByDme: false,
+        title: '',
+        status: 'open',
+        lastMessageAt: new Date().toISOString(),
+        createdAt: new Date().toISOString(),
+        participants: [],
+        unreadCount: 0,
+      },
+      contentType: kind,
+      body: kind === 'audio' ? 'Mensagem de voz' : rawName,
+      mediaUrl: transientObjectUrl || null,
+      mediaMeta,
+      attachment,
+      createdAt: new Date().toISOString(),
+      attempts: 0,
+    });
+  }
+
+  return {
+    mediaUrl: transientObjectUrl,
+    mediaMeta,
+    pending: true,
+    pendingBlob: uploadBlob,
+  };
 }
 
 export async function sendInstitutionalMessage(params: {
+  id?: string;
   actor: ChatActorProfile;
   conversation: ChatConversationRecord;
   contentType: ChatMessageContentType;
@@ -1784,8 +2477,21 @@ export async function sendInstitutionalMessage(params: {
   replyToId?: string | null;
   mediaUrl?: string | null;
   mediaMeta?: ChatMediaMeta;
+  pendingBlob?: Blob | null;
+  mediaPending?: boolean;
 }): Promise<ChatMessageRecord> {
-  const { actor, conversation, contentType, body, replyToId, mediaUrl, mediaMeta } = params;
+  const {
+    id,
+    actor,
+    conversation,
+    contentType,
+    body,
+    replyToId,
+    mediaUrl,
+    mediaMeta,
+    pendingBlob,
+    mediaPending,
+  } = params;
 
   const accessCtx: ChatConversationAccessContext = {
     id: conversation.id,
@@ -1809,17 +2515,43 @@ export async function sendInstitutionalMessage(params: {
     throw new Error('Escreva uma mensagem antes de enviar.');
   }
 
-  if (conversation.type === 'support') {
-    await ensureSupportConversationInDb(actor, conversation);
-  } else if (conversation.type === 'broadcast') {
-    await ensureBroadcastConversationInDb(actor, conversation);
+  const offlineNow = isNavigatorOffline();
+  if (!offlineNow) {
+    if (conversation.type === 'support') {
+      await ensureSupportConversationInDb(actor, conversation);
+    } else if (conversation.type === 'broadcast') {
+      await ensureBroadcastConversationInDb(actor, conversation);
+    }
   }
 
   const now = new Date().toISOString();
-  const msgId = `msg-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+  const msgId = id || `msg-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
   const roleSnapshot = resolveActorRoleSnapshot(actor);
 
-  const newMsg: ChatMessageRecord = {
+  const cachedAttachment =
+    (mediaUrl ? pendingMediaByObjectUrl.get(mediaUrl) : undefined) ||
+    pendingMediaByMsgId.get(msgId) ||
+    (pendingBlob && (contentType === 'audio' || contentType === 'image' || contentType === 'document')
+      ? {
+          blob: pendingBlob,
+          kind: contentType,
+          fileName: mediaMeta?.fileName || `${contentType}-${Date.now()}`,
+          mimeType: mediaMeta?.mimeType || pendingBlob.type || 'application/octet-stream',
+          durationSec: mediaMeta?.durationSec,
+        }
+      : null);
+
+  if (mediaUrl) {
+    pendingMediaByObjectUrl.delete(mediaUrl);
+  }
+
+  const hasPendingMedia = Boolean(
+    mediaPending || cachedAttachment || (mediaUrl && mediaUrl.startsWith('blob:'))
+  );
+  const client = !offlineNow && canQueryRemoteChat() ? getSupabaseClient() : null;
+  let shouldQueueOffline = offlineNow || hasPendingMedia || (!client && isSupabaseConfigured());
+
+  let newMsg: ChatMessageRecord = {
     id: msgId,
     conversationId: conversation.id,
     senderId: actor.id,
@@ -1833,37 +2565,12 @@ export async function sendInstitutionalMessage(params: {
     reactions: {},
     readAt: null,
     createdAt: now,
-    pending: false,
+    pending: shouldQueueOffline,
   };
 
-  // Persist local immediately for instant UI responsiveness
-  saveMessagesLocally(conversation.id, [newMsg]);
-
-  const preview =
-    contentType === 'audio'
-      ? 'Mensagem de voz'
-      : contentType === 'image'
-        ? 'Fotografia'
-        : contentType === 'document'
-          ? mediaMeta?.fileName || 'Documento'
-          : trimmedBody.slice(0, 120);
-
-  saveConversationsLocally([
-    {
-      ...conversation,
-      lastMessagePreview: preview,
-      lastMessageAt: now,
-    },
-  ]);
-
-  // Broadcast across tabs in same browser for instant local sync
-  broadcastLocalChatEvent({ type: 'message', message: newMsg, preview });
-
-  const client = canQueryRemoteChat() ? getSupabaseClient() : null;
-  if (client) {
+  if (!shouldQueueOffline && client) {
     try {
-      const persistedMediaUrl =
-        newMsg.mediaUrl && newMsg.mediaUrl.startsWith('blob:') ? null : newMsg.mediaUrl;
+      const persistedMediaUrl = buildPersistedChatMediaUrl(newMsg.mediaUrl, newMsg.mediaMeta);
       const { error } = await client.from('chat_messages').insert({
         id: newMsg.id,
         conversation_id: newMsg.conversationId,
@@ -1880,15 +2587,231 @@ export async function sendInstitutionalMessage(params: {
       });
       if (error) {
         noteRemoteChatFailure(error);
+        shouldQueueOffline = true;
+        newMsg = { ...newMsg, pending: true };
+      } else {
+        noteRemoteChatSuccess();
+      }
+    } catch (err) {
+      noteRemoteChatFailure(err);
+      shouldQueueOffline = true;
+      newMsg = { ...newMsg, pending: true };
+    }
+  }
+
+  if (shouldQueueOffline) {
+    if (newMsg.mediaUrl && newMsg.mediaUrl.startsWith('blob:')) {
+      objectUrlByMsgId.set(newMsg.id, newMsg.mediaUrl);
+    }
+    await enqueueChatOutboxItem({
+      msgId: newMsg.id,
+      conversationId: conversation.id,
+      senderId: actor.id,
+      actor,
+      conversation,
+      contentType,
+      body: trimmedBody,
+      replyToId: replyToId || null,
+      mediaUrl: newMsg.mediaUrl,
+      mediaMeta: newMsg.mediaMeta,
+      attachment: cachedAttachment,
+      createdAt: now,
+      attempts: 0,
+    });
+  }
+
+  saveMessagesLocally(conversation.id, [newMsg]);
+
+  const preview = buildMessagePreview(contentType, trimmedBody, mediaMeta);
+
+  saveConversationsLocally([
+    {
+      ...conversation,
+      lastMessagePreview: preview,
+      lastMessageAt: now,
+    },
+  ]);
+
+  broadcastLocalChatEvent({ type: 'message', message: newMsg, preview });
+
+  return newMsg;
+}
+
+async function commitRemoteChatDelete(messageId: string, actorId: string): Promise<void> {
+  const client = !isNavigatorOffline() && canQueryRemoteChat() ? getSupabaseClient() : null;
+  if (!client) return;
+  try {
+    const { error } = await client
+      .from('chat_messages')
+      .delete()
+      .eq('id', messageId)
+      .eq('sender_id', actorId);
+    if (error) {
+      noteRemoteChatFailure(error);
+    } else {
+      noteRemoteChatSuccess();
+    }
+  } catch (err) {
+    noteRemoteChatFailure(err);
+  }
+}
+
+export async function deleteOwnChatMessage(params: {
+  conversationId: string;
+  messageId: string;
+  actorId: string;
+  deferRemoteMs?: number;
+}): Promise<ChatMessageRecord[]> {
+  const { conversationId, messageId, actorId, deferRemoteMs = 0 } = params;
+  const current = getCachedMessagesForConversation(conversationId);
+  const target = current.find((m) => m.id === messageId);
+  if (target && target.senderId !== actorId) {
+    throw new Error('Apenas pode eliminar as suas próprias mensagens.');
+  }
+
+  const outboxItems = await getChatOutboxItems();
+  const stashedOutbox = outboxItems.find((i) => i.msgId === messageId) || null;
+
+  const remaining = current.filter((m) => m.id !== messageId);
+  memoryMessagesByConv.set(conversationId, remaining);
+  void idbSet(IDB_SCOPE_MESSAGES, conversationId, remaining.map(sanitizeMessageForCache));
+
+  await removeChatOutboxItem(messageId, { preserveObjectUrl: deferRemoteMs > 0 });
+  broadcastLocalChatEvent({ type: 'message-delete', conversationId, messageId });
+
+  const latest = remaining[remaining.length - 1];
+  const allConvs = getAllCachedConversations();
+  const nextConvs = allConvs.map((c) =>
+    c.id === conversationId
+      ? {
+          ...c,
+          lastMessagePreview: latest
+            ? buildMessagePreview(latest.contentType, latest.body, latest.mediaMeta)
+            : '',
+          lastMessageAt: latest ? latest.createdAt : c.lastMessageAt,
+        }
+      : c
+  );
+  saveConversationsLocally(nextConvs);
+
+  if (deferRemoteMs > 0) {
+    const existingEntry = pendingDeletesByMsgId.get(messageId);
+    if (existingEntry?.timer) clearTimeout(existingEntry.timer);
+    const timer = setTimeout(() => {
+      pendingDeletesByMsgId.delete(messageId);
+      revokeObjectUrlForMsg(messageId);
+      void commitRemoteChatDelete(messageId, actorId);
+    }, deferRemoteMs);
+    pendingDeletesByMsgId.set(messageId, {
+      message: target || {
+        id: messageId,
+        conversationId,
+        senderId: actorId,
+        senderName: actorId,
+        senderRole: 'professor',
+        contentType: 'text',
+        body: '',
+        reactions: {},
+        createdAt: new Date().toISOString(),
+      },
+      actorId,
+      outboxItem: stashedOutbox,
+      timer,
+    });
+  } else {
+    revokeObjectUrlForMsg(messageId);
+    await commitRemoteChatDelete(messageId, actorId);
+  }
+
+  return remaining;
+}
+
+export async function restoreDeletedChatMessage(params: {
+  actor: ChatActorProfile;
+  conversation: ChatConversationRecord;
+  message: ChatMessageRecord;
+}): Promise<ChatMessageRecord> {
+  const { actor, conversation, message } = params;
+  const pendingEntry = pendingDeletesByMsgId.get(message.id);
+  const wasDeferredRemote = Boolean(pendingEntry);
+  if (pendingEntry) {
+    if (pendingEntry.timer) clearTimeout(pendingEntry.timer);
+    pendingDeletesByMsgId.delete(message.id);
+  }
+
+  const offlineNow = isNavigatorOffline();
+  const restored: ChatMessageRecord = {
+    ...message,
+    pending: offlineNow || Boolean(pendingEntry?.outboxItem) || Boolean(message.pending),
+  };
+
+  saveMessagesLocally(conversation.id, [restored]);
+  const cachedSorted = getCachedMessagesForConversation(conversation.id);
+  const latest = cachedSorted[cachedSorted.length - 1] || restored;
+  const preview = buildMessagePreview(latest.contentType, latest.body, latest.mediaMeta);
+  saveConversationsLocally([
+    {
+      ...conversation,
+      lastMessagePreview: preview,
+      lastMessageAt: latest.createdAt,
+    },
+  ]);
+  broadcastLocalChatEvent({ type: 'message', message: restored, preview });
+
+  if (pendingEntry?.outboxItem) {
+    await enqueueChatOutboxItem(pendingEntry.outboxItem);
+    return restored;
+  }
+
+  const client = !offlineNow && canQueryRemoteChat() ? getSupabaseClient() : null;
+  if (client && !restored.pending && !wasDeferredRemote) {
+    try {
+      const persistedMediaUrl =
+        restored.mediaUrl && restored.mediaUrl.startsWith('blob:') ? null : restored.mediaUrl;
+      const { error } = await client.from('chat_messages').upsert(
+        {
+          id: restored.id,
+          conversation_id: restored.conversationId,
+          sender_id: restored.senderId,
+          sender_name: restored.senderName,
+          sender_role: restored.senderRole,
+          reply_to_id: restored.replyToId || null,
+          content_type: restored.contentType,
+          body: restored.body,
+          media_url: persistedMediaUrl,
+          media_meta: restored.mediaMeta || {},
+          reactions: restored.reactions || {},
+          created_at: restored.createdAt,
+        },
+        { onConflict: 'id' }
+      );
+      if (error) {
+        noteRemoteChatFailure(error);
       } else {
         noteRemoteChatSuccess();
       }
     } catch (err) {
       noteRemoteChatFailure(err);
     }
+  } else if (offlineNow) {
+    await enqueueChatOutboxItem({
+      msgId: restored.id,
+      conversationId: conversation.id,
+      senderId: actor.id,
+      actor,
+      conversation,
+      contentType: restored.contentType,
+      body: restored.body,
+      replyToId: restored.replyToId || null,
+      mediaUrl: restored.mediaUrl,
+      mediaMeta: restored.mediaMeta,
+      attachment: null,
+      createdAt: restored.createdAt,
+      attempts: 0,
+    });
   }
 
-  return newMsg;
+  return restored;
 }
 
 export async function toggleMessageReaction(params: {
@@ -1926,14 +2849,19 @@ export async function toggleMessageReaction(params: {
     try {
       const { error } = await client.rpc('sigre_chat_toggle_reaction', {
         p_message_id: messageId,
-        p_user_id: userId,
         p_emoji: emoji,
       });
       if (error) {
-        if (isMissingTableError(error)) {
+        const errCode = String((error as any)?.code || '');
+        const errMsg = String(error.message || '').toLowerCase();
+        const isMissingRpc =
+          errCode === 'PGRST202' ||
+          errCode === '42883' ||
+          errMsg.includes('could not find the function');
+        if (isMissingTableError(error) || !isMissingRpc) {
           noteRemoteChatFailure(error);
         } else {
-          // Fallback direct update if RPC not found
+          // Fallback direct update ONLY when RPC truly does not exist in schema
           await client
             .from('chat_messages')
             .update({ reactions: nextReactions, updated_at: new Date().toISOString() })
@@ -1976,7 +2904,6 @@ export async function markConversationAsRead(
     try {
       const { error } = await client.rpc('sigre_chat_mark_conversation_read', {
         p_conversation_id: conversationId,
-        p_user_id: userId,
       });
       if (error) {
         noteRemoteChatFailure(error);
@@ -2204,6 +3131,7 @@ export function subscribeInstitutionalChatRealtime(
   sendCallSignal: (signal: ChatCallSignalPayload) => Promise<void>;
   unsubscribe: () => void;
 } {
+  ensureChatOutboxAutoDrain();
   let bc: BroadcastChannel | null = null;
   try {
     if (typeof BroadcastChannel !== 'undefined') {
@@ -2213,6 +3141,12 @@ export function subscribeInstitutionalChatRealtime(
         if (!data) return;
         if (data.type === 'message' && data.message) {
           handlers.onMessageUpsert(data.message);
+          handlers.onConversationChange();
+        } else if (data.type === 'message-delete' && data.conversationId && data.messageId) {
+          const remaining = getCachedMessagesForConversation(data.conversationId).filter(
+            (m) => m.id !== data.messageId
+          );
+          memoryMessagesByConv.set(data.conversationId, remaining);
           handlers.onConversationChange();
         } else if (data.type === 'reaction') {
           handlers.onConversationChange();
@@ -2244,9 +3178,12 @@ export function subscribeInstitutionalChatRealtime(
           (payload) => {
             if (payload.new && typeof payload.new === 'object') {
               const mapped = mapSupabaseMessageRow(payload.new);
-              saveMessagesLocally(mapped.conversationId, [mapped]);
-              handlers.onMessageUpsert(mapped);
-              handlers.onConversationChange();
+              void hydrateChatMessagesSignedUrls([mapped], client).then(([hydrated]) => {
+                const finalMsg = hydrated || mapped;
+                saveMessagesLocally(finalMsg.conversationId, [finalMsg]);
+                handlers.onMessageUpsert(finalMsg);
+                handlers.onConversationChange();
+              });
             }
           }
         )
@@ -2261,7 +3198,12 @@ export function subscribeInstitutionalChatRealtime(
           () => handlers.onNoteChange()
         )
         .subscribe((status) => {
-          handlers.onConnectionStatus?.(status === 'SUBSCRIBED');
+          const connected = status === 'SUBSCRIBED';
+          handlers.onConnectionStatus?.(connected);
+          if (connected) {
+            resetRemoteChatBackoff();
+            void drainChatOutbox();
+          }
         });
     }
 

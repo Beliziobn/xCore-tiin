@@ -23,10 +23,10 @@ interface TimedCacheEntry<T> {
   expiresAt: number;
 }
 
-const DEFAULT_DOC_CACHE_TTL_MS = 8_000;
-const DEFAULT_EMAIL_LOOKUP_TTL_MS = 15_000;
-const DEFAULT_DEMANDS_CACHE_TTL_MS = 45_000;
-const MAX_DOC_CACHE_ENTRIES = 400;
+const DEFAULT_DOC_CACHE_TTL_MS = 60_000;
+const DEFAULT_EMAIL_LOOKUP_TTL_MS = 60_000;
+const DEFAULT_DEMANDS_CACHE_TTL_MS = 120_000;
+const MAX_DOC_CACHE_ENTRIES = 600;
 
 const docReadCache = new Map<string, TimedCacheEntry<any>>();
 const emailLookupCache = new Map<string, TimedCacheEntry<any[]>>();
@@ -72,6 +72,13 @@ export function resetDbShieldState(): void {
   shieldStats.batchWritesSaved = 0;
   shieldStats.apiReadsSaved = 0;
   shieldStats.cooldownSkips = 0;
+}
+
+export function clearShortLivedReadCaches(): void {
+  docReadCache.clear();
+  emailLookupCache.clear();
+  pingCooldownMap.clear();
+  demandsApiCache.clear();
 }
 
 /**

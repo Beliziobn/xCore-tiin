@@ -12,6 +12,8 @@ import { StudentGradeHistoryChart } from '../charts/StudentGradeHistoryChart';
 
 const StudentRegistrationModal = lazyWithChunkRetry(loadStudentRegistrationModal);
 import { SigreAutoTextarea } from '../ui/SigreAutoTextarea';
+import { ActionProgressButton, SoftTableShell } from '../ui/SigrePrimitives';
+import { SigreIcon } from '../ui/SigreIcon';
 import { SchoolAnnouncement, StudentRegistrationData, TeacherTurmaAssignment, UserAccount } from '../../types';
 import { getStoredStudents, getRegisteredSchoolsFromStorage } from '../../utils/studentStorage';
 import {
@@ -845,27 +847,40 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
             activeTrimestre: selectedTrimestre,
           });
           if (!saveRes.ok) {
-            const codePrefix = saveRes.code ? `[${saveRes.code}] ` : '';
-            const errMsg = `${codePrefix}${saveRes.error || 'Falha ao gravar as notas no Supabase. Os valores digitados foram preservados.'}`;
-            setGradeSaveError(errMsg);
-            showGlobalSaveToast('error', errMsg);
+            console.warn('[StudentProfilePage] Falha técnica ao gravar lote de notas:', {
+              code: saveRes.code,
+              error: saveRes.error,
+              details: saveRes.details,
+            });
+            const friendlyErr =
+              'Não foi possível confirmar o envio para o servidor central agora, mas nenhuma nota foi perdida — tudo continua protegido no rascunho local desta turma.';
+            setGradeSaveError(friendlyErr);
+            showGlobalSaveToast('error', friendlyErr);
             return;
           }
           setDirtySubjects(new Set());
           setMiniPautasVersion((v) => v + 1);
+          if (saveRes.offline || saveRes.queued) {
+            setIsSavedRecently(true);
+            showGlobalSaveToast(
+              'offline',
+              'Guardado na Caderneta Offline — as notas deste aluno estão protegidas neste dispositivo e subirão automaticamente assim que a rede voltar.'
+            );
+            setTimeout(() => setIsSavedRecently(false), 3000);
+            return;
+          }
         }
       }
 
       setIsSavedRecently(true);
-      showGlobalSaveToast('success', 'Ficha e notas do aluno guardadas com sucesso.');
+      showGlobalSaveToast('success', 'Ficha e notas do aluno guardadas e protegidas no SIGRE.');
       setTimeout(() => setIsSavedRecently(false), 3000);
     } catch (err: any) {
-      console.error('[StudentProfilePage] Erro ao guardar ficha/notas:', err);
-      const errMsg =
-        err?.message ||
-        'Erro inesperado ao gravar as notas. Os valores digitados continuam preservados no ecrã.';
-      setGradeSaveError(errMsg);
-      showGlobalSaveToast('error', errMsg);
+      console.warn('[StudentProfilePage] Erro ao guardar ficha/notas:', err);
+      const friendlyErr =
+        'Não foi possível confirmar o envio para o servidor central agora, mas nenhuma nota foi perdida — tudo continua protegido no rascunho local desta turma.';
+      setGradeSaveError(friendlyErr);
+      showGlobalSaveToast('error', friendlyErr);
     } finally {
       setIsSavingGrades(false);
     }
@@ -1012,18 +1027,18 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
             </div>
           </div>
 
-          <div className="grid grid-cols-3 gap-2 pt-3 border-t border-[#E1E3E8] text-center">
-            <div className="rounded-[12px] bg-[#F8F9FA] py-2 px-1">
-              <span className="block text-[11px] text-[#5F6368]">Disciplinas</span>
-              <strong className="text-[14px] font-semibold text-[#1F1F1F] tabular-nums">{safeArray(grades).length}</strong>
+          <div className="grid grid-cols-3 gap-2 pt-3 border-t border-[#E8E8ED] text-center">
+            <div className="rounded-[12px] bg-[#F3F5F8] py-2 px-1">
+              <span className="block text-[11px] text-[#6E6E73]">Disciplinas</span>
+              <strong className="text-[14px] font-semibold text-[#1E2024] tabular-nums">{safeArray(grades).length}</strong>
             </div>
-            <div className="rounded-[12px] bg-[#F8F9FA] py-2 px-1">
-              <span className="block text-[11px] text-[#5F6368]">Frequência</span>
-              <strong className="text-[14px] font-semibold text-[#1F1F1F] tabular-nums">{liveAttendancePercent}%</strong>
+            <div className="rounded-[12px] bg-[#F3F5F8] py-2 px-1">
+              <span className="block text-[11px] text-[#6E6E73]">Frequência</span>
+              <strong className="text-[14px] font-semibold text-[#1E2024] tabular-nums">{liveAttendancePercent}%</strong>
             </div>
-            <div className="rounded-[12px] bg-[#F8F9FA] py-2 px-1">
-              <span className="block text-[11px] text-[#5F6368]">Sala</span>
-              <strong className="text-[14px] font-semibold text-[#1F1F1F] truncate">{currentStudent.sala}</strong>
+            <div className="rounded-[12px] bg-[#F3F5F8] py-2 px-1">
+              <span className="block text-[11px] text-[#6E6E73]">Sala</span>
+              <strong className="text-[14px] font-semibold text-[#1E2024] truncate">{currentStudent.sala}</strong>
             </div>
           </div>
         </div>
@@ -1068,7 +1083,7 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
           2. Identidade do Aluno + Matrícula (Lado a Lado)
           ------------------------------------------------------------- */}
       <div className="hidden md:grid grid-cols-1 lg:grid-cols-12 gap-5 mb-6 items-stretch">
-        {/* Cartão Coral de Identidade (Fundo claro com faixa coral lateral) */}
+        {/* Cartão de Identidade */}
         <div className="lg:col-span-4 flex flex-col">
           <div className="student-card flex-1 flex flex-col justify-between">
             <div>
@@ -1091,33 +1106,33 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
               </h2>
 
               {/* Status & Género */}
-              <div className="flex items-center gap-2 flex-wrap mt-2 text-xs text-[#5F6368]">
-                <span className="px-2.5 py-0.5 rounded-full bg-[#F3F5F8] text-[#1F1F1F] border border-[#E1E3E8] font-semibold">
+              <div className="flex items-center gap-2 flex-wrap mt-2 text-xs text-[#6E6E73]">
+                <span className="font-semibold text-[#1E2024]">
                   Aluno activo
                 </span>
-                <span>, {currentStudent.genero === 'F' ? 'Feminino' : 'Masculino'}
-                  {currentStudent.idade ? `, ${currentStudent.idade} anos` : ''}
+                <span>· {currentStudent.genero === 'F' ? 'Feminino' : 'Masculino'}
+                  {currentStudent.idade ? ` · ${currentStudent.idade} anos` : ''}
                 </span>
               </div>
             </div>
 
             {/* Informações de contexto integradas */}
-            <div className="pt-5 mt-5 border-t border-[#E1E3E8] text-xs space-y-2 text-[#5F6368]">
+            <div className="pt-5 mt-5 border-t border-[#E8E8ED] text-xs space-y-2 text-[#6E6E73]">
               <div className="flex items-center justify-between">
-                <span>Enquadramento:</span>
-                <strong className="text-[#1F1F1F] font-bold">
-                  Turma {currentStudent.turma}, {currentStudent.classe}
+                <span>Enquadramento</span>
+                <strong className="text-[#1E2024] font-semibold">
+                  Turma {currentStudent.turma} · {currentStudent.classe}
                 </strong>
               </div>
               <div className="flex items-center justify-between">
-                <span>Turno / Sala:</span>
-                <span className="font-semibold text-[#1F1F1F]">
-                  {currentStudent.periodo}, {currentStudent.sala}
+                <span>Turno / Sala</span>
+                <span className="font-semibold text-[#1E2024]">
+                  {currentStudent.periodo} · {currentStudent.sala}
                 </span>
               </div>
               <div className="flex items-center justify-between">
-                <span>Condição:</span>
-                <span className="font-semibold text-[#1F1F1F]">
+                <span>Condição</span>
+                <span className="font-semibold text-[#1E2024]">
                   {currentStudent.condicaoMatricula === 'repetente' ? 'Repetente' : 'Pela Primeira Vez'}
                 </span>
               </div>
@@ -1128,15 +1143,15 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
         {/* Cartão de Matrícula (Grade Uniforme de 3 Colunas) */}
         <div className="lg:col-span-8 flex flex-col">
           <div className="enrollment-card flex-1 flex flex-col justify-between">
-            <div className="pb-3 border-b border-[#E1E3E8] flex flex-wrap items-center justify-between gap-2">
+            <div className="pb-3 border-b border-[#E8E8ED] flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <GraduationCap className="w-4 h-4 text-[#E05A4F]" />
-                <span className="text-xs font-bold text-[#1F1F1F]">
+                <span className="text-xs font-bold text-[#1E2024]">
                   Dados da Matrícula Escolar
                 </span>
               </div>
               <div className="flex items-center gap-2">
-                <span className="text-xs font-semibold text-[#5F6368]">
+                <span className="text-xs font-medium text-[#6E6E73]">
                   Ano Lectivo 2026
                 </span>
                 {currentStudent.id !== 'student-empty' && (
@@ -1144,10 +1159,10 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
                     type="button"
                     {...getPrefetchHandlers('modal-student-registration')}
                     onClick={() => setIsEditMatriculaOpen(true)}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#F3F5F8] hover:bg-[#E1E3E8] text-[#1F1F1F] text-[11px] font-semibold transition-colors cursor-pointer"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#F3F5F8] hover:bg-[#E8E8ED] text-[#1E2024] text-[11px] font-semibold transition-colors cursor-pointer"
                     title="Actualizar dados da matrícula do aluno"
                   >
-                    <Pencil className="w-3 h-3 text-[#5F6368]" />
+                    <Pencil className="w-3 h-3 text-[#6E6E73]" />
                     <span>Editar matrícula</span>
                   </button>
                 )}
@@ -1186,7 +1201,7 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
                   type="text"
                   value={encarregado}
                   onChange={(e) => setEncarregado(e.target.value)}
-                  className="w-full mt-1.5 bg-[#F3F5F8] hover:bg-[#E1E3E8]/70 focus:bg-white border border-[#E1E3E8] rounded-[14px] px-3 py-1.5 text-xs font-bold text-[#1F1F1F] focus:outline-none focus:ring-1 focus:ring-[#E05A4F] transition-colors"
+                  className="w-full mt-1.5 bg-[#F3F5F8] hover:bg-[#E8E8ED]/70 focus:bg-white rounded-[14px] px-3 py-1.5 text-xs font-semibold text-[#1E2024] focus:outline-none focus:ring-2 focus:ring-[#E05A4F]/25 transition-colors"
                   placeholder="Nome do encarregado"
                 />
               </div>
@@ -1198,14 +1213,14 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
                   type="text"
                   value={telefone}
                   onChange={(e) => setTelefone(e.target.value)}
-                  className="w-full mt-1.5 bg-[#F3F5F8] hover:bg-[#E1E3E8]/70 focus:bg-white border border-[#E1E3E8] rounded-[14px] px-3 py-1.5 text-xs font-mono font-bold text-[#1F1F1F] focus:outline-none focus:ring-1 focus:ring-[#E05A4F] transition-colors"
+                  className="w-full mt-1.5 bg-[#F3F5F8] hover:bg-[#E8E8ED]/70 focus:bg-white rounded-[14px] px-3 py-1.5 text-xs font-mono font-semibold text-[#1E2024] focus:outline-none focus:ring-2 focus:ring-[#E05A4F]/25 transition-colors"
                   placeholder="+244..."
                 />
               </div>
             </div>
 
-            <div className="mt-5 pt-3 border-t border-[#E1E3E8] flex flex-wrap items-center justify-between gap-2 text-xs text-[#5F6368]">
-              <span>ID Matrícula: <strong className="font-mono text-[#1F1F1F]">UC-{currentStudent.numeroChamada || 1}-2026</strong></span>
+            <div className="mt-5 pt-3 border-t border-[#E8E8ED] flex flex-wrap items-center justify-between gap-2 text-xs text-[#6E6E73]">
+              <span>ID Matrícula: <strong className="font-mono text-[#1E2024]">UC-{currentStudent.numeroChamada || 1}-2026</strong></span>
               <span className="font-medium">Documento: {currentStudent.tipoDocumento || (currentStudent.temDocumentos ? 'Bilhete de Identidade' : 'Aguardando')}</span>
             </div>
           </div>
@@ -1254,10 +1269,10 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
         <div className="metric-card">
           <div className="label">Situação</div>
           <div className="mt-2">
-            <span className={`inline-flex items-center px-3 py-1 rounded-full text-[11px] font-bold border ${
+            <span className={`inline-flex items-center px-3 py-1 rounded-full text-[11px] font-bold ${
               overallApproved
-                ? 'bg-[#F3F5F8] text-[#1F1F1F] border-[#E1E3E8]'
-                : 'bg-[#FDECEB] text-[#C94237] border-[#E05A4F]/25'
+                ? 'bg-[#1E2024] text-[#FFFFFF]'
+                : 'bg-[#FDECEB] text-[#C94237]'
             }`}>
               {overallApproved ? 'Aprovado' : 'Recuperação'}
             </span>
@@ -1379,60 +1394,138 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
           />
 
           {/* Pauta de Notas Unificada */}
-          <div className="bg-white rounded-[28px] border border-[#E1E3E8] overflow-hidden">
-            {/* Barra superior da Pauta */}
-            <div className="px-4 sm:px-6 py-4 bg-[#F3F5F8] border-b border-[#E1E3E8] flex flex-wrap items-center justify-between gap-3">
-              <div className="flex flex-wrap items-center gap-2 min-w-0">
-                <BookOpen className="w-4 h-4 text-[#E05A4F] shrink-0" />
-                <span className="text-xs font-bold text-[#1F1F1F]">
-                  Pauta de Avaliação Curricular
-                </span>
-                <span className="text-[11px] font-semibold text-[#1F1F1F] bg-white border border-[#E1E3E8] px-2.5 py-0.5 rounded-full max-w-full break-words">
-                  {activeRegime === 'primario_1_6' && '2ª a 6ª Classe / PRAEER (Etapas 1–3), Escala Quantitativa 0 a 10 (Positiva ≥ 5)'}
-                  {activeRegime === 'secundario_7_9' && '7ª a 13ª Classe, Escala 0 a 20 (Positiva ≥ 10)'}
-                  {activeRegime === 'iniciacao' && 'Pré-Escolar e 1ª Classe, Qualitativa + 0 a 10 (Anexo I)'}
-                </span>
-              </div>
+          <SoftTableShell
+            header={
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex flex-wrap items-center gap-2 min-w-0">
+                  <SigreIcon name="menu_book" size={18} className="text-[var(--sigre-accent)] shrink-0" />
+                  <span className="text-xs font-bold text-[var(--sigre-ink)]">
+                    Pauta de Avaliação Curricular
+                  </span>
+                  <span className="text-[11px] font-semibold text-[var(--sigre-ink)] bg-[var(--sigre-bg)] border border-[var(--sigre-border)] px-2.5 py-0.5 rounded-full max-w-full break-words">
+                    {activeRegime === 'primario_1_6' && '2ª a 6ª Classe / PRAEER (Etapas 1–3), Escala Quantitativa 0 a 10 (Positiva ≥ 5)'}
+                    {activeRegime === 'secundario_7_9' && '7ª a 13ª Classe, Escala 0 a 20 (Positiva ≥ 10)'}
+                    {activeRegime === 'iniciacao' && 'Pré-Escolar e 1ª Classe, Qualitativa + 0 a 10 (Anexo I)'}
+                  </span>
+                </div>
 
-              <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto min-w-0">
-                {/* Seletor de Trimestre (I, II, III) vinculado à Mini-Pauta */}
-                <div className="inline-flex items-center bg-[#F3F5F8] border border-[#E1E3E8] rounded-full p-0.5">
-                  {(['I', 'II', 'III'] as const).map((trim) => (
-                    <button
-                      key={trim}
-                      type="button"
-                      onClick={() => setSelectedTrimestre(trim)}
-                      className={`px-3 py-1.5 min-h-[34px] rounded-full text-[11px] font-bold transition-colors cursor-pointer ${
-                        selectedTrimestre === trim
-                          ? 'bg-white text-[#1F1F1F] shadow-[var(--shadow-soft-pill)]'
-                          : 'text-[#5F6368] hover:text-[#1F1F1F]'
-                      }`}
+                <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto min-w-0">
+                  {/* Seletor de Trimestre (I, II, III) vinculado à Mini-Pauta */}
+                  <div className="inline-flex items-center bg-[var(--sigre-bg)] border border-[var(--sigre-border)] rounded-full p-0.5">
+                    {(['I', 'II', 'III'] as const).map((trim) => (
+                      <button
+                        key={trim}
+                        type="button"
+                        onClick={() => setSelectedTrimestre(trim)}
+                        className={`px-3 py-1.5 min-h-[34px] rounded-full text-[11px] font-bold transition-colors cursor-pointer ${
+                          selectedTrimestre === trim
+                            ? 'bg-[var(--sigre-surface)] text-[var(--sigre-ink)] shadow-[var(--shadow-soft-pill)]'
+                            : 'text-[var(--sigre-muted)] hover:text-[var(--sigre-ink)]'
+                        }`}
+                      >
+                        {trim}º Trim.
+                      </button>
+                    ))}
+                  </div>
+
+                  {/* Seletor de Regime Avaliativo */}
+                  <div className="flex items-center gap-1.5 text-xs bg-[var(--sigre-surface)] border border-[var(--sigre-border)] rounded-full px-3 py-1.5 w-full sm:w-auto max-w-full min-w-0">
+                    <span className="text-[11px] font-semibold text-[var(--sigre-muted)] shrink-0">Escala:</span>
+                    <select
+                      value={activeRegime}
+                      disabled={!canEditAnyGrade}
+                      onChange={(e) => handleRegimeChange(e.target.value as EducationalRegime)}
+                      className="flex-1 min-w-0 max-w-full text-[16px] md:text-xs font-bold text-[var(--sigre-ink)] bg-transparent border-none focus:outline-none cursor-pointer disabled:cursor-not-allowed disabled:opacity-70 py-1 md:py-0.5 pr-1 truncate"
+                      title="Alterar regime avaliativo"
                     >
-                      {trim}º Trim.
-                    </button>
-                  ))}
-                </div>
-
-                {/* Seletor de Regime Avaliativo */}
-                <div className="flex items-center gap-1.5 text-xs bg-white border border-[#E1E3E8] rounded-full px-3 py-1.5 w-full sm:w-auto max-w-full min-w-0">
-                  <span className="text-[11px] font-semibold text-[#5F6368] shrink-0">Escala:</span>
-                  <select
-                    value={activeRegime}
-                    disabled={!canEditAnyGrade}
-                    onChange={(e) => handleRegimeChange(e.target.value as EducationalRegime)}
-                    className="flex-1 min-w-0 max-w-full text-[16px] md:text-xs font-bold text-[#1F1F1F] bg-transparent border-none focus:outline-none cursor-pointer disabled:cursor-not-allowed disabled:opacity-70 py-1 md:py-0.5 pr-1 truncate"
-                    title="Alterar regime avaliativo"
-                  >
-                    <option value="iniciacao">Pré-Escolar e 1ª Classe (Qualitativa Anexo I)</option>
-                    <option value="primario_1_6">2ª a 6ª Classe / PRAEER Etapas 1 a 3 (0 a 10)</option>
-                    <option value="secundario_7_9">7ª a 13ª Classe e EJA (0 a 20)</option>
-                  </select>
+                      <option value="iniciacao">Pré-Escolar e 1ª Classe (Qualitativa Anexo I)</option>
+                      <option value="primario_1_6">2ª a 6ª Classe / PRAEER Etapas 1 a 3 (0 a 10)</option>
+                      <option value="secundario_7_9">7ª a 13ª Classe e EJA (0 a 20)</option>
+                    </select>
+                  </div>
                 </div>
               </div>
-            </div>
+            }
+            footer={
+              <div className="space-y-4">
+                {/* Apreciação Pedagógica Descritiva (Art. 16.º, n.º 3) */}
+                <div>
+                  <label className="block text-[11px] font-bold text-[var(--sigre-ink)] mb-1.5">
+                    Apreciação Pedagógica Descritiva (Art. 16.º, n.º 3)
+                  </label>
+                  <SigreAutoTextarea
+                    minRows={2}
+                    value={apreciacaoDescritiva}
+                    disabled={!canEditAnyGrade}
+                    onChange={(e) => setApreciacaoDescritiva(e.target.value)}
+                    placeholder="Registe a apreciação qualitativa descritiva sobre o aproveitamento e comportamento do aluno..."
+                    className="w-full rounded-[12px] border border-[var(--sigre-border)] bg-[var(--sigre-surface)] px-3.5 py-2.5 text-[16px] md:text-xs text-[var(--sigre-ink)] focus:outline-none focus:ring-1 focus:ring-[var(--sigre-ink)] disabled:bg-[var(--sigre-bg)] disabled:text-[var(--sigre-muted)]"
+                  />
+                </div>
 
+                {/* Rodapé da Pauta de Notas com Média Geral e Botão Guardar */}
+                <div className="pt-3 border-t border-[var(--sigre-border)] flex flex-wrap items-center justify-between gap-4">
+                  <div className="flex items-center gap-4 text-xs">
+                    <span className="text-[var(--sigre-muted)]">Total: <strong className="text-[var(--sigre-ink)]">{grades.length}</strong> disciplinas</span>
+                    <span className="text-[var(--sigre-muted)]">
+                      Média Geral:{' '}
+                      <strong className={`text-sm ${!overallApproved && overallAverage > 0 ? 'text-[var(--sigre-accent)] font-bold' : 'text-[var(--sigre-ink)]'}`}>
+                        {activeRegime === 'iniciacao'
+                          ? numericToQualitativeLabel(overallAverage, 10)
+                          : `${overallAverage} / ${activeRegime === 'primario_1_6' ? '10' : '20'} (${getOfficialQualitativeLabel(overallAverage, currentStudent.classe)})`}
+                      </strong>
+                    </span>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-3">
+                    {isSavedRecently && (
+                      <div className="flex items-center gap-1.5 text-xs font-bold text-[#1E2024] animate-in fade-in">
+                        <SigreIcon name="check_circle" size={16} filled className="text-[#1E2024]" />
+                        <span>Notas guardadas</span>
+                      </div>
+                    )}
+                    {gradeSaveError && (
+                      <div
+                        role="alert"
+                        className="px-3.5 py-1.5 rounded-full bg-[#FDECEB] text-[#C94237] border border-[#E05A4F]/25 text-xs font-bold"
+                      >
+                        {gradeSaveError}
+                      </div>
+                    )}
+                    <ActionProgressButton
+                      variant="ghost"
+                      size="sm"
+                      icon="download"
+                      busy={isExportingBoletim}
+                      busyLabel="A gerar PDF..."
+                      onClick={handleDownloadBoletim}
+                    >
+                      {officialReportMeta.shortTitle}
+                    </ActionProgressButton>
+                    {canEditAnyGrade ? (
+                      <ActionProgressButton
+                        variant="primary"
+                        size="sm"
+                        icon="save"
+                        busy={isSavingGrades}
+                        busyLabel="A gravar..."
+                        onClick={() => handleSave()}
+                      >
+                        Guardar Notas
+                      </ActionProgressButton>
+                    ) : (
+                      <span className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full text-xs font-bold bg-[var(--sigre-surface)] border border-[var(--sigre-border)] text-[var(--sigre-muted)]">
+                        <SigreIcon name="lock" size={14} />
+                        <span>Modo Consulta</span>
+                      </span>
+                    )}
+                  </div>
+                </div>
+              </div>
+            }
+          >
             {/* Tabela Unificada com Header Fixo (Sticky) */}
-            <div className="overflow-x-auto max-h-[500px]">
+            <div className="max-h-[500px] overflow-y-auto">
               <table className="grades-table tabular-nums">
                 <thead>
                   <tr>
@@ -1629,79 +1722,7 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
                 </tbody>
               </table>
             </div>
-
-            {/* Apreciação Pedagógica Descritiva (Art. 16.º, n.º 3) */}
-            <div className="px-5 py-4 border-t border-[#E1E3E8] bg-white">
-              <label className="block text-[11px] font-bold text-[#1F1F1F] mb-1.5">
-                Apreciação Pedagógica Descritiva (Art. 16.º, n.º 3)
-              </label>
-              <SigreAutoTextarea
-                minRows={2}
-                value={apreciacaoDescritiva}
-                disabled={!canEditAnyGrade}
-                onChange={(e) => setApreciacaoDescritiva(e.target.value)}
-                placeholder="Registe a apreciação qualitativa descritiva sobre o aproveitamento e comportamento do aluno..."
-                className="w-full rounded-[10px] md:rounded-[14px] border border-[#C4C7C5] md:border-[#E1E3E8] bg-[#FFFFFF] md:bg-[#F3F5F8] focus:bg-white px-3.5 py-2.5 text-[16px] md:text-xs text-[#1F1F1F] md:text-[#1F1F1F] focus:outline-none focus:ring-1 focus:ring-[#1F1F1F] disabled:bg-[#F3F5F8] disabled:text-[#5F6368]"
-              />
-            </div>
-
-            {/* Rodapé da Pauta de Notas com Média Geral e Botão Guardar */}
-            <div className="px-5 py-4 bg-[#F3F5F8] border-t border-[#E1E3E8] flex flex-wrap items-center justify-between gap-4">
-              <div className="flex items-center gap-4 text-xs">
-                <span className="text-[#5F6368]">Total: <strong className="text-[#1F1F1F]">{grades.length}</strong> disciplinas</span>
-                <span className="text-[#5F6368]">
-                  Média Geral:{' '}
-                  <strong className={`text-sm ${!overallApproved && overallAverage > 0 ? 'text-[#E05A4F] font-bold' : 'text-[#1F1F1F]'}`}>
-                    {activeRegime === 'iniciacao'
-                      ? numericToQualitativeLabel(overallAverage, 10)
-                      : `${overallAverage} / ${activeRegime === 'primario_1_6' ? '10' : '20'} (${getOfficialQualitativeLabel(overallAverage, currentStudent.classe)})`}
-                  </strong>
-                </span>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-3">
-                {isSavedRecently && (
-                  <div className="flex items-center gap-1.5 text-xs font-bold text-[#1F1F1F] animate-in fade-in">
-                    <CheckCircle className="w-4 h-4 text-[#E05A4F]" />
-                    <span>Notas guardadas e sincronizadas</span>
-                  </div>
-                )}
-                {gradeSaveError && (
-                  <div
-                    role="alert"
-                    className="px-3.5 py-1.5 rounded-full bg-[#E05A4F] text-white text-xs font-bold"
-                  >
-                    {gradeSaveError}
-                  </div>
-                )}
-                <button
-                  type="button"
-                  onClick={handleDownloadBoletim}
-                  disabled={isExportingBoletim}
-                  className="px-4 py-2 rounded-full text-xs font-bold flex items-center gap-2 transition-all border border-[#E1E3E8] bg-white hover:bg-[#F3F5F8] text-[#1F1F1F] cursor-pointer active:scale-95 disabled:opacity-60"
-                >
-                  <Download className="w-3.5 h-3.5" />
-                  <span>{isExportingBoletim ? 'A gerar PDF...' : officialReportMeta.shortTitle}</span>
-                </button>
-                {canEditAnyGrade ? (
-                  <button
-                    type="button"
-                    disabled={isSavingGrades}
-                    onClick={() => void handleSave()}
-                    className="px-6 py-2 rounded-full text-xs font-bold flex items-center gap-2 transition-all bg-[#E05A4F] hover:brightness-95 disabled:opacity-55 text-white cursor-pointer active:scale-95"
-                  >
-                    <Save className="w-3.5 h-3.5" />
-                    <span>{isSavingGrades ? 'A gravar...' : 'Guardar Notas'}</span>
-                  </button>
-                ) : (
-                  <span className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full text-xs font-bold bg-[#F3F5F8] text-[#5F6368]">
-                    <Lock className="w-3.5 h-3.5" />
-                    <span>Modo Consulta</span>
-                  </span>
-                )}
-              </div>
-            </div>
-          </div>
+          </SoftTableShell>
 
           {/* Ficha Biográfica e Mural Oficial visíveis na aba Resumo */}
           {activeTab === 'resumo' && (

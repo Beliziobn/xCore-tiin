@@ -355,11 +355,13 @@ export function markSyncReceiptAfterWrite(
   const normTable = String(table || '').trim().toLowerCase();
   if (!normTable) return;
   const now = Date.now();
-  const iso =
+  const hasServerIso = Boolean(
     params.updatedAtIso && Number.isFinite(Date.parse(params.updatedAtIso))
-      ? new Date(Date.parse(params.updatedAtIso)).toISOString()
-      : new Date(now).toISOString();
-  const writeTag = `w_${shortHashHex(`${params.docId || ''}|${iso}|${params.payloadHash || ''}`)}`;
+  );
+  const serverIso = hasServerIso
+    ? new Date(Date.parse(params.updatedAtIso as string)).toISOString()
+    : '';
+  const writeTag = `w_${shortHashHex(`${params.docId || ''}|${serverIso || now}|${params.payloadHash || ''}`)}`;
 
   const keys = listScopedKeysForTable(normTable);
   const targetScopes = new Set<string>(['all']);
@@ -372,11 +374,10 @@ export function markSyncReceiptAfterWrite(
 
   targetScopes.forEach((sc) => {
     const prev = getSyncReceipt(normTable, sc);
-    // Só marca `lastCheckedAt` fresco em escopos que já existiam ou no escopo explícito;
-    // para escopo `all` novo, grava cursor e etag alinhados com a escrita confirmada.
+    // Só avança cursorUpdatedAt quando o servidor devolveu um timestamp real (evita skew do relógio do telemóvel esconder registos futuros).
     recordSyncReceipt(normTable, {
       scopeId: sc,
-      cursorUpdatedAt: iso,
+      ...(hasServerIso ? { cursorUpdatedAt: serverIso } : {}),
       etag: writeTag,
       lastCheckedAt: now,
       count: prev?.count,

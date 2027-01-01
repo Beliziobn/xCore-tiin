@@ -1,9 +1,36 @@
 import { getSupabaseClient } from '../supabase';
+import { auth } from '../firebase';
 import type {
   MeetingChatMessage,
   MeetingParticipant,
   MeetingRoomSummary,
 } from '../types/meeting';
+
+function readMeetingFallbackIdentity(): { uid: string; schoolId: string } {
+  const uid = String(auth?.currentUser?.uid || '').trim();
+  let schoolId = '';
+  try {
+    if (typeof localStorage !== 'undefined') {
+      const rawDir = localStorage.getItem('ucore_active_director_school_id');
+      if (rawDir) schoolId = rawDir.trim();
+      if (!schoolId) {
+        for (const key of ['ucore_director_profile', 'ucore_teacher_profile']) {
+          const raw = localStorage.getItem(key);
+          if (!raw) continue;
+          const parsed = JSON.parse(raw);
+          const candidate = parsed?.schoolId || parsed?.school_id;
+          if (candidate) {
+            schoolId = String(candidate).trim();
+            break;
+          }
+        }
+      }
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return { uid, schoolId };
+}
 
 function sanitizeId(raw: string): string {
   const cleaned = String(raw || '')
@@ -13,16 +40,39 @@ function sanitizeId(raw: string): string {
   return cleaned.slice(0, 64) || `sala-${Date.now().toString(36)}`;
 }
 
+export const MEETINGS_LOCAL_CACHE_KEY = 'sigre_meetings_cache_v1';
+
+export function readCachedMeetingRooms(): MeetingRoomSummary[] {
+  try {
+    if (typeof localStorage === 'undefined') return [];
+    const raw = localStorage.getItem(MEETINGS_LOCAL_CACHE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? (parsed as MeetingRoomSummary[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+export function writeCachedMeetingRooms(rooms: MeetingRoomSummary[]): void {
+  try {
+    if (typeof localStorage === 'undefined') return;
+    localStorage.setItem(MEETINGS_LOCAL_CACHE_KEY, JSON.stringify(rooms.slice(0, 30)));
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
 export async function listActiveSupabaseMeetingRooms(): Promise<MeetingRoomSummary[]> {
   const client = getSupabaseClient();
   if (!client) return [];
   try {
     const { data, error } = await client
       .from('meetings')
-      .select('id, title, host_name, school_name, participant_count, status, created_at, updated_at')
+      .select('id, title, host_id, host_name, school_id, school_name, participant_count, status, created_at, updated_at, data')
       .neq('status', 'ended')
       .order('updated_at', { ascending: false })
-      .limit(20);
+      .limit(30);
     if (error || !Array.isArray(data)) return [];
 
     const now = Date.now();
@@ -30,26 +80,207 @@ export async function listActiveSupabaseMeetingRooms(): Promise<MeetingRoomSumma
     const rooms: MeetingRoomSummary[] = [];
 
     for (const row of data) {
-      if (row.status === 'ended') continue;
+      const rowData = (row.data && typeof row.data === 'object' ? row.data : {}) as Record<string, any>;
+      const resolvedStatus = (row.status || rowData.status || 'active') as 'active' | 'scheduled' | 'ended';
+      if (resolvedStatus === 'ended') continue;
       const updatedMs = Date.parse(row.updated_at || '') || 0;
       const createdMs = Date.parse(row.created_at || '') || 0;
       const refMs = Math.max(updatedMs, createdMs);
-      if (refMs > 0 && now - refMs > sixHoursMs) continue;
+      // Reuniões agendadas permanecem visíveis mesmo após 6h da criação
+      if (resolvedStatus === 'active' && refMs > 0 && now - refMs > sixHoursMs) continue;
 
       rooms.push({
         id: row.id,
-        title: row.title || `Sala ${String(row.id).toUpperCase()}`,
-        hostName: row.host_name || 'Direção Escolar',
-        schoolName: row.school_name || 'Rede Municipal de Quêssua',
-        createdAt: row.created_at || new Date().toISOString(),
-        participantCount: Math.max(0, Number(row.participant_count ?? 0)),
+        title: row.title || rowData.title || `Sala ${String(row.id).toUpperCase()}`,
+        hostId: row.host_id || rowData.hostId || undefined,
+        hostName: row.host_name || rowData.hostName || 'Direção Escolar',
+        schoolId: row.school_id || rowData.schoolId || undefined,
+        schoolName: row.school_name || rowData.schoolName || 'Rede Municipal de Quêssua',
+        createdAt: row.created_at || rowData.createdAt || new Date().toISOString(),
+        participantCount: Math.max(0, Number(row.participant_count ?? rowData.participantCount ?? 0)),
+        status: resolvedStatus,
+        scheduledAt: rowData.scheduledAt || undefined,
+        audience: rowData.audience || undefined,
       });
     }
 
-    return rooms.sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
+    const sorted = rooms.sort((a, b) => {
+      if (a.status === 'scheduled' && b.status === 'scheduled') {
+        return (Date.parse(a.scheduledAt || a.createdAt) || 0) - (Date.parse(b.scheduledAt || b.createdAt) || 0);
+      }
+      return (Date.parse(b.createdAt) || 0) - (Date.parse(a.createdAt) || 0);
+    });
+    writeCachedMeetingRooms(sorted);
+    return sorted;
   } catch {
     return [];
   }
+}
+
+export interface ScheduleMeetingParams {
+  id?: string;
+  title: string;
+  scheduledAt: string;
+  audience?: string;
+  hostId: string;
+  hostName: string;
+  schoolId?: string;
+  schoolName: string;
+}
+
+export async function scheduleSupabaseMeetingRoom(params: ScheduleMeetingParams): Promise<MeetingRoomSummary> {
+  const safeRoomId = sanitizeId(params.id || `agenda-${Date.now().toString(36)}`);
+  const nowIso = new Date().toISOString();
+  const safeHostId = String(params.hostId || '').trim();
+  const safeSchoolId = String(params.schoolId || '').trim() || undefined;
+  const summary: MeetingRoomSummary = {
+    id: safeRoomId,
+    title: params.title.trim(),
+    hostId: safeHostId || undefined,
+    hostName: params.hostName || 'Direção Escolar',
+    schoolId: safeSchoolId,
+    schoolName: params.schoolName || 'Rede Municipal de Quêssua',
+    createdAt: nowIso,
+    participantCount: 0,
+    status: 'scheduled',
+    scheduledAt: params.scheduledAt,
+    audience: params.audience?.trim() || undefined,
+  };
+
+  const client = getSupabaseClient();
+  if (!client) {
+    throw new Error('Ligação ao servidor indisponível.');
+  }
+
+  const payload = {
+    id: safeRoomId,
+    title: summary.title,
+    hostName: summary.hostName,
+    hostId: safeHostId,
+    schoolId: safeSchoolId || '',
+    schoolName: summary.schoolName,
+    status: 'scheduled',
+    scheduledAt: summary.scheduledAt,
+    audience: summary.audience || '',
+    participantCount: 0,
+    createdAt: nowIso,
+    updatedAt: nowIso,
+  };
+
+  const { error } = await client.from('meetings').upsert(
+    {
+      id: safeRoomId,
+      title: summary.title,
+      host_name: summary.hostName,
+      host_id: safeHostId || null,
+      school_id: safeSchoolId || null,
+      school_name: summary.schoolName,
+      status: 'scheduled',
+      participant_count: 0,
+      created_at: nowIso,
+      updated_at: nowIso,
+      data: payload,
+    },
+    { onConflict: 'id' }
+  );
+
+  if (error) {
+    throw new Error('Não foi possível agendar a reunião neste momento.');
+  }
+
+  return summary;
+}
+
+export async function cancelSupabaseScheduledMeeting(roomId: string): Promise<void> {
+  const client = getSupabaseClient();
+  if (!client) throw new Error('Ligação ao servidor indisponível.');
+  const safeRoomId = sanitizeId(roomId);
+  const { data: existing } = await client
+    .from('meetings')
+    .select('data, host_id, school_id')
+    .eq('id', safeRoomId)
+    .maybeSingle();
+  const prev = (existing?.data && typeof existing.data === 'object' ? existing.data : {}) as Record<string, any>;
+  const nowIso = new Date().toISOString();
+  const { error } = await client
+    .from('meetings')
+    .update({
+      status: 'ended',
+      updated_at: nowIso,
+      data: {
+        ...prev,
+        id: safeRoomId,
+        hostId: existing?.host_id || prev.hostId || '',
+        schoolId: existing?.school_id || prev.schoolId || '',
+        status: 'ended',
+        cancelledAt: Date.now(),
+        updatedAt: nowIso,
+      },
+    })
+    .eq('id', safeRoomId);
+  if (error) {
+    throw new Error('Não foi possível cancelar a reunião agendada.');
+  }
+}
+
+export async function restoreSupabaseScheduledMeeting(room: MeetingRoomSummary): Promise<void> {
+  const client = getSupabaseClient();
+  if (!client) throw new Error('Ligação ao servidor indisponível.');
+  const safeRoomId = sanitizeId(room.id);
+  const nowIso = new Date().toISOString();
+  const { error } = await client
+    .from('meetings')
+    .update({
+      status: 'scheduled',
+      updated_at: nowIso,
+      data: {
+        id: safeRoomId,
+        title: room.title,
+        hostName: room.hostName,
+        hostId: room.hostId || '',
+        schoolId: room.schoolId || '',
+        schoolName: room.schoolName,
+        status: 'scheduled',
+        scheduledAt: room.scheduledAt || '',
+        audience: room.audience || '',
+        participantCount: 0,
+        createdAt: room.createdAt,
+        updatedAt: nowIso,
+      },
+    })
+    .eq('id', safeRoomId);
+  if (error) {
+    throw new Error('Não foi possível restaurar a reunião agendada.');
+  }
+}
+
+export async function startScheduledSupabaseMeeting(roomId: string): Promise<void> {
+  const client = getSupabaseClient();
+  if (!client) return;
+  const safeRoomId = sanitizeId(roomId);
+  const { data: existing } = await client
+    .from('meetings')
+    .select('data, host_id, school_id')
+    .eq('id', safeRoomId)
+    .maybeSingle();
+  if (!existing) return;
+  const prev = (existing.data && typeof existing.data === 'object' ? existing.data : {}) as Record<string, any>;
+  const nowIso = new Date().toISOString();
+  await client
+    .from('meetings')
+    .update({
+      status: 'active',
+      updated_at: nowIso,
+      data: {
+        ...prev,
+        id: safeRoomId,
+        hostId: existing.host_id || prev.hostId || '',
+        schoolId: existing.school_id || prev.schoolId || '',
+        status: 'active',
+        updatedAt: nowIso,
+      },
+    })
+    .eq('id', safeRoomId);
 }
 
 export async function ensureSupabaseMeetingRoom(
@@ -57,17 +288,22 @@ export async function ensureSupabaseMeetingRoom(
   title: string,
   hostName: string,
   schoolName: string,
-  hostId?: string
+  hostId?: string,
+  schoolId?: string
 ): Promise<void> {
   const client = getSupabaseClient();
   if (!client) return;
   const safeRoomId = sanitizeId(roomId);
   const nowIso = new Date().toISOString();
+  const fallback = readMeetingFallbackIdentity();
+  const safeHostId = String(hostId || fallback.uid || '').trim();
+  const safeSchoolId = String(schoolId || fallback.schoolId || '').trim() || undefined;
   const payload = {
     id: safeRoomId,
     title: title || `Sala ${safeRoomId.toUpperCase()}`,
     hostName: hostName || 'Anfitrião SIGRE',
-    hostId: hostId || '',
+    hostId: safeHostId,
+    schoolId: safeSchoolId || '',
     schoolName: schoolName || 'Rede Municipal de Quêssua',
     status: 'active',
     createdAt: nowIso,
@@ -78,7 +314,8 @@ export async function ensureSupabaseMeetingRoom(
       id: safeRoomId,
       title: payload.title,
       host_name: payload.hostName,
-      host_id: payload.hostId,
+      host_id: safeHostId || null,
+      school_id: safeSchoolId || null,
       school_name: payload.schoolName,
       status: 'active',
       created_at: nowIso,
@@ -89,29 +326,23 @@ export async function ensureSupabaseMeetingRoom(
   );
 }
 
-export async function updateSupabaseRoomParticipantCount(roomId: string, count: number): Promise<void> {
+export async function updateSupabaseRoomParticipantCount(roomId: string, _count?: number): Promise<void> {
   const client = getSupabaseClient();
   if (!client) return;
   const safeRoomId = sanitizeId(roomId);
-  const { data: existing } = await client.from('meetings').select('data').eq('id', safeRoomId).maybeSingle();
-  const prev = (existing?.data && typeof existing.data === 'object' ? existing.data : {}) as Record<string, any>;
-  const nowIso = new Date().toISOString();
-  const nextCount = Math.max(0, count);
-  await client.from('meetings').upsert(
-    {
-      id: safeRoomId,
-      participant_count: nextCount,
-      updated_at: nowIso,
-      data: { ...prev, id: safeRoomId, participantCount: nextCount, updatedAt: nowIso },
-    },
-    { onConflict: 'id' }
-  );
+  // Contagem gerida por trigger/RPC segura (evita overwrite sem host_id/school_id)
+  try {
+    await client.rpc('sigre_refresh_meeting_participant_count', { p_room_id: safeRoomId });
+  } catch {
+    // Trigger server-side em meeting_participants já mantém participant_count actualizado
+  }
 }
 
 export async function joinSupabaseMeetingParticipant(
   roomId: string,
   peerId: string,
-  participant: MeetingParticipant
+  participant: MeetingParticipant,
+  schoolId?: string
 ): Promise<void> {
   const client = getSupabaseClient();
   if (!client) return;
@@ -119,8 +350,13 @@ export async function joinSupabaseMeetingParticipant(
   const safePeerId = sanitizeId(peerId);
   const rowId = `${safeRoomId}__${safePeerId}`;
   const lastSeen = Date.now();
+  const fallback = readMeetingFallbackIdentity();
+  const safeSenderId = String(participant.id || fallback.uid || '').trim();
+  const safeSchoolId = String(schoolId || participant.schoolId || fallback.schoolId || '').trim() || null;
   const payload = {
-    id: participant.id,
+    id: safeSenderId,
+    senderId: safeSenderId,
+    schoolId: safeSchoolId || '',
     socketId: safePeerId,
     name: participant.name,
     role: participant.role,
@@ -133,17 +369,35 @@ export async function joinSupabaseMeetingParticipant(
     isScreenSharing: Boolean(participant.isScreenSharing),
     lastSeen,
   };
-  await client.from('meeting_participants').upsert(
+  const { error } = await client.from('meeting_participants').upsert(
     {
       id: rowId,
       room_id: safeRoomId,
       socket_id: safePeerId,
+      sender_id: safeSenderId || null,
+      school_id: safeSchoolId,
       last_seen: lastSeen,
       updated_at: new Date().toISOString(),
       data: payload,
     },
     { onConflict: 'id' }
   );
+  if (error) {
+    const code = String((error as any)?.code || '');
+    const msg = String(error.message || '').toLowerCase();
+    // Se a sala pertencer a outra escola (42501 RLS), entra via RPC segura sigre_join_meeting_by_code
+    if (code === '42501' || msg.includes('row-level security') || msg.includes('permission denied')) {
+      try {
+        await client.rpc('sigre_join_meeting_by_code', {
+          p_room_id: safeRoomId,
+          p_peer_id: safePeerId,
+          p_participant: payload,
+        });
+      } catch {
+        // Silently ignore if RPC unavailable in local/dev
+      }
+    }
+  }
 }
 
 export async function updateSupabaseMeetingParticipant(
@@ -158,22 +412,25 @@ export async function updateSupabaseMeetingParticipant(
   const rowId = `${safeRoomId}__${safePeerId}`;
   const { data: existing } = await client
     .from('meeting_participants')
-    .select('data')
+    .select('data, sender_id, school_id')
     .eq('id', rowId)
     .maybeSingle();
-  const prev = (existing?.data && typeof existing.data === 'object' ? existing.data : {}) as Record<string, any>;
+  if (!existing) return;
+  const prev = (existing.data && typeof existing.data === 'object' ? existing.data : {}) as Record<string, any>;
   const lastSeen = Date.now();
-  await client.from('meeting_participants').upsert(
-    {
-      id: rowId,
-      room_id: safeRoomId,
-      socket_id: safePeerId,
+  await client
+    .from('meeting_participants')
+    .update({
       last_seen: lastSeen,
       updated_at: new Date().toISOString(),
-      data: { ...prev, ...patch, lastSeen },
-    },
-    { onConflict: 'id' }
-  );
+      data: {
+        ...prev,
+        ...patch,
+        senderId: existing.sender_id || prev.senderId || prev.id || '',
+        lastSeen,
+      },
+    })
+    .eq('id', rowId);
 }
 
 export async function leaveSupabaseMeetingParticipant(roomId: string, peerId: string): Promise<void> {
@@ -188,13 +445,17 @@ export async function sendSupabaseSignal(
   roomId: string,
   fromPeerId: string,
   toPeerId: string,
-  signalData: unknown
+  signalData: unknown,
+  senderId?: string,
+  schoolId?: string
 ): Promise<void> {
   const client = getSupabaseClient();
   if (!client) return;
   const safeRoomId = sanitizeId(roomId);
   const safeFrom = sanitizeId(fromPeerId);
   const safeTo = sanitizeId(toPeerId);
+  const safeSenderId = String(senderId || '').trim() || null;
+  const safeSchoolId = String(schoolId || '').trim() || null;
   const signalId = `sig_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
   const serializedPayload = JSON.stringify(signalData);
   const createdAt = Date.now();
@@ -203,12 +464,16 @@ export async function sendSupabaseSignal(
     room_id: safeRoomId,
     from_peer_id: safeFrom,
     to_peer_id: safeTo,
+    sender_id: safeSenderId,
+    school_id: safeSchoolId,
     payload: serializedPayload,
     created_at_ms: createdAt,
     data: {
       id: signalId,
+      senderId: safeSenderId || '',
       fromPeerId: safeFrom,
       toPeerId: safeTo,
+      schoolId: safeSchoolId || '',
       createdAt,
     },
   });
@@ -216,10 +481,14 @@ export async function sendSupabaseSignal(
 
 export function subscribeSupabaseParticipants(
   roomId: string,
-  onChange: (participants: MeetingParticipant[]) => void
+  onChange: (participants: MeetingParticipant[]) => void,
+  onStatus?: (status: 'SUBSCRIBED' | 'CHANNEL_ERROR' | 'TIMED_OUT' | 'CLOSED') => void
 ): () => void {
   const client = getSupabaseClient();
-  if (!client) return () => {};
+  if (!client) {
+    onStatus?.('CHANNEL_ERROR');
+    return () => {};
+  }
   const safeRoomId = sanitizeId(roomId);
   let active = true;
 
@@ -243,6 +512,7 @@ export function subscribeSupabaseParticipants(
         socketId: d.socketId || row.socket_id || row.id,
         name: d.name || 'Participante',
         role: d.role || 'professor',
+        schoolId: d.schoolId || undefined,
         schoolName: d.schoolName || 'Rede Municipal de Quêssua',
         avatar: d.avatar || undefined,
         joinedAt: d.joinedAt || new Date().toISOString(),
@@ -287,6 +557,7 @@ export function subscribeSupabaseParticipants(
         if (status === 'SUBSCRIBED') {
           isConnected = true;
           reconnectAttempts = 0;
+          onStatus?.('SUBSCRIBED');
           if (wasDisconnected) {
             wasDisconnected = false;
             void pull();
@@ -294,6 +565,7 @@ export function subscribeSupabaseParticipants(
         } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
           isConnected = false;
           wasDisconnected = true;
+          onStatus?.(status);
           if (reconnectAttempts >= RECONNECT_DELAYS.length) return;
           const wait = RECONNECT_DELAYS[reconnectAttempts++];
           if (reconnectTimer) clearTimeout(reconnectTimer);
@@ -444,19 +716,24 @@ export function subscribeSupabaseSignals(
 
 export async function sendSupabaseMeetingChat(
   roomId: string,
-  message: MeetingChatMessage
+  message: MeetingChatMessage,
+  schoolId?: string
 ): Promise<void> {
   const client = getSupabaseClient();
   if (!client) return;
   const safeRoomId = sanitizeId(roomId);
   const msgId = sanitizeId(message.id || `chat_${Date.now()}`);
   const createdAt = Date.now();
+  const safeSenderId = String(message.senderId || '').trim() || null;
+  const safeSchoolId = String(schoolId || '').trim() || null;
   await client.from('meeting_chat').upsert(
     {
       id: `${safeRoomId}__${msgId}`,
       room_id: safeRoomId,
+      sender_id: safeSenderId,
+      school_id: safeSchoolId,
       created_at_ms: createdAt,
-      data: { ...message, id: msgId, createdAt },
+      data: { ...message, id: msgId, senderId: safeSenderId || '', schoolId: safeSchoolId || '', createdAt },
     },
     { onConflict: 'id' }
   );
@@ -668,21 +945,40 @@ export async function triggerSupabaseHostAction(
   const client = getSupabaseClient();
   if (!client) return;
   const safeRoomId = sanitizeId(roomId);
-  const { data: existing } = await client.from('meetings').select('data').eq('id', safeRoomId).maybeSingle();
-  const prev = (existing?.data && typeof existing.data === 'object' ? existing.data : {}) as Record<string, any>;
+  const { data: existing } = await client
+    .from('meetings')
+    .select('data, host_id, school_id')
+    .eq('id', safeRoomId)
+    .maybeSingle();
+  if (!existing) return;
+  const prev = (existing.data && typeof existing.data === 'object' ? existing.data : {}) as Record<string, any>;
   const nowIso = new Date().toISOString();
   const nowMs = Date.now();
   const nextData =
     action === 'mute-all'
-      ? { ...prev, id: safeRoomId, muteAllAt: nowMs, updatedAt: nowIso }
-      : { ...prev, id: safeRoomId, status: 'ended', endedAt: nowMs, updatedAt: nowIso };
-  await client.from('meetings').upsert(
-    {
-      id: safeRoomId,
+      ? {
+          ...prev,
+          id: safeRoomId,
+          hostId: existing.host_id || prev.hostId || '',
+          schoolId: existing.school_id || prev.schoolId || '',
+          muteAllAt: nowMs,
+          updatedAt: nowIso,
+        }
+      : {
+          ...prev,
+          id: safeRoomId,
+          hostId: existing.host_id || prev.hostId || '',
+          schoolId: existing.school_id || prev.schoolId || '',
+          status: 'ended',
+          endedAt: nowMs,
+          updatedAt: nowIso,
+        };
+  await client
+    .from('meetings')
+    .update({
       ...(action === 'end-meeting' ? { status: 'ended' } : {}),
       updated_at: nowIso,
       data: nextData,
-    },
-    { onConflict: 'id' }
-  );
+    })
+    .eq('id', safeRoomId);
 }

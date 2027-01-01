@@ -1,18 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import {
-  Archive,
-  Bell,
-  Building2,
-  ChevronDown,
-  ChevronRight,
-  HelpCircle,
-  MessageSquareDot,
-  QrCode,
-  Settings,
-  Users,
-  Volume2,
-  X,
-} from 'lucide-react';
+import { SigreIcon } from '../ui/SigreIcon';
 import type { ChatActorProfile } from '../../utils/chatHierarchy';
 import { getActorCargoLabel } from '../../utils/chatHierarchy';
 import type { ChatNotificationPrefs } from '../../services/institutionalChatService';
@@ -52,7 +39,7 @@ export const ChatNavigationDrawer: React.FC<ChatNavigationDrawerProps> = ({
   actor,
   onlineVisible,
   isMobileLayout,
-  isNativeApp,
+  isNativeApp: _isNativeApp,
   activeFilter,
   requestsCount,
   archivedCount,
@@ -67,9 +54,9 @@ export const ChatNavigationDrawer: React.FC<ChatNavigationDrawerProps> = ({
 }) => {
   const [settingsExpanded, setSettingsExpanded] = useState(false);
 
-  const accentBg = isNativeApp ? 'bg-[#E05A4F]' : 'bg-[#f75142]';
-  const accentText = isNativeApp ? 'text-[#E05A4F]' : 'text-[#f75142]';
-  const accentSoftBg = isNativeApp ? 'bg-[#E05A4F]/10' : 'bg-[#f75142]/10';
+  const accentBg = 'bg-[#E05A4F]';
+  const accentText = 'text-[#E05A4F]';
+  const accentSoftBg = 'bg-[#E05A4F]/10';
 
   useEffect(() => {
     if (!isOpen) return;
@@ -102,7 +89,7 @@ export const ChatNavigationDrawer: React.FC<ChatNavigationDrawerProps> = ({
       {/* Backdrop escuro suave */}
       <div
         onClick={onClose}
-        className="absolute inset-0 bg-slate-950/40 backdrop-blur-[1px]"
+        className="absolute inset-0 bg-[#1E2024]/40 backdrop-blur-[1px]"
       />
 
       {/* Painel Gaveta Esquerda (82% no mobile/APK; largura total da coluna esquerda no desktop/EXE/Web) */}
@@ -111,16 +98,16 @@ export const ChatNavigationDrawer: React.FC<ChatNavigationDrawerProps> = ({
         aria-modal={isOpen}
         aria-label="Menu do Bate-Papo Institucional"
         onClick={(e) => e.stopPropagation()}
-        className={`relative flex h-full flex-col bg-white shadow-2xl border-r border-slate-200/80 transition-transform duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] ${
+        className={`relative flex h-full flex-col bg-white shadow-[var(--shadow-soft-modal)] border-r border-[#E8E8ED] transition-transform duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] ${
           isMobileLayout ? 'w-[82%] max-w-[320px]' : 'w-full max-w-[320px]'
         } ${isOpen ? 'translate-x-0' : '-translate-x-full'}`}
       >
         {/* Cabeçalho de Perfil no Topo */}
-        <div className="flex items-center justify-between gap-2 px-4 pt-[max(1rem,env(safe-area-inset-top))] pb-3 border-b border-slate-100">
+        <div className="flex items-center justify-between gap-2 px-4 pt-[max(1rem,env(safe-area-inset-top))] pb-3 border-b border-[#E8E8ED]">
           <button
             type="button"
             onClick={() => handleAction(onOpenMeProfile)}
-            className="group flex min-w-0 flex-1 items-center gap-3 rounded-2xl p-1.5 -ml-1.5 text-left hover:bg-[#F3F5F8] active:bg-slate-200/70 transition-colors"
+            className="group flex min-w-0 flex-1 items-center gap-3 rounded-2xl p-1.5 -ml-1.5 text-left hover:bg-[#F3F5F8] active:bg-[#E8E8ED] transition-colors"
             aria-label="Abrir perfil Eu"
           >
             <div className="relative shrink-0">
@@ -129,7 +116,7 @@ export const ChatNavigationDrawer: React.FC<ChatNavigationDrawerProps> = ({
                   src={actor.avatarUrl}
                   alt={actor.name}
                   referrerPolicy="no-referrer"
-                  className="h-12 w-12 rounded-full object-cover border border-slate-200"
+                  className="h-12 w-12 rounded-full object-cover border border-[#E8E8ED]"
                 />
               ) : (
                 <div
@@ -139,24 +126,28 @@ export const ChatNavigationDrawer: React.FC<ChatNavigationDrawerProps> = ({
                 </div>
               )}
               <span
-                className={`absolute bottom-0 right-0 h-3.5 w-3.5 rounded-full border-2 border-white ${
-                  onlineVisible ? 'bg-[#f75142]' : 'bg-[#E8E8ED]'
+                className={`absolute bottom-0 right-0 h-3.5 w-3.5 rounded-full ring-2 ring-white ${
+                  onlineVisible ? 'bg-[#1E2024]' : 'bg-[#E8E8ED]'
                 }`}
               />
             </div>
 
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-1">
-                <p className="truncate text-[15px] font-bold text-slate-950 leading-tight">
+                <p className="truncate text-[15px] font-bold text-[#1E2024] leading-tight">
                   {actor.name}
                 </p>
-                <ChevronRight className="h-4 w-4 shrink-0 text-slate-400 group-hover:translate-x-0.5 transition-transform" />
+                <SigreIcon
+                  name="chevron_right"
+                  size={16}
+                  className="shrink-0 text-[#6E6E73] group-hover:translate-x-0.5 transition-transform"
+                />
               </div>
-              <p className="mt-0.5 truncate text-xs font-medium text-slate-500">
+              <p className="mt-0.5 truncate text-xs font-medium text-[#6E6E73]">
                 {cargoLabel}
               </p>
               {actor.schoolName && (
-                <p className="truncate text-[11px] text-slate-400">{actor.schoolName}</p>
+                <p className="truncate text-[11px] text-[#6E6E73]">{actor.schoolName}</p>
               )}
             </div>
           </button>
@@ -165,9 +156,9 @@ export const ChatNavigationDrawer: React.FC<ChatNavigationDrawerProps> = ({
             type="button"
             onClick={onClose}
             aria-label="Fechar menu lateral"
-            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#F3F5F8] text-slate-600 hover:bg-slate-200/80 transition-colors"
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#F3F5F8] text-[#383B42] hover:bg-[#E8E8ED] active:scale-[0.97] transition-all"
           >
-            <X className="h-4 w-4" />
+            <SigreIcon name="close" size={16} />
           </button>
         </div>
 
@@ -181,23 +172,25 @@ export const ChatNavigationDrawer: React.FC<ChatNavigationDrawerProps> = ({
                 onClick={() => setSettingsExpanded((v) => !v)}
                 className="flex w-full min-h-[46px] items-center gap-3 rounded-2xl px-2.5 py-2 text-left hover:bg-[#F3F5F8] transition-colors"
               >
-                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#F3F5F8] text-slate-700">
-                  <Settings className="h-[18px] w-[18px]" />
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#F3F5F8] text-[#383B42]">
+                  <SigreIcon name="settings" size={18} />
                 </span>
-                <span className="flex-1 text-sm font-semibold text-slate-900">Definições</span>
-                <ChevronDown
-                  className={`h-4 w-4 text-slate-400 transition-transform duration-150 ${
+                <span className="flex-1 text-sm font-semibold text-[#1E2024]">Definições</span>
+                <SigreIcon
+                  name="keyboard_arrow_down"
+                  size={16}
+                  className={`text-[#6E6E73] transition-transform duration-150 ${
                     settingsExpanded ? 'rotate-180' : ''
                   }`}
                 />
               </button>
 
               {settingsExpanded && (
-                <div className="mt-1 ml-12 mr-1 rounded-2xl bg-[#F3F5F8]/80 p-3 space-y-2.5 border border-slate-200/60">
+                <div className="mt-1 ml-12 mr-1 rounded-[16px] bg-[#F3F5F8] p-3 space-y-2.5 border border-[#E8E8ED]">
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-2 min-w-0">
-                      <Bell className="h-3.5 w-3.5 shrink-0 text-slate-500" />
-                      <span className="truncate text-xs font-medium text-slate-700">
+                      <SigreIcon name="notifications" size={14} className="shrink-0 text-[#6E6E73]" />
+                      <span className="truncate text-xs font-medium text-[#383B42]">
                         Alertas de mensagens
                       </span>
                     </div>
@@ -212,11 +205,11 @@ export const ChatNavigationDrawer: React.FC<ChatNavigationDrawerProps> = ({
                         })
                       }
                       className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors ${
-                        chatPrefs.notificationsEnabled ? accentBg : 'bg-slate-300'
+                        chatPrefs.notificationsEnabled ? accentBg : 'bg-[#E8E8ED]'
                       }`}
                     >
                       <span
-                        className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white shadow-xs transition-transform ${
+                        className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white shadow-[var(--shadow-soft-pill)] transition-transform ${
                           chatPrefs.notificationsEnabled ? 'translate-x-4.5' : 'translate-x-1'
                         }`}
                       />
@@ -225,8 +218,8 @@ export const ChatNavigationDrawer: React.FC<ChatNavigationDrawerProps> = ({
 
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-2 min-w-0">
-                      <Volume2 className="h-3.5 w-3.5 shrink-0 text-slate-500" />
-                      <span className="truncate text-xs font-medium text-slate-700">
+                      <SigreIcon name="volume_up" size={14} className="shrink-0 text-[#6E6E73]" />
+                      <span className="truncate text-xs font-medium text-[#383B42]">
                         Sons e toque
                       </span>
                     </div>
@@ -241,11 +234,11 @@ export const ChatNavigationDrawer: React.FC<ChatNavigationDrawerProps> = ({
                         })
                       }
                       className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors ${
-                        chatPrefs.soundEnabled ? accentBg : 'bg-slate-300'
+                        chatPrefs.soundEnabled ? accentBg : 'bg-[#E8E8ED]'
                       }`}
                     >
                       <span
-                        className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white shadow-xs transition-transform ${
+                        className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white shadow-[var(--shadow-soft-pill)] transition-transform ${
                           chatPrefs.soundEnabled ? 'translate-x-4.5' : 'translate-x-1'
                         }`}
                       />
@@ -268,17 +261,17 @@ export const ChatNavigationDrawer: React.FC<ChatNavigationDrawerProps> = ({
               onClick={() => handleAction(onOpenQrCode)}
               className="flex w-full min-h-[46px] items-center gap-3 rounded-2xl px-2.5 py-2 text-left hover:bg-[#F3F5F8] transition-colors"
             >
-              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#F3F5F8] text-slate-700">
-                <QrCode className="h-[18px] w-[18px]" />
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#F3F5F8] text-[#383B42]">
+                <SigreIcon name="qr_code_2" size={18} />
               </span>
-              <span className="flex-1 text-sm font-semibold text-slate-900">Código QR</span>
-              <ChevronRight className="h-4 w-4 text-slate-400" />
+              <span className="flex-1 text-sm font-semibold text-[#1E2024]">Código QR</span>
+              <SigreIcon name="chevron_right" size={16} className="text-[#6E6E73]" />
             </button>
           </div>
 
           {/* Secção "Conversas" */}
           <div>
-            <p className="px-2.5 pb-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-400">
+            <p className="px-2.5 pb-1.5 text-[11px] font-bold uppercase tracking-wider text-[#6E6E73]">
               Conversas
             </p>
             <div className="space-y-1">
@@ -293,12 +286,12 @@ export const ChatNavigationDrawer: React.FC<ChatNavigationDrawerProps> = ({
                   className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full ${
                     activeFilter === 'communities'
                       ? `${accentBg} text-white`
-                      : 'bg-[#F3F5F8] text-slate-700'
+                      : 'bg-[#F3F5F8] text-[#383B42]'
                   }`}
                 >
-                  <Building2 className="h-[18px] w-[18px]" />
+                  <SigreIcon name="apartment" size={18} />
                 </span>
-                <span className="flex-1 text-sm font-semibold text-slate-900">
+                <span className="flex-1 text-sm font-semibold text-[#1E2024]">
                   Comunidades / Escolas
                 </span>
               </button>
@@ -314,12 +307,12 @@ export const ChatNavigationDrawer: React.FC<ChatNavigationDrawerProps> = ({
                   className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full ${
                     activeFilter === 'requests'
                       ? `${accentBg} text-white`
-                      : 'bg-[#F3F5F8] text-slate-700'
+                      : 'bg-[#F3F5F8] text-[#383B42]'
                   }`}
                 >
-                  <MessageSquareDot className="h-[18px] w-[18px]" />
+                  <SigreIcon name="mark_chat_unread" size={18} />
                 </span>
-                <span className="flex-1 text-sm font-semibold text-slate-900">
+                <span className="flex-1 text-sm font-semibold text-[#1E2024]">
                   Pedidos de mensagem
                 </span>
                 {requestsCount > 0 && (
@@ -342,14 +335,14 @@ export const ChatNavigationDrawer: React.FC<ChatNavigationDrawerProps> = ({
                   className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full ${
                     activeFilter === 'archived'
                       ? `${accentBg} text-white`
-                      : 'bg-[#F3F5F8] text-slate-700'
+                      : 'bg-[#F3F5F8] text-[#383B42]'
                   }`}
                 >
-                  <Archive className="h-[18px] w-[18px]" />
+                  <SigreIcon name="archive" size={18} />
                 </span>
-                <span className="flex-1 text-sm font-semibold text-slate-900">Arquivo</span>
+                <span className="flex-1 text-sm font-semibold text-[#1E2024]">Arquivo</span>
                 {archivedCount > 0 && (
-                  <span className="flex h-5 min-w-[20px] items-center justify-center rounded-full bg-[#F3F5F8] px-1.5 text-[10px] font-bold text-slate-600 tabular-nums">
+                  <span className="flex h-5 min-w-[20px] items-center justify-center rounded-full bg-[#F3F5F8] px-1.5 text-[10px] font-bold text-[#383B42] tabular-nums">
                     {archivedCount}
                   </span>
                 )}
@@ -359,7 +352,7 @@ export const ChatNavigationDrawer: React.FC<ChatNavigationDrawerProps> = ({
 
           {/* Secção "Mais" */}
           <div>
-            <p className="px-2.5 pb-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-400">
+            <p className="px-2.5 pb-1.5 text-[11px] font-bold uppercase tracking-wider text-[#6E6E73]">
               Mais
             </p>
             <div className="space-y-1">
@@ -368,10 +361,10 @@ export const ChatNavigationDrawer: React.FC<ChatNavigationDrawerProps> = ({
                 onClick={() => handleAction(onOpenContacts)}
                 className="flex w-full min-h-[46px] items-center gap-3 rounded-2xl px-2.5 py-2 text-left hover:bg-[#F3F5F8] transition-colors"
               >
-                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#F3F5F8] text-slate-700">
-                  <Users className="h-[18px] w-[18px]" />
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#F3F5F8] text-[#383B42]">
+                  <SigreIcon name="groups" size={18} />
                 </span>
-                <span className="flex-1 text-sm font-semibold text-slate-900">
+                <span className="flex-1 text-sm font-semibold text-[#1E2024]">
                   Colegas e Contactos
                 </span>
               </button>
@@ -382,9 +375,9 @@ export const ChatNavigationDrawer: React.FC<ChatNavigationDrawerProps> = ({
                 className="flex w-full min-h-[46px] items-center gap-3 rounded-2xl px-2.5 py-2 text-left hover:bg-[#F3F5F8] transition-colors"
               >
                 <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full ${accentSoftBg} ${accentText}`}>
-                  <HelpCircle className="h-[18px] w-[18px]" />
+                  <SigreIcon name="help" size={18} />
                 </span>
-                <span className="flex-1 text-sm font-semibold text-slate-900">
+                <span className="flex-1 text-sm font-semibold text-[#1E2024]">
                   Suporte Técnico SIGRE
                 </span>
                 {supportUnreadCount > 0 && (
@@ -400,12 +393,13 @@ export const ChatNavigationDrawer: React.FC<ChatNavigationDrawerProps> = ({
         </div>
 
         {/* Rodapé discreto institucional */}
-        <div className="border-t border-slate-100 px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
-          <p className="text-[11px] font-medium text-slate-400">
-            Bate-Papo Institucional SIGRE, DME Quêssua
+        <div className="border-t border-[#E8E8ED] px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+          <p className="text-[11px] font-medium text-[#6E6E73]">
+            Bate-Papo Institucional SIGRE · Quêssua
           </p>
         </div>
       </aside>
     </div>
   );
 };
+

@@ -1,5 +1,4 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Loader2 } from 'lucide-react';
 import type { DemandEditalItem, DemandStatus } from '../../types/admin';
 import { SchoolAnnouncementsReadingRoom } from '../admin/SchoolAnnouncementsReadingRoom';
 import { buildDemandsAuthHeaders } from '../admin/adminUi';
@@ -126,8 +125,10 @@ export const SchoolAnnouncementsPage: React.FC<SchoolAnnouncementsPageProps> = (
 
   const handleUpdateStatus = async (id: string, status: DemandStatus) => {
     if (!canConfirm) {
-      showToast?.('Apenas a Direcção da Escola pode confirmar o cumprimento.');
-      return { ok: false, error: 'Perfil apenas de leitura.' };
+      const guidanceMsg =
+        'Como docente, este comunicado serve para leitura e consulta; apenas a Direcção assina a confirmação de cumprimento.';
+      showToast?.(guidanceMsg);
+      return { ok: false, error: guidanceMsg };
     }
     try {
       const updated = await updateUnifiedAnnouncementStatus(id, status, actor);
@@ -153,7 +154,9 @@ export const SchoolAnnouncementsPage: React.FC<SchoolAnnouncementsPageProps> = (
       );
       return { ok: true };
     } catch (err: any) {
-      const msg = err?.message || 'Erro de comunicação ao actualizar estado.';
+      console.warn('[SchoolAnnouncementsPage] Erro ao actualizar estado do comunicado:', err);
+      const msg =
+        'Não foi possível confirmar o registo deste comunicado agora — os seus dados permanecem seguros e pode tentar novamente em instantes.';
       showToast?.(msg);
       return { ok: false, error: msg };
     }
@@ -172,15 +175,46 @@ export const SchoolAnnouncementsPage: React.FC<SchoolAnnouncementsPageProps> = (
 
   if (loading && demands.length === 0) {
     return (
-      <div className="w-full min-h-[60vh] flex items-center justify-center gap-2 text-sm text-[#6E6E73]">
-        <Loader2 className="w-4 h-4 animate-spin text-[#f75142]" />
-        <span>A carregar comunicados...</span>
+      <div
+        role="status"
+        aria-label="A preparar folha oficial de comunicados"
+        className="w-full min-h-[70vh] bg-[var(--sigre-bg)] px-4 sm:px-6 py-8 sm:py-10"
+      >
+        <div className="max-w-3xl mx-auto rounded-[20px] bg-[var(--sigre-surface)] border border-[var(--sigre-border)] shadow-[0_12px_32px_rgba(30,32,36,0.06)] p-2">
+          {/* Esqueleto de Folha Oficial A4 — Cabeçalho Institucional + Linhas de Despacho */}
+          <div className="rounded-[15px] border border-[var(--sigre-border)] px-6 sm:px-10 py-8 sm:py-10 space-y-8 animate-pulse">
+            <div className="flex flex-col items-center text-center space-y-3 pb-6 border-b border-[var(--sigre-border)]">
+              <div className="w-12 h-12 rounded-2xl bg-[var(--sigre-bg)] border border-[var(--sigre-border)]" />
+              <div className="h-3 w-48 rounded-full bg-[var(--sigre-border)]" />
+              <div className="h-2.5 w-64 max-w-full rounded-full bg-[var(--sigre-bg)]" />
+              <div className="h-5 w-72 max-w-full rounded-full bg-[var(--sigre-border)]/80 mt-2" />
+            </div>
+
+            {[0, 1, 2].map((idx) => (
+              <div
+                key={idx}
+                className="rounded-[14px] bg-[var(--sigre-bg)]/60 border border-[var(--sigre-border)]/80 p-5 space-y-3"
+              >
+                <div className="flex items-center justify-between gap-3">
+                  <div className="h-4 w-28 rounded-full bg-[var(--sigre-accent-soft)]" />
+                  <div className="h-3 w-24 rounded-full bg-[var(--sigre-border)]" />
+                </div>
+                <div className="h-4 w-3/4 rounded-full bg-[var(--sigre-border)]" />
+                <div className="space-y-2 pt-1">
+                  <div className="h-3 w-full rounded-full bg-[var(--sigre-border)]/70" />
+                  <div className="h-3 w-11/12 rounded-full bg-[var(--sigre-border)]/70" />
+                  <div className="h-3 w-2/3 rounded-full bg-[var(--sigre-border)]/60" />
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
       </div>
     );
   }
 
   return (
-    <div className="w-full min-h-screen bg-[#FFFFFF] pb-24 md:pb-12">
+    <div className="w-full min-h-screen bg-[var(--sigre-surface)] pb-24 md:pb-12">
       <SchoolAnnouncementsReadingRoom
         demands={demands}
         viewerRole={viewerRole}

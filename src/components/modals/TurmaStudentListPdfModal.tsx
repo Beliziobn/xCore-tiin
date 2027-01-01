@@ -1,17 +1,4 @@
 import React, { useState, useMemo, useEffect } from 'react';
-import {
-  FileDown,
-  Printer,
-  Search,
-  Database,
-  FileText,
-  ArrowUpDown,
-  Check,
-  Loader2,
-  ClipboardList,
-  Download,
-  Eye,
-} from 'lucide-react';
 import emblemAngolaImg from '../../assets/images/Emblem_of_Angola.svg.webp';
 import {
   ALL_FILTER_SENTINEL,
@@ -26,7 +13,12 @@ import {
 import { exportTurmaStudentListToPDF } from '../../utils/turmaPdfExporter';
 import { printSinglePageA4Clean } from '../../utils/declaracaoPdfGenerator';
 import type { AdminSchool, TeacherTurmaAssignment } from '../../types';
-import { ModalShell } from '../ui/SigrePrimitives';
+import { ActionProgressButton, ModalShell, SoftTableShell } from '../ui/SigrePrimitives';
+import { SigreIcon } from '../ui/SigreIcon';
+import { useSaveFeedback } from '../ui/SaveFeedbackProvider';
+import { triggerHaptic } from '../../utils/haptics';
+import { A4ScaledPreviewShell } from '../documents/A4ScaledPreviewShell';
+import { getUserFriendlyExportError } from '../../utils/safeDynamicImport';
 
 const formatDobPt = (raw?: string): string => {
   const clean = (raw || '').trim();
@@ -91,10 +83,10 @@ export const TurmaStudentListPdfModal: React.FC<TurmaStudentListPdfModalProps> =
   const [docFilter, setDocFilter] = useState<TurmaDocFilter>(initialDocFilter || 'all');
   const [searchTerm, setSearchTerm] = useState(initialSearchTerm || '');
   const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>('asc');
+  const { notifySuccess, notifyError } = useSaveFeedback();
   const [subView, setSubView] = useState<'preview' | 'database'>('preview');
   const [isExporting, setIsExporting] = useState(false);
   const [exportSuccess, setExportSuccess] = useState(false);
-  const [toastMsg, setToastMsg] = useState<string | null>(null);
   const [syncVersion, setSyncVersion] = useState(0);
 
   useEffect(() => {
@@ -115,11 +107,6 @@ export const TurmaStudentListPdfModal: React.FC<TurmaStudentListPdfModalProps> =
       window.removeEventListener('storage', handleSync);
     };
   }, []);
-
-  const showToast = (msg: string) => {
-    setToastMsg(msg);
-    setTimeout(() => setToastMsg(null), 3500);
-  };
 
   // Opções dinâmicas de classe/turma (restritas às turmas do professor quando aplicável)
   const { classes: availableClasses, turmas: availableTurmas } = useMemo(() => {
@@ -211,13 +198,14 @@ export const TurmaStudentListPdfModal: React.FC<TurmaStudentListPdfModalProps> =
     try {
       await exportTurmaStudentListToPDF(exportableData);
       setExportSuccess(true);
-      showToast('Lista nominal em PDF gerada com sucesso.');
+      triggerHaptic('success');
+      notifySuccess('Lista nominal em PDF gerada com sucesso.');
       setTimeout(() => {
         setExportSuccess(false);
       }, 3500);
     } catch (err) {
-      console.error('Erro ao gerar PDF da turma:', err);
-      showToast('Não foi possível gerar o PDF. Tente novamente.');
+      triggerHaptic('warning');
+      notifyError(getUserFriendlyExportError(err, 'Não foi possível gerar o PDF. Tente novamente ou utilize Imprimir A4.'));
     } finally {
       setIsExporting(false);
     }
@@ -225,6 +213,7 @@ export const TurmaStudentListPdfModal: React.FC<TurmaStudentListPdfModalProps> =
 
   // 5. Impressão A4 isolada usando exatamente a mesma função da Ficha Individual
   const handlePrintA4 = () => {
+    triggerHaptic('selection');
     if (subView !== 'preview') {
       setSubView('preview');
       setTimeout(() => printSinglePageA4Clean('turma-lista-a4-sheet'), 80);
@@ -236,6 +225,7 @@ export const TurmaStudentListPdfModal: React.FC<TurmaStudentListPdfModalProps> =
   // 6. Exportar CSV na vista Base de Dados
   const handleExportCsv = () => {
     if (displayedStudents.length === 0) return;
+    triggerHaptic('selection');
     const headers = ['Nº', 'Nome Completo', 'Sexo', 'Data de Nascimento'];
     const rows = displayedStudents.map((s) => [
       String(s.numeroOrdem).padStart(2, '0'),
@@ -253,7 +243,8 @@ export const TurmaStudentListPdfModal: React.FC<TurmaStudentListPdfModalProps> =
     link.download = `Lista_${safeClass}_${safeTurma}.csv`;
     link.click();
     URL.revokeObjectURL(url);
-    showToast('Ficheiro CSV exportado com sucesso.');
+    triggerHaptic('success');
+    notifySuccess('Ficheiro CSV exportado com sucesso.');
   };
 
   if (!isOpen) return null;
@@ -289,7 +280,7 @@ export const TurmaStudentListPdfModal: React.FC<TurmaStudentListPdfModalProps> =
   };
 
   const pillControlClass =
-    'h-10 px-4 rounded-full ring-1 ring-[#E8E8ED] bg-[#F3F5F8] text-xs sm:text-sm text-[#232529] outline-none transition-all focus:bg-white focus:ring-2 focus:ring-[#E05A4F]';
+    'h-10 px-4 rounded-full ring-1 ring-[#E8E8ED] bg-[#F3F5F8] text-xs sm:text-sm text-[#1E2024] outline-none transition-all focus:bg-white focus:ring-2 focus:ring-[#E05A4F]';
 
   return (
     <ModalShell
@@ -298,7 +289,7 @@ export const TurmaStudentListPdfModal: React.FC<TurmaStudentListPdfModalProps> =
       onClose={onClose}
       title="Lista Nominal da Turma"
       subtitle={`${metadata.escola}, ${metadata.classe} (${metadata.turma}), Ano Lectivo ${metadata.anoLectivo}`}
-      icon={<ClipboardList className="w-5 h-5" />}
+      icon={<SigreIcon name="assignment" size={20} />}
       maxWidthClass="max-w-6xl"
       bodyClassName="flex-1 overflow-y-auto p-3.5 sm:p-6 space-y-4 sm:space-y-5 bg-[#F3F5F8] print:bg-white print:overflow-visible print:p-0"
       printClean
@@ -306,83 +297,73 @@ export const TurmaStudentListPdfModal: React.FC<TurmaStudentListPdfModalProps> =
         <div className="flex flex-wrap items-center gap-2 shrink-0">
           <button
             type="button"
-            onClick={() => setSortDirection((prev) => (prev === 'asc' ? 'desc' : 'asc'))}
-            className="h-9 px-3.5 rounded-full bg-[#F3F5F8] hover:bg-[#E8E8ED] text-xs font-semibold text-[#232529] flex items-center gap-1.5 transition-colors cursor-pointer"
+            onClick={() => {
+              triggerHaptic('selection');
+              setSortDirection((prev) => (prev === 'asc' ? 'desc' : 'asc'));
+            }}
+            className="h-9 px-3.5 rounded-full bg-[#F3F5F8] hover:bg-[#E8E8ED] text-xs font-semibold text-[#1E2024] flex items-center gap-1.5 transition-all active:scale-[0.97] cursor-pointer"
             title="Alternar ordenação alfabética"
           >
-            <ArrowUpDown className="w-3.5 h-3.5" />
+            <SigreIcon name="swap_vert" size={14} />
             <span className="hidden sm:inline">Ordem: {sortDirection === 'asc' ? 'A–Z' : 'Z–A'}</span>
           </button>
 
-          <button
+          <ActionProgressButton
             id="btn-modal-baixar-pdf-az"
             type="button"
+            variant="primary"
+            size="sm"
+            actionKey={`turma-pdf-${metadata.classe}-${metadata.turma}`}
             onClick={handleDownloadPdf}
-            disabled={isExporting}
-            className="h-9 px-4 rounded-full bg-[#E05A4F] hover:brightness-95 text-white text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer disabled:opacity-50"
-          >
-            {isExporting ? (
-              <>
-                <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                <span>A gerar PDF...</span>
-              </>
-            ) : exportSuccess ? (
-              <>
-                <Check className="w-3.5 h-3.5" />
-                <span>PDF Gerado</span>
-              </>
-            ) : (
-              <>
-                <FileDown className="w-3.5 h-3.5" />
-                <span>Descarregar PDF</span>
-              </>
-            )}
-          </button>
+            busy={isExporting}
+            label={exportSuccess ? 'PDF Gerado' : 'Descarregar PDF'}
+            busyLabel="A gerar PDF..."
+            icon={<SigreIcon name={exportSuccess ? 'check' : 'download'} size={14} />}
+          />
 
           <button
             type="button"
             onClick={handlePrintA4}
-            className="h-9 px-3.5 rounded-full bg-[#F3F5F8] hover:bg-[#E8E8ED] text-[#232529] text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer"
+            className="h-9 px-3.5 rounded-full bg-[#F3F5F8] hover:bg-[#E8E8ED] text-[#1E2024] text-xs font-semibold flex items-center gap-1.5 transition-all active:scale-[0.97] cursor-pointer"
             title="Imprimir Folha A4"
           >
-            <Printer className="w-3.5 h-3.5" />
+            <SigreIcon name="print" size={14} />
             <span className="hidden sm:inline">Imprimir A4</span>
           </button>
         </div>
       }
     >
-      {toastMsg && (
-        <div className="no-print fixed top-4 left-4 right-4 sm:left-auto sm:top-6 sm:right-6 z-[120] bg-white text-[#232529] px-4 py-3 rounded-full shadow-[var(--shadow-soft-modal)] ring-1 ring-[#E8E8ED] flex items-center gap-2.5 text-xs sm:text-sm font-semibold">
-          <Check className="w-4 h-4 text-[#E05A4F] shrink-0" />
-          <span className="min-w-0 break-words">{toastMsg}</span>
-        </div>
-      )}
-
       <div className="no-print flex flex-col lg:flex-row lg:items-center justify-between gap-3">
             <div className="flex flex-wrap items-center gap-1.5 bg-white p-1.5 rounded-full ring-1 ring-[#E8E8ED] w-full sm:w-fit">
               <button
                 type="button"
-                onClick={() => setSubView('database')}
-                className={`flex-1 sm:flex-initial justify-center h-9 px-4 rounded-full text-xs sm:text-sm font-semibold flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap ${
+                onClick={() => {
+                  triggerHaptic('selection');
+                  setSubView('database');
+                }}
+                className={`flex-1 sm:flex-initial justify-center h-9 px-4 rounded-full text-xs sm:text-sm font-semibold flex items-center gap-2 transition-all active:scale-[0.97] cursor-pointer whitespace-nowrap ${
                   subView === 'database'
                     ? 'bg-[#E05A4F] text-white'
-                    : 'text-[#6E6E73] hover:text-[#232529] hover:bg-[#F3F5F8]'
+                    : 'text-[#6E6E73] hover:text-[#1E2024] hover:bg-[#F3F5F8]'
                 }`}
               >
-                <Database className="w-4 h-4 shrink-0" />
+                <SigreIcon name="database" size={16} className="shrink-0" />
                 <span>Base de Dados ({displayedStudents.length})</span>
               </button>
 
               <button
                 type="button"
-                onClick={() => setSubView('preview')}
-                className={`flex-1 sm:flex-initial justify-center h-9 px-4 rounded-full text-xs sm:text-sm font-semibold flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap ${
+                onClick={() => {
+                  triggerHaptic('selection');
+                  setSubView('preview');
+                }}
+                className={`flex-1 sm:flex-initial justify-center h-9 px-4 rounded-full text-xs sm:text-sm font-semibold flex items-center gap-2 transition-all active:scale-[0.97] cursor-pointer whitespace-nowrap ${
                   subView === 'preview'
                     ? 'bg-[#E05A4F] text-white'
-                    : 'text-[#6E6E73] hover:text-[#232529] hover:bg-[#F3F5F8]'
+                    : 'text-[#6E6E73] hover:text-[#1E2024] hover:bg-[#F3F5F8]'
                 }`}
               >
-                <FileText className="w-4 h-4 shrink-0" />
+                <SigreIcon name="description" size={16} className="shrink-0" />
                 <span>Pré-visualização A4</span>
               </button>
             </div>
@@ -399,8 +380,11 @@ export const TurmaStudentListPdfModal: React.FC<TurmaStudentListPdfModalProps> =
                   <select
                     id="select-escola-modal"
                     value={selectedSchool}
-                    onChange={(e) => setSelectedSchool(e.target.value)}
-                    className="text-xs sm:text-sm font-semibold text-[#232529] bg-transparent outline-none cursor-pointer max-w-[200px] truncate"
+                    onChange={(e) => {
+                      triggerHaptic('selection');
+                      setSelectedSchool(e.target.value);
+                    }}
+                    className="text-xs sm:text-sm font-semibold text-[#1E2024] bg-transparent outline-none cursor-pointer max-w-[200px] truncate"
                   >
                     <option value={ALL_FILTER_SENTINEL}>Todas as Escolas</option>
                     {schools.map((sc) => (
@@ -422,8 +406,11 @@ export const TurmaStudentListPdfModal: React.FC<TurmaStudentListPdfModalProps> =
                 <select
                   id="select-classe-modal"
                   value={selectedClass}
-                  onChange={(e) => setSelectedClass(e.target.value)}
-                  className="text-xs sm:text-sm font-semibold text-[#232529] bg-transparent outline-none cursor-pointer"
+                  onChange={(e) => {
+                    triggerHaptic('selection');
+                    setSelectedClass(e.target.value);
+                  }}
+                  className="text-xs sm:text-sm font-semibold text-[#1E2024] bg-transparent outline-none cursor-pointer"
                 >
                   {canSelectAllScope && (
                     <option value={ALL_FILTER_SENTINEL}>Todas as Classes</option>
@@ -446,8 +433,11 @@ export const TurmaStudentListPdfModal: React.FC<TurmaStudentListPdfModalProps> =
                 <select
                   id="select-turma-modal"
                   value={selectedTurma}
-                  onChange={(e) => setSelectedTurma(e.target.value)}
-                  className="text-xs sm:text-sm font-semibold text-[#232529] bg-transparent outline-none cursor-pointer"
+                  onChange={(e) => {
+                    triggerHaptic('selection');
+                    setSelectedTurma(e.target.value);
+                  }}
+                  className="text-xs sm:text-sm font-semibold text-[#1E2024] bg-transparent outline-none cursor-pointer"
                 >
                   {canSelectAllScope && (
                     <option value={ALL_FILTER_SENTINEL}>Todas as Turmas</option>
@@ -471,8 +461,11 @@ export const TurmaStudentListPdfModal: React.FC<TurmaStudentListPdfModalProps> =
                   <select
                     id="select-docfilter-modal"
                     value={docFilter}
-                    onChange={(e) => setDocFilter(e.target.value as TurmaDocFilter)}
-                    className="text-xs sm:text-sm font-semibold text-[#232529] bg-transparent outline-none cursor-pointer"
+                    onChange={(e) => {
+                      triggerHaptic('selection');
+                      setDocFilter(e.target.value as TurmaDocFilter);
+                    }}
+                    className="text-xs sm:text-sm font-semibold text-[#1E2024] bg-transparent outline-none cursor-pointer"
                   >
                     <option value="all">Todos os Alunos</option>
                     <option value="with-docs">Com Documentos</option>
@@ -483,7 +476,7 @@ export const TurmaStudentListPdfModal: React.FC<TurmaStudentListPdfModalProps> =
               )}
 
               <div className="relative w-full sm:w-60 sm:flex-1">
-                <Search className="w-4 h-4 text-[#6E6E73] absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <SigreIcon name="search" size={16} className="text-[#6E6E73] absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
                   type="search"
                   placeholder="Procurar aluno..."
@@ -497,119 +490,127 @@ export const TurmaStudentListPdfModal: React.FC<TurmaStudentListPdfModalProps> =
           </div>
 
           {subView === 'database' && (
-            <section className="no-print bg-white rounded-[28px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] p-5 sm:p-6 space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div className="flex items-center gap-2.5">
-                  <div className="w-9 h-9 rounded-[12px] bg-[#F3F5F8] flex items-center justify-center text-[#232529]">
-                    <Database className="w-4 h-4" />
+            <SoftTableShell
+              className="no-print"
+              header={
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex items-center gap-2.5">
+                    <div className="w-9 h-9 rounded-[12px] bg-[#F3F5F8] flex items-center justify-center text-[#1E2024]">
+                      <SigreIcon name="database" size={16} />
+                    </div>
+                    <h3 className="text-sm sm:text-base font-bold text-[#1E2024]">
+                      {metadata.classe} ({metadata.turma}), {displayedStudents.length} alunos
+                    </h3>
                   </div>
-                  <h3 className="text-sm sm:text-base font-bold text-[#232529]">
-                    {metadata.classe} ({metadata.turma}), {displayedStudents.length} alunos
-                  </h3>
-                </div>
 
-                <div className="flex flex-wrap items-center gap-2">
-                  {displayedStudents.length > 0 && (
+                  <div className="flex flex-wrap items-center gap-2">
+                    {displayedStudents.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={handleExportCsv}
+                        className="h-9 px-4 rounded-full bg-[#F3F5F8] hover:bg-[#E8E8ED] text-xs font-semibold text-[#1E2024] inline-flex items-center gap-1.5 transition-all active:scale-[0.97] cursor-pointer"
+                      >
+                        <SigreIcon name="download" size={14} />
+                        <span>Exportar CSV</span>
+                      </button>
+                    )}
                     <button
                       type="button"
-                      onClick={handleExportCsv}
-                      className="h-9 px-4 rounded-full bg-[#F3F5F8] hover:bg-[#E8E8ED] text-xs font-semibold text-[#232529] inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+                      onClick={() => {
+                        triggerHaptic('selection');
+                        setSubView('preview');
+                      }}
+                      className="h-9 px-4 rounded-full bg-[#E05A4F] hover:bg-[#C94237] text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-all active:scale-[0.97] cursor-pointer"
                     >
-                      <Download className="w-3.5 h-3.5" />
-                      <span>Exportar CSV</span>
+                      <SigreIcon name="visibility" size={14} />
+                      <span>Ver Folha A4</span>
                     </button>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => setSubView('preview')}
-                    className="h-9 px-4 rounded-full bg-[#E05A4F] hover:brightness-95 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
-                  >
-                    <Eye className="w-3.5 h-3.5" />
-                    <span>Ver Folha A4</span>
-                  </button>
+                  </div>
                 </div>
-              </div>
-
-              <div className="overflow-x-auto ring-1 ring-[#E1E3E8] rounded-[20px]">
-                <table className="w-full border-collapse text-xs min-w-[600px]">
-                  <thead className="sticky top-0 z-10 bg-[#F8F9FA]">
-                    <tr>
-                      <th className="text-center px-3.5 py-3 border-b border-[#E8E8ED] font-semibold text-[#6E6E73] w-16">
-                        N.º
-                      </th>
-                      <th className="text-left px-3.5 py-3 border-b border-[#E8E8ED] font-semibold text-[#6E6E73]">
-                        Nome Completo
-                      </th>
-                      {isMultiScope && (
-                        <th className="text-center px-3.5 py-3 border-b border-[#E8E8ED] font-semibold text-[#6E6E73] w-40">
-                          Classe / Turma
-                        </th>
-                      )}
-                      <th className="text-center px-3.5 py-3 border-b border-[#E8E8ED] font-semibold text-[#6E6E73] w-24">
-                        Sexo
-                      </th>
+              }
+            >
+              <table className="w-full border-collapse text-xs min-w-[600px]">
+                <thead className="sticky top-0 z-10 bg-[#F3F5F8]">
+                  <tr>
+                    <th className="text-center px-3.5 py-3 border-b border-[#E8E8ED] font-semibold text-[#6E6E73] w-16">
+                      N.º
+                    </th>
+                    <th className="text-left px-3.5 py-3 border-b border-[#E8E8ED] font-semibold text-[#6E6E73]">
+                      Nome Completo
+                    </th>
+                    {isMultiScope && (
                       <th className="text-center px-3.5 py-3 border-b border-[#E8E8ED] font-semibold text-[#6E6E73] w-40">
-                        Data de Nascimento
+                        Classe / Turma
                       </th>
+                    )}
+                    <th className="text-center px-3.5 py-3 border-b border-[#E8E8ED] font-semibold text-[#6E6E73] w-24">
+                      Sexo
+                    </th>
+                    <th className="text-center px-3.5 py-3 border-b border-[#E8E8ED] font-semibold text-[#6E6E73] w-40">
+                      Data de Nascimento
+                    </th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#E8E8ED]">
+                  {displayedStudents.length === 0 ? (
+                    <tr>
+                      <td colSpan={isMultiScope ? 5 : 4} className="px-4 py-8 text-center text-[#6E6E73]">
+                        Nenhum aluno encontrado para os critérios seleccionados.
+                      </td>
                     </tr>
-                  </thead>
-                  <tbody className="divide-y divide-[#E8E8ED]">
-                    {displayedStudents.length === 0 ? (
-                      <tr>
-                        <td colSpan={isMultiScope ? 5 : 4} className="px-4 py-8 text-center text-[#6E6E73]">
-                          Nenhum aluno encontrado para os critérios seleccionados.
+                  ) : (
+                    displayedStudents.map((student) => (
+                      <tr key={student.id} className="hover:bg-[#F3F5F8] transition-colors">
+                        <td className="px-3.5 py-2.5 text-center font-mono font-semibold text-[#383B42]">
+                          {String(student.numeroOrdem).padStart(2, '0')}
+                        </td>
+                        <td className="px-3.5 py-2.5 font-semibold text-[#1E2024]">
+                          {student.nomeCompleto}
+                        </td>
+                        {isMultiScope && (
+                          <td className="px-3.5 py-2.5 text-center text-[#383B42]">
+                            {[student.classe, student.turma].filter(Boolean).join(', ') || '—'}
+                          </td>
+                        )}
+                        <td className="px-3.5 py-2.5 text-center font-semibold text-[#383B42]">
+                          {student.genero}
+                        </td>
+                        <td className="px-3.5 py-2.5 text-center font-mono text-[#383B42]">
+                          {formatDobPt(student.dataNascimento)}
                         </td>
                       </tr>
-                    ) : (
-                      displayedStudents.map((student) => (
-                        <tr key={student.id} className="hover:bg-[#F8F9FA] transition-colors">
-                          <td className="px-3.5 py-2.5 text-center font-mono font-semibold text-[#383B42]">
-                            {String(student.numeroOrdem).padStart(2, '0')}
-                          </td>
-                          <td className="px-3.5 py-2.5 font-semibold text-[#232529]">
-                            {student.nomeCompleto}
-                          </td>
-                          {isMultiScope && (
-                            <td className="px-3.5 py-2.5 text-center text-[#383B42]">
-                              {[student.classe, student.turma].filter(Boolean).join(', ') || '—'}
-                            </td>
-                          )}
-                          <td className="px-3.5 py-2.5 text-center font-semibold text-[#383B42]">
-                            {student.genero}
-                          </td>
-                          <td className="px-3.5 py-2.5 text-center font-mono text-[#383B42]">
-                            {formatDobPt(student.dataNascimento)}
-                          </td>
-                        </tr>
-                      ))
-                    )}
-                  </tbody>
-                </table>
-              </div>
-            </section>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </SoftTableShell>
           )}
 
           <section
             id="turma-lista-live-preview-panel"
             className={`${
               subView === 'preview' ? 'block' : 'hidden print:block'
-            } bg-white rounded-[28px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] p-5 sm:p-6 space-y-4 print:ring-0 print:p-0 print:shadow-none`}
+            } bg-white rounded-[28px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#1E2024]/[0.04] p-5 sm:p-6 space-y-4 print:ring-0 print:p-0 print:shadow-none`}
           >
             <div className="no-print flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[#E8E8ED]">
               <div className="flex items-center gap-2.5">
-                <div className="w-9 h-9 rounded-[12px] bg-[#F3F5F8] flex items-center justify-center text-[#232529]">
-                  <FileText className="w-4 h-4" />
+                <div className="w-9 h-9 rounded-[12px] bg-[#F3F5F8] flex items-center justify-center text-[#1E2024]">
+                  <SigreIcon name="description" size={16} />
                 </div>
-                <h3 className="text-sm sm:text-base font-bold text-[#232529]">
+                <h3 className="text-sm sm:text-base font-bold text-[#1E2024]">
                   {metadata.classe} ({metadata.turma}), {displayedStudents.length} alunos
                 </h3>
               </div>
             </div>
 
-            <div className="flex justify-start sm:justify-center overflow-x-auto w-full bg-[#FBFBFD] p-2.5 sm:p-8 rounded-[20px] ring-1 ring-[#E8E8ED] print:overflow-visible print:bg-white print:block print:m-0 print:p-0 print:ring-0">
+            <A4ScaledPreviewShell
+              orientation="portrait"
+              title="Folha A4 — Lista Nominal"
+              onPrint={handlePrintA4}
+            >
               <div
                 id="turma-lista-a4-sheet"
-                className="bg-white w-full max-w-[210mm] p-6 sm:p-10 md:px-[16mm] md:py-[14mm] ring-1 ring-[#E8E8ED] print:ring-0 shadow-xs print:shadow-none text-black mx-auto font-normal"
+                className="bg-white w-[794px] max-w-none p-10 md:px-[16mm] md:py-[14mm] ring-1 ring-[#E8E8ED] print:ring-0 print:w-full print:max-w-none shadow-[var(--shadow-soft-card)] print:shadow-none text-black mx-auto font-normal"
                 style={{
                   fontFamily: "'Times New Roman', Times, serif",
                   fontSize: '9.5pt',
@@ -942,7 +943,7 @@ export const TurmaStudentListPdfModal: React.FC<TurmaStudentListPdfModalProps> =
                   </div>
                 </div>
               </div>
-            </div>
+            </A4ScaledPreviewShell>
           </section>
     </ModalShell>
   );

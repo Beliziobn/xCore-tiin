@@ -304,10 +304,10 @@ export const PersonalSignatureCard: React.FC<PersonalSignatureCardProps> = ({
                 <span
                   className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[11px] font-semibold border ${
                     statusState === 'active'
-                      ? 'bg-[#ECFDF3] border-[#ABEFC6] text-[#067647]'
+                      ? 'bg-[#1E2024] border-[#1E2024] text-[#FFFFFF]'
                       : statusState === 'paused'
-                        ? 'bg-[#FFFAEB] border-[#FEDF89] text-[#B54708]'
-                        : 'bg-[#F3F5F8] border-[#E1E3E8] text-[#5F6368]'
+                        ? 'bg-[#F3F5F8] border-[#E8E8ED] text-[#383B42]'
+                        : 'bg-[#F3F5F8] border-[#E8E8ED] text-[#6E6E73]'
                   }`}
                 >
                   {statusState === 'active'
@@ -394,8 +394,8 @@ export const PersonalSignatureCard: React.FC<PersonalSignatureCardProps> = ({
             disabled={isBusy || !hasStroke}
             className={`inline-flex items-center gap-1.5 h-9 px-4 rounded-xl text-[13px] font-semibold transition-colors cursor-pointer disabled:cursor-not-allowed ${
               hasStroke && !isBusy
-                ? 'bg-[#E05A4F] text-white hover:bg-[#d14d42]'
-                : 'bg-[#F3F5F8] text-[#5F6368] border border-[#E1E3E8]'
+                ? 'bg-[#E05A4F] text-white hover:bg-[#C94237]'
+                : 'bg-[#F3F5F8] text-[#6E6E73] border border-[#E8E8ED]'
             }`}
           >
             {isBusy ? (
@@ -425,7 +425,7 @@ export const PersonalSignatureCard: React.FC<PersonalSignatureCardProps> = ({
             disabled={isBusy}
             onClick={handleToggleAutoApply}
             className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors cursor-pointer disabled:opacity-50 ${
-              autoApply ? 'bg-[#1F1F1F]' : 'bg-[#D0D5DD]'
+              autoApply ? 'bg-[#1E2024]' : 'bg-[#E8E8ED]'
             }`}
           >
             <span
@@ -441,8 +441,8 @@ export const PersonalSignatureCard: React.FC<PersonalSignatureCardProps> = ({
             role="status"
             className={`mt-3 rounded-xl px-3.5 py-2 text-[12.5px] font-medium border ${
               feedback.type === 'ok'
-                ? 'bg-[#F3F5F8] border-[#E1E3E8] text-[#1F1F1F]'
-                : 'bg-[#FEF3F2] border-[#FECDCA] text-[#B42318]'
+                ? 'bg-[#F3F5F8] border-[#E8E8ED] text-[#1E2024]'
+                : 'bg-[#FDECEB] border-[#E05A4F]/25 text-[#C94237]'
             }`}
           >
             {feedback.text}
@@ -461,7 +461,7 @@ export const PersonalSignatureCard: React.FC<PersonalSignatureCardProps> = ({
               type="button"
               onClick={handleRemoveSignature}
               disabled={isBusy}
-              className="inline-flex items-center gap-1.5 h-8 px-3 rounded-xl border border-[#E1E3E8] bg-[#F3F5F8] text-[12px] font-medium text-[#5F6368] hover:text-[#B42318] hover:border-[#FECDCA] hover:bg-[#FEF3F2] transition-colors cursor-pointer disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 h-8 px-3 rounded-xl border border-[#E8E8ED] bg-[#F3F5F8] text-[12px] font-medium text-[#6E6E73] hover:text-[#C94237] hover:border-[#E05A4F]/25 hover:bg-[#FDECEB] transition-colors cursor-pointer disabled:opacity-50"
             >
               <Trash2 className="w-3.5 h-3.5" />
               Remover assinatura
@@ -522,8 +522,8 @@ export const PersonalSignatureCard: React.FC<PersonalSignatureCardProps> = ({
                   <span
                     className={`mt-0.5 shrink-0 ${
                       statusState === 'active'
-                        ? 'text-[#067647]'
-                        : 'text-[#5F6368]/65'
+                        ? 'text-[#1E2024]'
+                        : 'text-[#6E6E73]/65'
                     }`}
                   >
                     {statusState === 'active' ? (

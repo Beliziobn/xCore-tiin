@@ -6,9 +6,13 @@ import { exportBoletimToPDF } from '../../utils/boletimPdfExporter';
 import { AngolaCoatOfArms } from '../boletim/BoletimOfficialAssets';
 import { resolveSchoolDirectorName } from '../../utils/authApprovalStorage';
 import { SigreIcon } from '../ui/SigreIcon';
-import { acquireModalBodyScrollLock } from '../ui/SigrePrimitives';
+import { ActionProgressButton, acquireModalBodyScrollLock } from '../ui/SigrePrimitives';
 import { useModalStackEntry } from '../../utils/modalStack';
 import { NativeBottomSheet, useIsMobileViewport } from '../mobile-native';
+import { A4ScaledPreviewShell } from '../documents/A4ScaledPreviewShell';
+import { InstitutionalSealCard } from '../common/InstitutionalSealCard';
+import { triggerHaptic } from '../../utils/haptics';
+import { getUserFriendlyExportError } from '../../utils/safeDynamicImport';
 
 interface BoletimMatriculaModalProps {
   isOpen: boolean;
@@ -34,13 +38,10 @@ export const BoletimMatriculaModal: React.FC<BoletimMatriculaModalProps> = ({
   const [pdfProgress, setPdfProgress] = useState<number>(0);
   const [pdfStatusMessage, setPdfStatusMessage] = useState<string | null>(null);
   const [exportError, setExportError] = useState<string | null>(null);
-  const [manualZoom, setManualZoom] = useState<number | null>(null);
-  const [fitScale, setFitScale] = useState<number>(1);
-  const [sheetHeight, setSheetHeight] = useState<number>(A4_MIN_HEIGHT_PX);
+  const [issuedSeal, setIssuedSeal] = useState<{ timestampIso: string } | null>(null);
 
   const hasAutoExportedRef = useRef(false);
   const printableRef = useRef<HTMLDivElement>(null);
-  const canvasRef = useRef<HTMLDivElement>(null);
 
   const handleExportPDF = useCallback(async () => {
     if (!printableRef.current || !student || isExportingPdf) return;
@@ -66,13 +67,20 @@ export const BoletimMatriculaModal: React.FC<BoletimMatriculaModalProps> = ({
       });
       setPdfProgress(100);
       setPdfStatusMessage('PDF transferido');
+      triggerHaptic('seal');
+      setIssuedSeal({ timestampIso: new Date().toISOString() });
       setTimeout(() => {
         setPdfStatusMessage(null);
         setPdfProgress(0);
       }, 2500);
     } catch (err) {
-      console.error('Falha ao exportar PDF:', err);
-      setExportError('Não foi possível gerar o PDF directo. Use "Imprimir" e escolha "Guardar como PDF".');
+      triggerHaptic('warning');
+      setExportError(
+        getUserFriendlyExportError(
+          err,
+          'Não foi possível gerar o PDF directo. Use "Imprimir" e escolha "Guardar como PDF".'
+        )
+      );
       setPdfProgress(0);
       setTimeout(() => setExportError(null), 6000);
     } finally {
@@ -97,30 +105,10 @@ export const BoletimMatriculaModal: React.FC<BoletimMatriculaModalProps> = ({
     }
   }, [isOpen, student, autoExportPdf, handleExportPDF]);
 
-  // Compute responsive fit-to-screen scale so the A4 sheet is always well-framed
+  // Reset seal state when modal closes or switches student
   useEffect(() => {
-    if (!isOpen) return;
-    const el = canvasRef.current;
-    if (!el) return;
-
-    const updateScale = () => {
-      const availWidth = Math.max(300, el.clientWidth - (window.innerWidth < 640 ? 24 : 64));
-      const computed = Math.min(1, availWidth / A4_WIDTH_PX);
-      setFitScale(Number(computed.toFixed(3)));
-      if (printableRef.current) {
-        setSheetHeight(Math.max(A4_MIN_HEIGHT_PX, printableRef.current.offsetHeight));
-      }
-    };
-
-    updateScale();
-    const ro = new ResizeObserver(updateScale);
-    ro.observe(el);
-    window.addEventListener('resize', updateScale);
-    return () => {
-      ro.disconnect();
-      window.removeEventListener('resize', updateScale);
-    };
-  }, [isOpen, student, isMobile]);
+    if (!isOpen) setIssuedSeal(null);
+  }, [isOpen, student?.codigoMatricula]);
 
   const { zIndex: desktopStackZ } = useModalStackEntry({
     isOpen: isOpen && !isMobile,
@@ -135,10 +123,6 @@ export const BoletimMatriculaModal: React.FC<BoletimMatriculaModalProps> = ({
   }, [isOpen, isMobile]);
 
   if (!isOpen || !student) return null;
-
-  const activeScale = manualZoom ?? fitScale;
-  const scaledWidth = Math.round(A4_WIDTH_PX * activeScale);
-  const scaledHeight = Math.round(sheetHeight * activeScale);
 
   const dataExtensoEmissao = formatDataExtenso(new Date().toISOString().substring(0, 10));
   const dataExtensoNasc = formatDataExtenso(student.dataNascimento);
@@ -157,22 +141,18 @@ export const BoletimMatriculaModal: React.FC<BoletimMatriculaModalProps> = ({
     window.print();
   };
 
-  const handleCopyCode = () => {
-    if (student.codigoMatricula) {
-      navigator.clipboard.writeText(student.codigoMatricula);
+  const handleCopyCode = async () => {
+    if (!student.codigoMatricula) return;
+    try {
+      await navigator.clipboard.writeText(student.codigoMatricula);
+      triggerHaptic('seal');
       setCopiedCode(true);
       setTimeout(() => setCopiedCode(false), 1800);
+    } catch {
+      triggerHaptic('warning');
+      setExportError('Não foi possível copiar o código automaticamente. Seleccione-o manualmente.');
+      setTimeout(() => setExportError(null), 4000);
     }
-  };
-
-  const handleZoomOut = () => {
-    const base = manualZoom ?? fitScale;
-    setManualZoom(Math.max(0.4, Number((base - 0.1).toFixed(2))));
-  };
-
-  const handleZoomIn = () => {
-    const base = manualZoom ?? fitScale;
-    setManualZoom(Math.min(1.4, Number((base + 0.1).toFixed(2))));
   };
 
   const sharedDocumentCanvas = (
@@ -204,29 +184,50 @@ export const BoletimMatriculaModal: React.FC<BoletimMatriculaModalProps> = ({
 
       {/* Área principal bem enquadrada com folha A4 centrada e responsiva */}
       <main
-        ref={canvasRef}
-        className="flex-1 overflow-auto bg-[#F3F5F8] px-3 py-5 sm:px-8 sm:py-8 flex justify-center items-start overscroll-contain print:p-0 print:m-0 print:bg-white print:overflow-visible"
+        className="flex-1 overflow-auto bg-[#F3F5F8] px-2.5 py-4 sm:px-6 sm:py-6 overscroll-contain print:p-0 print:m-0 print:bg-white print:overflow-visible"
       >
-        <div
-          className="relative shrink-0 print:w-full! print:h-auto!"
-          style={{
-            width: `${scaledWidth}px`,
-            height: `${scaledHeight}px`,
-          }}
+        {issuedSeal && (
+          <div className="max-w-3xl mx-auto mb-4 print:hidden">
+            <InstitutionalSealCard
+              variant="success"
+              badgeLabel="BOLETIM EMITIDO EM PDF"
+              title="Boletim Oficial de Matrícula Exportado"
+              subtitle={`${student.nomeCompleto || student.name} · ${student.classeEtapaModulo || student.classe || 'Classe'}`}
+              metrics={[
+                { label: 'Código', value: student.codigoMatricula || 'MAT-2026', tone: 'neutral' },
+                { label: 'Turma', value: student.turma || 'Turma A', tone: 'neutral' },
+              ]}
+              signerName={schoolDirectorName}
+              signerRole="Director(a) da Escola"
+              schoolName={student.escola || 'Escola Oficial'}
+              timestampIso={issuedSeal.timestampIso}
+              authenticityCode={student.codigoMatricula || 'MAT-2026'}
+              primaryAction={{
+                label: 'Imprimir A4',
+                icon: 'print',
+                onClick: handlePrint,
+              }}
+              secondaryAction={{
+                label: 'Concluir',
+                icon: 'check',
+                onClick: onClose,
+              }}
+            />
+          </div>
+        )}
+
+        <A4ScaledPreviewShell
+          orientation="portrait"
+          baseWidthPx={A4_WIDTH_PX}
+          title="Boletim de Matrícula"
+          onPrint={handlePrint}
         >
           <div
-            className="origin-top-left print:transform-none! print:shadow-none print:ring-0"
-            style={{
-              width: `${A4_WIDTH_PX}px`,
-              transform: `scale(${activeScale})`,
-            }}
+            ref={printableRef}
+            id="boletim-a4-document"
+            style={{ fontFamily: "'Times New Roman', Times, serif" }}
+            className="bg-white border-0 rounded-none px-10 py-10 sm:px-14 sm:py-12 shadow-[0_12px_40px_-14px_rgba(35,37,41,0.18)] ring-1 ring-[#1E2024]/[0.06] print:shadow-none print:ring-0 print:border-0 w-[794px] min-w-[794px] max-w-[794px] min-h-[1060px] flex flex-col justify-between text-black box-border print:w-full print:min-w-0 print:max-w-none"
           >
-            <div
-              ref={printableRef}
-              id="boletim-a4-document"
-              style={{ fontFamily: "'Times New Roman', Times, serif" }}
-              className="bg-white border-0 rounded-none px-10 py-10 sm:px-14 sm:py-12 shadow-[0_12px_40px_-14px_rgba(35,37,41,0.18)] ring-1 ring-[#232529]/[0.06] print:shadow-none print:ring-0 print:border-0 w-[794px] min-w-[794px] max-w-[794px] min-h-[1060px] flex flex-col justify-between text-black box-border"
-            >
               {/* BLOCO SUPERIOR E CORPO DO DOCUMENTO (FLUXO CONTÍNUO E PROPORCIONAL) */}
               <div className="flex flex-col">
                 {/* 1. CABEÇALHO OFICIAL PADRÃO DOCUMENTO ESCOLAR A4 */}
@@ -306,7 +307,7 @@ export const BoletimMatriculaModal: React.FC<BoletimMatriculaModalProps> = ({
                     <strong className="font-bold">{student.provincia || 'Malanje'}</strong>, declara, para os devidos efeitos
                     legais e académicos, que o(a) aluno(a){' '}
                     <strong
-                      style={{ color: '#dc2626' }}
+                      style={{ color: '#C94237' }}
                       className="uppercase text-red-600 print:text-red-600 font-bold"
                     >
                       {student.nomeCompleto || student.name}
@@ -431,9 +432,8 @@ export const BoletimMatriculaModal: React.FC<BoletimMatriculaModalProps> = ({
                   </span>
                 </div>
               </div>
-            </div>
           </div>
-        </div>
+        </A4ScaledPreviewShell>
       </main>
     </>
   );
@@ -459,20 +459,19 @@ export const BoletimMatriculaModal: React.FC<BoletimMatriculaModalProps> = ({
               <SigreIcon name="print" size={18} hoverEffect="none" />
               <span>Imprimir</span>
             </button>
-            <button
+            <ActionProgressButton
               type="button"
+              variant="primary"
+              size="md"
+              actionKey={`boletim-pdf-${student.codigoMatricula || 'mat'}`}
               onClick={handleExportPDF}
-              disabled={isExportingPdf}
-              className="flex-1 h-11 px-5 rounded-full bg-[#E05A4F] disabled:opacity-60 text-white text-[13px] font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
-            >
-              <SigreIcon
-                name={isExportingPdf ? 'progress_activity' : 'download'}
-                size={18}
-                hoverEffect="none"
-                className={isExportingPdf ? 'animate-spin' : ''}
-              />
-              <span>{isExportingPdf ? `${pdfProgress}%` : 'Transferir PDF'}</span>
-            </button>
+              busy={isExportingPdf}
+              progress={pdfProgress}
+              label="Transferir PDF"
+              busyLabel={pdfProgress > 0 ? `${pdfProgress}%` : 'A gerar...'}
+              icon={<SigreIcon name="download" size={18} hoverEffect="none" />}
+              className="flex-1 h-11"
+            />
           </div>
         }
       >
@@ -511,7 +510,7 @@ export const BoletimMatriculaModal: React.FC<BoletimMatriculaModalProps> = ({
                 Boletim de Matrícula
               </h2>
               {isJustRegistered && (
-                <span className="hidden sm:inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#f75142]/10 text-[#f75142] text-[11px] font-semibold shrink-0">
+                <span className="hidden sm:inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#E05A4F]/10 text-[#E05A4F] text-[11px] font-semibold shrink-0">
                   <SigreIcon name="check_circle" size={13} hoverEffect="none" />
                   Registado
                 </span>
@@ -523,7 +522,7 @@ export const BoletimMatriculaModal: React.FC<BoletimMatriculaModalProps> = ({
                 type="button"
                 onClick={handleCopyCode}
                 title="Copiar código de matrícula"
-                className="inline-flex items-center gap-1 font-mono text-[11px] font-medium text-[#383B42] hover:text-[#f75142] transition cursor-pointer shrink-0"
+                className="inline-flex items-center gap-1 font-mono text-[11px] font-medium text-[#383B42] hover:text-[#E05A4F] transition cursor-pointer shrink-0"
               >
                 <span>{student.codigoMatricula || 'MAT-2026'}</span>
                 <SigreIcon
@@ -537,61 +536,28 @@ export const BoletimMatriculaModal: React.FC<BoletimMatriculaModalProps> = ({
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
-          {/* Controlo discreto de enquadramento / zoom */}
-          <div className="hidden md:flex items-center gap-1 bg-[#F2F2F7] rounded-full p-1">
-            <button
-              type="button"
-              onClick={handleZoomOut}
-              aria-label="Reduzir"
-              title="Reduzir"
-              className="w-7 h-7 rounded-full hover:bg-[#FFFFFF] text-[#383B42] flex items-center justify-center transition cursor-pointer"
-            >
-              <SigreIcon name="remove" size={16} hoverEffect="none" />
-            </button>
-            <button
-              type="button"
-              onClick={() => setManualZoom(null)}
-              title="Ajustar à tela"
-              className="px-2 h-7 rounded-full hover:bg-[#FFFFFF] text-[11px] font-semibold text-[#232529] tabular-nums transition cursor-pointer"
-            >
-              {Math.round(activeScale * 100)}%
-            </button>
-            <button
-              type="button"
-              onClick={handleZoomIn}
-              aria-label="Ampliar"
-              title="Ampliar"
-              className="w-7 h-7 rounded-full hover:bg-[#FFFFFF] text-[#383B42] flex items-center justify-center transition cursor-pointer"
-            >
-              <SigreIcon name="add" size={16} hoverEffect="none" />
-            </button>
-          </div>
-
           <button
             type="button"
             onClick={handlePrint}
             title="Imprimir boletim"
-            className="h-9 px-3.5 rounded-full bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#232529] text-[12.5px] font-semibold transition cursor-pointer inline-flex items-center gap-1.5"
+            className="h-9 px-3.5 rounded-full bg-[#F3F5F8] hover:bg-[#E8E8ED] text-[#1E2024] text-[12.5px] font-semibold transition cursor-pointer inline-flex items-center gap-1.5"
           >
             <SigreIcon name="print" size={17} hoverEffect="none" />
             <span className="hidden sm:inline">Imprimir</span>
           </button>
 
-          <button
+          <ActionProgressButton
             type="button"
+            variant="primary"
+            size="sm"
+            actionKey={`boletim-pdf-desktop-${student.codigoMatricula || 'mat'}`}
             onClick={handleExportPDF}
-            disabled={isExportingPdf}
-            title="Transferir Boletim em PDF"
-            className="h-9 px-4 rounded-full bg-[#f75142] hover:brightness-95 disabled:opacity-60 text-white text-[12.5px] font-semibold transition cursor-pointer inline-flex items-center gap-1.5"
-          >
-            <SigreIcon
-              name={isExportingPdf ? 'progress_activity' : 'download'}
-              size={17}
-              hoverEffect="none"
-              className={isExportingPdf ? 'animate-spin' : ''}
-            />
-            <span>{isExportingPdf ? `${pdfProgress}%` : 'Transferir PDF'}</span>
-          </button>
+            busy={isExportingPdf}
+            progress={pdfProgress}
+            label="Transferir PDF"
+            busyLabel={pdfProgress > 0 ? `${pdfProgress}%` : 'A gerar...'}
+            icon={<SigreIcon name="download" size={17} hoverEffect="none" />}
+          />
 
           <button
             type="button"

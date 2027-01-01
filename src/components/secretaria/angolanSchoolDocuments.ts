@@ -833,29 +833,43 @@ export async function exportAngolanOfficialDocumentPdf(
   opts: BuildDocumentOptions,
   action: 'download' | 'blob' = 'download'
 ): Promise<Blob> {
-  const [{ jsPDF }, { loadRepublicInsigniaPngDataUrl }] = await Promise.all([
-    import('jspdf'),
-    import('../../utils/republicInsignia'),
-  ]);
+  const { runWithActionProgress } = await import('../../utils/actionProgress');
+  const { loadJsPdfSafe } = await import('../../utils/safeDynamicImport');
+  const docLabel = DOC_TYPE_META[opts.type]?.shortLabel || 'Documento Oficial';
 
-  const content = buildAngolanDocumentContent(opts);
-  const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
-  const pageW = 210;
-  const pageH = 297;
-  const marginX = 18;
-  const innerW = pageW - marginX * 2;
-  let y = 16;
+  return runWithActionProgress(
+    {
+      label: `A emitir ${docLabel}`,
+      detail: 'A carregar motor de geração PDF A4...',
+      doneDetail: `${docLabel} pronto.`,
+      category: 'pdf',
+    },
+    async (report) => {
+      const [{ jsPDF }, { loadRepublicInsigniaPngDataUrl }] = await Promise.all([
+        loadJsPdfSafe(),
+        import('../../utils/republicInsignia'),
+      ]);
 
-  // Insígnia da República de Angola
-  try {
-    const emblemResult = await loadRepublicInsigniaPngDataUrl();
-    if (emblemResult?.dataUrl) {
-      drawFittedImage(doc, emblemResult.dataUrl, (pageW - 18) / 2, y, 18, 18);
-      y += 21;
-    }
-  } catch {
-    y += 4;
-  }
+      report(30, 'A estruturar conteúdo oficial...');
+      const content = buildAngolanDocumentContent(opts);
+      const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+      const pageW = 210;
+      const pageH = 297;
+      const marginX = 18;
+      const innerW = pageW - marginX * 2;
+      let y = 16;
+
+      report(52, 'A incorporar insígnia nacional e cabeçalho...');
+      // Insígnia da República de Angola
+      try {
+        const emblemResult = await loadRepublicInsigniaPngDataUrl();
+        if (emblemResult?.dataUrl) {
+          drawFittedImage(doc, emblemResult.dataUrl, (pageW - 18) / 2, y, 18, 18);
+          y += 21;
+        }
+      } catch {
+        y += 4;
+      }
 
   // Cabeçalho institucional
   doc.setTextColor(25, 25, 25);
@@ -1028,52 +1042,56 @@ export async function exportAngolanOfficialDocumentPdf(
     align: 'center',
   });
 
-  // Bloco de duas assinaturas (APENAS assinaturas digitais, SEM carimbos)
-  const colW = innerW / 2 - 8;
-  const leftX = marginX;
-  const rightX = marginX + innerW / 2 + 8;
+      report(82, 'A posicionar assinaturas digitais...');
+      // Bloco de duas assinaturas (APENAS assinaturas digitais, SEM carimbos)
+      const colW = innerW / 2 - 8;
+      const leftX = marginX;
+      const rightX = marginX + innerW / 2 + 8;
 
-  doc.setFont('times', 'bold');
-  doc.setFontSize(9.5);
-  doc.setTextColor(31, 31, 31);
-  doc.text(pdfSafe(content.leftSignerTitle), leftX + colW / 2, sigBaseY, { align: 'center' });
-  doc.text(pdfSafe(content.rightSignerTitle), rightX + colW / 2, sigBaseY, { align: 'center' });
+      doc.setFont('times', 'bold');
+      doc.setFontSize(9.5);
+      doc.setTextColor(31, 31, 31);
+      doc.text(pdfSafe(content.leftSignerTitle), leftX + colW / 2, sigBaseY, { align: 'center' });
+      doc.text(pdfSafe(content.rightSignerTitle), rightX + colW / 2, sigBaseY, { align: 'center' });
 
-  if (content.leftSignatureUrl) {
-    drawFittedImage(doc, content.leftSignatureUrl, leftX + 10, sigBaseY + 2, colW - 20, 16);
-  }
-  if (content.rightSignatureUrl) {
-    drawFittedImage(doc, content.rightSignatureUrl, rightX + 10, sigBaseY + 2, colW - 20, 16);
-  }
+      if (content.leftSignatureUrl) {
+        drawFittedImage(doc, content.leftSignatureUrl, leftX + 10, sigBaseY + 2, colW - 20, 16);
+      }
+      if (content.rightSignatureUrl) {
+        drawFittedImage(doc, content.rightSignatureUrl, rightX + 10, sigBaseY + 2, colW - 20, 16);
+      }
 
-  doc.setDrawColor(31, 31, 31);
-  doc.setLineWidth(0.3);
-  doc.line(leftX + 6, sigBaseY + 20, leftX + colW - 6, sigBaseY + 20);
-  doc.line(rightX + 6, sigBaseY + 20, rightX + colW - 6, sigBaseY + 20);
+      doc.setDrawColor(31, 31, 31);
+      doc.setLineWidth(0.3);
+      doc.line(leftX + 6, sigBaseY + 20, leftX + colW - 6, sigBaseY + 20);
+      doc.line(rightX + 6, sigBaseY + 20, rightX + colW - 6, sigBaseY + 20);
 
-  doc.setFont('times', 'normal');
-  doc.setFontSize(9);
-  doc.text(pdfSafe(content.leftSignerName), leftX + colW / 2, sigBaseY + 24.5, { align: 'center' });
-  doc.text(pdfSafe(content.rightSignerName), rightX + colW / 2, sigBaseY + 24.5, { align: 'center' });
+      doc.setFont('times', 'normal');
+      doc.setFontSize(9);
+      doc.text(pdfSafe(content.leftSignerName), leftX + colW / 2, sigBaseY + 24.5, { align: 'center' });
+      doc.text(pdfSafe(content.rightSignerName), rightX + colW / 2, sigBaseY + 24.5, { align: 'center' });
 
-  // Rodapé com barra coral
-  doc.setFillColor(224, 90, 79);
-  doc.rect(marginX, pageH - 14, 1.3, 5, 'F');
-  doc.setFont('times', 'normal');
-  doc.setFontSize(7.5);
-  doc.setTextColor(95, 99, 104);
-  doc.text(pdfSafe(content.footerNote), marginX + 4, pageH - 10.3);
-  doc.text('página 1 de 1', pageW - marginX, pageH - 10.3, { align: 'right' });
+      // Rodapé com barra coral
+      doc.setFillColor(224, 90, 79);
+      doc.rect(marginX, pageH - 14, 1.3, 5, 'F');
+      doc.setFont('times', 'normal');
+      doc.setFontSize(7.5);
+      doc.setTextColor(95, 99, 104);
+      doc.text(pdfSafe(content.footerNote), marginX + 4, pageH - 10.3);
+      doc.text('página 1 de 1', pageW - marginX, pageH - 10.3, { align: 'right' });
 
-  const blob = doc.output('blob');
-  if (action === 'download') {
-    const safeName = content.studentName
-      .toLowerCase()
-      .normalize('NFD')
-      .replace(/[\u0300-\u036f]/g, '')
-      .replace(/[^a-z0-9]+/g, '-')
-      .replace(/^-+|-+$/g, '') || 'aluno';
-    doc.save(`${content.type}-${safeName}-${content.code.toLowerCase()}.pdf`);
-  }
-  return blob;
+      report(95, 'A finalizar ficheiro PDF...');
+      const blob = doc.output('blob');
+      if (action === 'download') {
+        const safeName = content.studentName
+          .toLowerCase()
+          .normalize('NFD')
+          .replace(/[\u0300-\u036f]/g, '')
+          .replace(/[^a-z0-9]+/g, '-')
+          .replace(/^-+|-+$/g, '') || 'aluno';
+        doc.save(`${content.type}-${safeName}-${content.code.toLowerCase()}.pdf`);
+      }
+      return blob;
+    }
+  );
 }

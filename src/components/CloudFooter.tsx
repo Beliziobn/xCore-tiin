@@ -71,13 +71,13 @@ export const CloudFooter: React.FC<CloudFooterProps> = React.memo(({
         >
           <path
             d="M 0,90 L 0,68 C 0,38 32,18 78,16 L 1080,4 C 1115,3 1360,10 1400,28 C 1426,38 1440,54 1440,78 L 1440,90 Z"
-            fill="#f75142"
+            fill="#E05A4F"
           />
         </svg>
       </div>
 
       {/* Main Footer Container in brand coral with high-contrast white text (>= 90% opacity) */}
-      <div className="bg-[#f75142] text-white border-t border-[#f75142]">
+      <div className="bg-[#E05A4F] text-white border-t border-[#E05A4F]">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-10 pb-[calc(6.5rem+env(safe-area-inset-bottom,0px))] md:pb-10">
           <div className="grid grid-cols-1 md:grid-cols-12 gap-10 pb-10 border-b border-white/20">
             {/* Brand column */}

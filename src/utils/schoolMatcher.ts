@@ -436,7 +436,13 @@ export function doesStudentBelongToSchool(
       nomeEscola?: string;
     } | null;
   },
-  school: { id?: string; name?: string; codigoSIGE?: string; registrationData?: { nomeOficial?: string; codigoSIGE?: string } },
+  school: {
+    id?: string;
+    name?: string;
+    codigoSIGE?: string;
+    previousNames?: string[];
+    registrationData?: { nomeOficial?: string; codigoSIGE?: string };
+  },
   allSchools?: AdminSchool[]
 ): boolean {
   if (!student || !school) return false;
@@ -452,22 +458,41 @@ export function doesStudentBelongToSchool(
 
   const rawId = (student.schoolId || student.registrationData?.schoolId || '').trim();
   const schoolCodeNorm = normalizeSchoolText(school.codigoSIGE || school.registrationData?.codigoSIGE);
+  const schoolIdMatches = Boolean(
+    rawId &&
+      school.id &&
+      rawId.toLowerCase() === String(school.id).trim().toLowerCase()
+  );
 
   if (rawName && !isPlaceholderSchoolName(rawName)) {
     const normRawName = normalizeSchoolText(rawName);
+    const matchesPreviousAlias = Array.isArray(school.previousNames)
+      ? school.previousNames.some(
+          (alias) =>
+            Boolean(alias) &&
+            (normalizeSchoolText(alias) === normRawName ||
+              areSameCanonicalSchool({ name: rawName }, { name: alias }))
+        )
+      : false;
     const matchesByName =
       normRawName === normalizeSchoolText(school.name) ||
       areSameCanonicalSchool({ name: rawName }, school) ||
+      matchesPreviousAlias ||
       Boolean(schoolCodeNorm && schoolCodeNorm !== 'sige 102012' && normRawName === schoolCodeNorm);
 
     if (matchesByName) return true;
 
-    // If the student has a real non-placeholder school name that does NOT match this school,
+    // If the student has a real non-placeholder school name that matches a DIFFERENT registered school,
     // never allow a conflicting schoolId to pull the student into this school!
     if (allSchools && allSchools.length > 0) {
       const matchedOther = resolveCanonicalSchool(allSchools, { schoolName: rawName });
       if (matchedOther && !areSameCanonicalSchool(matchedOther, school)) {
         return false;
+      }
+      // If rawName does NOT belong to any other known school (e.g. stale pre-rename cache),
+      // trust an exact canonical schoolId match so renamed schools never orphan students.
+      if (!matchedOther && schoolIdMatches) {
+        return true;
       }
     }
     return false;
@@ -499,7 +524,7 @@ export function doesTeacherBelongToSchool(
       codigoEscola?: string;
     } | null;
   },
-  school: AdminSchool,
+  school: AdminSchool & { previousNames?: string[] },
   allSchools?: AdminSchool[]
 ): boolean {
   if (!teacher || !school) return false;
@@ -524,12 +549,26 @@ export function doesTeacherBelongToSchool(
   const schoolCodeNorm = normalizeSchoolText(
     school.codigoSIGE || school.registrationData?.codigoSIGE
   );
+  const schoolIdMatches = Boolean(
+    rawId &&
+      school.id &&
+      rawId.toLowerCase() === String(school.id).trim().toLowerCase()
+  );
 
   if (rawName && !isPlaceholderSchoolName(rawName)) {
     const normRawName = normalizeSchoolText(rawName);
+    const matchesPreviousAlias = Array.isArray(school.previousNames)
+      ? school.previousNames.some(
+          (alias) =>
+            Boolean(alias) &&
+            (normalizeSchoolText(alias) === normRawName ||
+              areSameCanonicalSchool({ name: rawName }, { name: alias }))
+        )
+      : false;
     const matchesByName =
       normRawName === normalizeSchoolText(school.name) ||
       areSameCanonicalSchool({ name: rawName }, school) ||
+      matchesPreviousAlias ||
       Boolean(schoolCodeNorm && schoolCodeNorm !== 'sige 102012' && normRawName === schoolCodeNorm);
 
     if (matchesByName) return true;
@@ -538,6 +577,9 @@ export function doesTeacherBelongToSchool(
       const matchedOther = resolveCanonicalSchool(allSchools, { schoolName: rawName });
       if (matchedOther && !areSameCanonicalSchool(matchedOther, school)) {
         return false;
+      }
+      if (!matchedOther && schoolIdMatches) {
+        return true;
       }
     }
     return false;

@@ -100,7 +100,8 @@ async function generateClientExtractPdfBlob(
   entries: EnrichedAuditEntry[],
   actorDisplayName: string
 ): Promise<Blob> {
-  const { jsPDF } = await import('jspdf');
+  const { loadJsPdfSafe } = await import('../../utils/safeDynamicImport');
+  const { jsPDF } = await loadJsPdfSafe();
   const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
   const pageW = 210;
   const pageH = 297;
@@ -444,7 +445,7 @@ export const ScopedAuditPanel: React.FC<ScopedAuditPanelProps> = ({
                 type="button"
                 onClick={() => void handleExtractPdf(false)}
                 disabled={isExporting}
-                className="inline-flex items-center gap-1.5 h-9 px-4 rounded-xl bg-[#E05A4F] hover:bg-[#d14d42] text-white text-[13px] font-semibold cursor-pointer disabled:opacity-50"
+                className="inline-flex items-center gap-1.5 h-9 px-4 rounded-xl bg-[#E05A4F] hover:bg-[#C94237] text-white text-[13px] font-semibold cursor-pointer disabled:opacity-50"
               >
                 {isExporting ? (
                   <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -598,7 +599,7 @@ export const ScopedAuditPanel: React.FC<ScopedAuditPanelProps> = ({
         )}
 
         {errorMsg && (
-          <div className="rounded-xl border border-[#FECDCA] bg-[#FEF3F2] px-3.5 py-2 text-[12.5px] text-[#B42318]">
+          <div className="rounded-xl border border-[#FDECEB] bg-[#FDECEB] px-3.5 py-2 text-[12.5px] text-[#C94237]">
             {errorMsg}
           </div>
         )}

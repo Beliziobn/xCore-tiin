@@ -203,7 +203,7 @@ test('Official-act guard, institutional PDF structure, and UI wiring are intact'
   const pdfSrc = fs.readFileSync(path.join(root, 'src/utils/absenceReportPdfGenerator.ts'), 'utf8');
   assert.match(pdfSrc, /ANGOLA_EMBLEM_ASSET_URL/);
   assert.match(pdfSrc, /loadEmblemPngDataUrl/);
-  assert.match(pdfSrc, /import\('jspdf'\)/);
+  assert.match(pdfSrc, /loadJsPdfSafe\(\)|import\('jspdf'\)/);
   assert.match(pdfSrc, /REPÚBLICA DE ANGOLA/);
   assert.match(pdfSrc, /DIRECÇÃO MUNICIPAL DA EDUCAÇÃO/);
   assert.match(pdfSrc, /MAPA CONSOLIDADO E RELATÓRIO OFICIAL DE ASSIDUIDADE E FALTAS/);

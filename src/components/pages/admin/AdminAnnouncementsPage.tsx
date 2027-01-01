@@ -173,7 +173,12 @@ export const AdminAnnouncementsPage: React.FC<AdminAnnouncementsPageProps> = ({
       showToast?.(`Publicado ${created.referenceCode}`);
       return { ok: true, item: created };
     } catch (err: any) {
-      return { ok: false, error: err?.message || 'Erro ao publicar comunicado no Supabase.' };
+      console.warn('[AdminAnnouncementsPage] Falha ao publicar comunicado:', err);
+      return {
+        ok: false,
+        error:
+          'Não foi possível confirmar a publicação do comunicado agora — os dados preenchidos continuam preservados e pode tentar novamente em instantes.',
+      };
     }
   };
 

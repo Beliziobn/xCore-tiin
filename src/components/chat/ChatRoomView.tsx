@@ -1,34 +1,6 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
-import {
-  ArrowLeft,
-  Bookmark,
-  Camera,
-  CheckCheck,
-  CheckCircle2,
-  ChevronRight,
-  Download,
-  ExternalLink,
-  FileText,
-  GraduationCap,
-  HelpCircle,
-  Image as ImageIcon,
-  Info,
-  Lock,
-  MapPin,
-  Mic,
-  Paperclip,
-  Phone,
-  Plus,
-  Reply,
-  RotateCcw,
-  Send,
-  ShieldCheck,
-  Smile,
-  ThumbsUp,
-  Video,
-  WifiOff,
-  X,
-} from 'lucide-react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { SigreIcon } from '../ui/SigreIcon';
+import { useSaveFeedback } from '../ui/SaveFeedbackProvider';
 import {
   type ChatCallKind,
   type ChatConversationRecord,
@@ -47,6 +19,8 @@ import {
 } from '../../utils/chatHierarchy';
 import { VoiceMessagePlayer, VoiceRecorderBar } from './VoiceRecorderPlayer';
 import type { AppPlatformType } from '../../utils/appEnvironment';
+import { triggerHaptic } from '../../utils/haptics';
+import { useVisualViewportKeyboard } from '../../hooks/useVisualViewportKeyboard';
 
 interface ChatRoomViewProps {
   currentActor: ChatActorProfile;
@@ -65,6 +39,7 @@ interface ChatRoomViewProps {
     options?: { quality?: 'standard' | 'hd'; caption?: string }
   ) => Promise<void>;
   onToggleReaction: (messageId: string, emoji: string) => Promise<void>;
+  onDeleteMessage?: (message: ChatMessageRecord) => Promise<void>;
   onStartCall: (kind: ChatCallKind) => void;
   onToggleSupportStatus?: (nextStatus: 'open' | 'resolved') => Promise<void>;
   onJumpToSupport: () => void;
@@ -187,10 +162,22 @@ function getMessagePreviewText(m: ChatMessageRecord): string {
   return m.body;
 }
 
+function formatSafeError(err: unknown, fallback: string): string {
+  const raw = err instanceof Error ? err.message : typeof err === 'string' ? err : '';
+  const clean = raw.trim();
+  if (
+    !clean ||
+    /supabase|rpc|pgrst|postgres|sql|42501|bucket|row-level|rls|networkerror|fetch/i.test(clean)
+  ) {
+    return fallback;
+  }
+  return clean;
+}
+
 function parseLocationMessage(body: string): { label: string; coords?: string; mapUrl?: string } | null {
-  if (!body.startsWith('📍 Localização, ')) return null;
+  if (!/^📍\s*Localização\s*[,·]\s*/i.test(body)) return null;
   const lines = body.split('\n').map((l) => l.trim()).filter(Boolean);
-  const label = lines[0].replace('📍 Localização · ', '').trim();
+  const label = lines[0].replace(/^📍\s*Localização\s*[,·]\s*/i, '').trim();
   const coordsLine = lines.find((l) => l.startsWith('Coordenadas:'));
   const mapLine = lines.find((l) => l.startsWith('https://maps.google.com/'));
   return {
@@ -201,9 +188,9 @@ function parseLocationMessage(body: string): { label: string; coords?: string; m
 }
 
 function parsePautaMessage(body: string): { title: string; school: string; detail: string } | null {
-  if (!body.startsWith('📊 SIGRE Pautas, ')) return null;
+  if (!/^📊\s*SIGRE Pautas\s*[,·]\s*/i.test(body)) return null;
   const lines = body.split('\n').map((l) => l.trim()).filter(Boolean);
-  const title = lines[0].replace('📊 SIGRE Pautas · ', '').trim();
+  const title = lines[0].replace(/^📊\s*SIGRE Pautas\s*[,·]\s*/i, '').trim();
   const school = (lines[1] || '').replace(/^Unidade:\s*/i, '').trim();
   const detail = lines.slice(2).join(' ').trim();
   return { title, school, detail };
@@ -221,20 +208,24 @@ export const ChatRoomView: React.FC<ChatRoomViewProps> = ({
   onSendAudio,
   onSendMediaFile,
   onToggleReaction,
+  onDeleteMessage,
   onStartCall,
   onToggleSupportStatus,
   onJumpToSupport,
 }) => {
+  const { notifyError } = useSaveFeedback();
+  const { isKeyboardOpen } = useVisualViewportKeyboard();
   const [draft, setDraft] = useState('');
   const [replyingTo, setReplyingTo] = useState<ChatMessageRecord | null>(null);
   const [activeTray, setActiveTray] = useState<ComposerTray>('none');
   const [emojiTab, setEmojiTab] = useState<string>('frequent');
   const [composerExpanded, setComposerExpanded] = useState(false);
+  const [isInputFocused, setIsInputFocused] = useState(false);
   const [isRecordingVoice, setIsRecordingVoice] = useState(false);
   const [reactionPickerMsgId, setReactionPickerMsgId] = useState<string | null>(null);
   const [lightboxImage, setLightboxImage] = useState<{ url: string; caption?: string } | null>(null);
+  const [isGalleryCaptionFocused, setIsGalleryCaptionFocused] = useState(false);
   const [showInfoPanel, setShowInfoPanel] = useState(false);
-  const [uploadError, setUploadError] = useState<string | null>(null);
   const [isUploading, setIsUploading] = useState(false);
   const [isSendingLocation, setIsSendingLocation] = useState(false);
   const [isOnline, setIsOnline] = useState<boolean>(() =>
@@ -255,12 +246,23 @@ export const ChatRoomView: React.FC<ChatRoomViewProps> = ({
   // Estado tátil de Swipe-to-Reply inteligente
   const [swipeState, setSwipeState] = useState<{ msgId: string; offsetX: number } | null>(null);
 
+  const messageListRef = useRef<HTMLDivElement | null>(null);
+  const isNearBottomRef = useRef(true);
+  const prevConvIdRef = useRef<string | undefined>(conversation?.id);
+  const prevMsgCountRef = useRef<number>(messages.length);
+  const prevKeyboardOpenRef = useRef<boolean>(isKeyboardOpen);
+  const prevTrayRef = useRef<ComposerTray>(activeTray);
   const endRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
   const galleryInputRef = useRef<HTMLInputElement | null>(null);
   const cameraInputRef = useRef<HTMLInputElement | null>(null);
   const docInputRef = useRef<HTMLInputElement | null>(null);
   const longPressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const swipeHapticFiredRef = useRef(false);
+  const replyingToRef = useRef<ChatMessageRecord | null>(replyingTo);
+  useEffect(() => {
+    replyingToRef.current = replyingTo;
+  }, [replyingTo]);
   const touchGestureRef = useRef<{
     msgId: string;
     startX: number;
@@ -270,15 +272,15 @@ export const ChatRoomView: React.FC<ChatRoomViewProps> = ({
     lockedAxis: 'none' | 'horizontal' | 'vertical';
   } | null>(null);
 
-  // Tokens dedicados: Site Web (#f75142) vs APK/EXE Nativo (#E05A4F)
-  const accentBg = isNativeApp ? 'bg-[#E05A4F]' : 'bg-[#f75142]';
-  const accentBgHover = isNativeApp ? 'hover:bg-[#cf4c41]' : 'hover:bg-[#e04335]';
-  const accentHex = isNativeApp ? '#E05A4F' : '#f75142';
-  const accentText = isNativeApp ? 'text-[#E05A4F]' : 'text-[#f75142]';
-  const accentSoftBg = isNativeApp ? 'bg-[#E05A4F]/10' : 'bg-[#f75142]/10';
-  const accentSoftHover = isNativeApp ? 'hover:bg-[#E05A4F]/10' : 'hover:bg-[#f75142]/10';
-  const accentRing = isNativeApp ? 'focus-within:ring-[#E05A4F]/30' : 'focus-within:ring-[#f75142]/30';
-  const roomHeaderSurface = isNativeApp ? 'bg-[#FFFFFF]' : 'bg-[#FAFAFC]/90';
+  // Tokens oficiais monocromáticos + Coral Institucional (#E05A4F)
+  const accentBg = 'bg-[#E05A4F]';
+  const accentBgHover = 'hover:bg-[#C94237]';
+  const accentHex = '#E05A4F';
+  const accentText = 'text-[#E05A4F]';
+  const accentSoftBg = 'bg-[#E05A4F]/10';
+  const accentSoftHover = 'hover:bg-[#E05A4F]/10';
+  const accentRing = 'focus-within:ring-[#E05A4F]/30';
+  const roomHeaderSurface = 'bg-[#FFFFFF]';
 
   const actorTier = classifyChatActor(currentActor);
   const isDme = actorTier === 'dme';
@@ -301,7 +303,6 @@ export const ChatRoomView: React.FC<ChatRoomViewProps> = ({
     setComposerExpanded(false);
     setIsRecordingVoice(false);
     setReactionPickerMsgId(null);
-    setUploadError(null);
     setSavedMsgIds(conversation ? getSavedChatMessageIds(currentActor.id, conversation.id) : []);
   }, [conversation?.id, currentActor.id]);
 
@@ -315,8 +316,38 @@ export const ChatRoomView: React.FC<ChatRoomViewProps> = ({
   }, [pendingGalleryImage?.previewUrl]);
 
   useEffect(() => {
-    endRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
-  }, [messages.length, conversation?.id]);
+    const convChanged = prevConvIdRef.current !== conversation?.id;
+    const msgGrew = messages.length > prevMsgCountRef.current;
+    const keyboardOpened = !prevKeyboardOpenRef.current && isKeyboardOpen;
+    const trayOpened = prevTrayRef.current === 'none' && activeTray !== 'none';
+
+    prevConvIdRef.current = conversation?.id;
+    prevMsgCountRef.current = messages.length;
+    prevKeyboardOpenRef.current = isKeyboardOpen;
+    prevTrayRef.current = activeTray;
+
+    if (convChanged) {
+      isNearBottomRef.current = true;
+      const timer = window.setTimeout(() => {
+        endRef.current?.scrollIntoView({ behavior: 'auto', block: 'end' });
+      }, 0);
+      return () => window.clearTimeout(timer);
+    }
+
+    const latestMsg = messages[messages.length - 1];
+    const isOwnNewMessage = msgGrew && latestMsg?.senderId === currentActor.id;
+
+    const shouldScroll =
+      (msgGrew && (isNearBottomRef.current || isOwnNewMessage)) ||
+      ((keyboardOpened || trayOpened) && (isNearBottomRef.current || isInputFocused));
+
+    if (!shouldScroll) return;
+
+    const timer = window.setTimeout(() => {
+      endRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
+    }, keyboardOpened || trayOpened ? 75 : 0);
+    return () => window.clearTimeout(timer);
+  }, [messages, conversation?.id, currentActor.id, isKeyboardOpen, activeTray, isInputFocused]);
 
   const messageById = useMemo(() => {
     const map = new Map<string, ChatMessageRecord>();
@@ -347,14 +378,14 @@ export const ChatRoomView: React.FC<ChatRoomViewProps> = ({
         data-chat-env={platformType}
         className="flex h-full flex-col items-center justify-center bg-white px-8 text-center"
       >
-        <div className={`flex h-16 w-16 items-center justify-center rounded-3xl bg-[#F3F5F8] ${accentText}`}>
-          <ShieldCheck className="h-8 w-8" />
+        <div className={`flex h-16 w-16 items-center justify-center rounded-[20px] bg-[#F3F5F8] ${accentText}`}>
+          <SigreIcon name="verified_user" size={30} />
         </div>
-        <h3 className="mt-4 text-lg font-bold tracking-tight text-slate-900">
+        <h3 className="mt-4 text-lg font-bold tracking-tight text-[#1E2024]">
           Bate-Papo Institucional SIGRE
         </h3>
-        <p className="mt-1.5 max-w-sm text-sm text-slate-500">
-          Selecione uma conversa à esquerda ou abra o canal oficial Suporte Técnico SIGRE para enviar mensagens, áudios, fotos e documentos.
+        <p className="mt-1.5 max-w-sm text-sm text-[#6E6E73]">
+          Selecione uma conversa para começar.
         </p>
       </div>
     );
@@ -378,35 +409,37 @@ export const ChatRoomView: React.FC<ChatRoomViewProps> = ({
     otherParticipant: conversation.otherParticipant,
   });
 
-  const isTypingCollapsed = draft.trim().length > 0 && !composerExpanded;
+  const isTypingCollapsed =
+    ((isMobileLayout && isInputFocused) || draft.trim().length > 0) && !composerExpanded;
 
   const handleSendSubmit = async (e?: React.FormEvent) => {
     e?.preventDefault();
     const clean = draft.trim();
     if (!clean || !replyPermission.allowed) return;
+    triggerHaptic('selection');
     setDraft('');
     setComposerExpanded(false);
     setActiveTray('none');
-    setUploadError(null);
     const targetReply = replyingTo?.id || null;
     setReplyingTo(null);
     try {
       await onSendText(clean, targetReply);
-    } catch (err: any) {
-      setUploadError(err?.message || 'Não foi possível enviar a mensagem.');
+      triggerHaptic('success');
+    } catch (err) {
+      notifyError(formatSafeError(err, 'Não foi possível enviar a mensagem.'));
     }
   };
 
   const handleSendQuickLike = async () => {
     if (!replyPermission.allowed || isUploading) return;
+    triggerHaptic('selection');
     setActiveTray('none');
-    setUploadError(null);
     const targetReply = replyingTo?.id || null;
     setReplyingTo(null);
     try {
       await onSendText('👍', targetReply);
-    } catch (err: any) {
-      setUploadError(err?.message || 'Não foi possível enviar a reação rápida.');
+    } catch (err) {
+      notifyError(formatSafeError(err, 'Não foi possível enviar a reacção rápida.'));
     }
   };
 
@@ -415,7 +448,6 @@ export const ChatRoomView: React.FC<ChatRoomViewProps> = ({
     e.target.value = '';
     if (!file) return;
     setActiveTray('none');
-    setUploadError(null);
     const previewUrl = URL.createObjectURL(file);
     setPendingGalleryImage({
       file,
@@ -429,14 +461,13 @@ export const ChatRoomView: React.FC<ChatRoomViewProps> = ({
     if (!pendingGalleryImage || isUploading) return;
     const { file, quality, caption } = pendingGalleryImage;
     setPendingGalleryImage(null);
-    setUploadError(null);
     setIsUploading(true);
     const targetReply = replyingTo?.id || null;
     setReplyingTo(null);
     try {
       await onSendMediaFile(file, 'image', targetReply, { quality, caption });
-    } catch (err: any) {
-      setUploadError(err?.message || 'Falha ao carregar fotografia.');
+    } catch (err) {
+      notifyError(formatSafeError(err, 'Não foi possível enviar a fotografia.'));
     } finally {
       setIsUploading(false);
     }
@@ -450,36 +481,36 @@ export const ChatRoomView: React.FC<ChatRoomViewProps> = ({
     e.target.value = '';
     if (!file) return;
     setActiveTray('none');
-    setUploadError(null);
     setIsUploading(true);
     const targetReply = replyingTo?.id || null;
     setReplyingTo(null);
     try {
       await onSendMediaFile(file, kind, targetReply);
-    } catch (err: any) {
-      setUploadError(err?.message || 'Falha ao carregar anexo.');
+    } catch (err) {
+      notifyError(formatSafeError(err, 'Não foi possível enviar o anexo.'));
     } finally {
       setIsUploading(false);
     }
   };
 
-  const handleSendVoice = async (blob: Blob, durationSec: number) => {
-    setIsRecordingVoice(false);
-    setUploadError(null);
-    const targetReply = replyingTo?.id || null;
-    setReplyingTo(null);
-    try {
-      await onSendAudio(blob, durationSec, targetReply);
-    } catch (err: any) {
-      setUploadError(err?.message || 'Falha ao enviar áudio.');
-    }
-  };
+  const handleSendVoice = useCallback(
+    async (blob: Blob, durationSec: number) => {
+      setIsRecordingVoice(false);
+      const targetReply = replyingToRef.current?.id || null;
+      setReplyingTo(null);
+      try {
+        await onSendAudio(blob, durationSec, targetReply);
+      } catch (err) {
+        notifyError(formatSafeError(err, 'Não foi possível enviar a mensagem de voz.'));
+      }
+    },
+    [onSendAudio, notifyError]
+  );
 
   const handleShareLocation = async () => {
     if (!replyPermission.allowed || isSendingLocation) return;
     setIsSendingLocation(true);
     setActiveTray('none');
-    setUploadError(null);
 
     const schoolLabel = currentActor.schoolName || 'Direcção Municipal da Educação de Quêssua, Malanje';
     const fallbackCoords = '-9.5403, 16.3410';
@@ -487,7 +518,7 @@ export const ChatRoomView: React.FC<ChatRoomViewProps> = ({
     const sendFormattedLocation = async (coords: string, label: string) => {
       const cleanCoords = coords.replace(/\s+/g, '');
       const payload = [
-        `📍 Localização, ${label}`,
+        `📍 Localização · ${label}`,
         `Coordenadas: ${coords}`,
         `https://maps.google.com/?q=${cleanCoords}`,
       ].join('\n');
@@ -511,8 +542,8 @@ export const ChatRoomView: React.FC<ChatRoomViewProps> = ({
       } else {
         await sendFormattedLocation(fallbackCoords, schoolLabel);
       }
-    } catch (err: any) {
-      setUploadError(err?.message || 'Não foi possível partilhar a localização.');
+    } catch (err) {
+      notifyError(formatSafeError(err, 'Não foi possível partilhar a localização.'));
     } finally {
       setIsSendingLocation(false);
     }
@@ -523,7 +554,7 @@ export const ChatRoomView: React.FC<ChatRoomViewProps> = ({
     setActiveTray('none');
     const unitLabel = currentActor.schoolName || 'Direcção Municipal da Educação de Quêssua';
     const payload = [
-      `📊 SIGRE Pautas, ${template.title}`,
+      `📊 SIGRE Pautas · ${template.title}`,
       `Unidade: ${unitLabel}`,
       template.detail,
     ].join('\n');
@@ -531,8 +562,8 @@ export const ChatRoomView: React.FC<ChatRoomViewProps> = ({
     setReplyingTo(null);
     try {
       await onSendText(payload, targetReply);
-    } catch (err: any) {
-      setUploadError(err?.message || 'Não foi possível partilhar a referência de pauta.');
+    } catch (err) {
+      notifyError(formatSafeError(err, 'Não foi possível partilhar a pauta.'));
     }
   };
 
@@ -551,6 +582,7 @@ export const ChatRoomView: React.FC<ChatRoomViewProps> = ({
   const handleBubbleTouchStart = (e: React.TouchEvent, msg: ChatMessageRecord) => {
     const t = e.touches[0];
     if (!t) return;
+    swipeHapticFiredRef.current = false;
     touchGestureRef.current = {
       msgId: msg.id,
       startX: t.clientX,
@@ -562,13 +594,7 @@ export const ChatRoomView: React.FC<ChatRoomViewProps> = ({
     clearLongPress();
     longPressTimerRef.current = setTimeout(() => {
       setReactionPickerMsgId(msg.id);
-      if (typeof navigator !== 'undefined' && 'vibrate' in navigator) {
-        try {
-          navigator.vibrate(14);
-        } catch {
-          // ignore
-        }
-      }
+      triggerHaptic('selection');
     }, 400);
   };
 
@@ -601,6 +627,10 @@ export const ChatRoomView: React.FC<ChatRoomViewProps> = ({
       const clamped = isOwn
         ? Math.max(-64, Math.min(0, deltaX))
         : Math.min(64, Math.max(0, deltaX));
+      if (!swipeHapticFiredRef.current && Math.abs(deltaX) > 52) {
+        swipeHapticFiredRef.current = true;
+        triggerHaptic('selection');
+      }
       setSwipeState({ msgId: msg.id, offsetX: clamped });
     }
   };
@@ -617,12 +647,16 @@ export const ChatRoomView: React.FC<ChatRoomViewProps> = ({
 
     // Swipe-to-Reply inteligente: exige deslocamento horizontal dominante (>1.6x vertical e >52px)
     if (Math.abs(deltaX) > Math.abs(deltaY) * 1.6 && Math.abs(deltaX) > 52) {
+      if (!swipeHapticFiredRef.current) {
+        triggerHaptic('selection');
+      }
       setReplyingTo(msg);
       inputRef.current?.focus();
     }
   };
 
   const handleInsertEmoji = (emoji: string) => {
+    triggerHaptic('selection');
     setDraft((prev) => `${prev}${emoji}`);
     inputRef.current?.focus();
   };
@@ -653,7 +687,7 @@ export const ChatRoomView: React.FC<ChatRoomViewProps> = ({
       <div className="flex h-full min-h-0 min-w-0 flex-1 flex-col">
         {/* Top Room Header */}
         <header
-          className={`flex items-center justify-between gap-2 border-b border-slate-100 ${roomHeaderSurface} px-3.5 py-3 pt-[max(0.75rem,env(safe-area-inset-top))] shrink-0`}
+          className={`flex items-center justify-between gap-2 border-b border-[#E8E8ED] ${roomHeaderSurface} px-3.5 py-3 pt-[max(0.75rem,env(safe-area-inset-top))] shrink-0`}
         >
           <div className="flex items-center gap-2.5 min-w-0">
             {isMobileLayout && (
@@ -661,32 +695,32 @@ export const ChatRoomView: React.FC<ChatRoomViewProps> = ({
                 type="button"
                 onClick={onBackMobile}
                 aria-label="Voltar à lista de conversas"
-                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-slate-700 hover:bg-[#F3F5F8] active:scale-95 transition-all"
+                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-[#383B42] hover:bg-[#F3F5F8] active:scale-95 transition-all"
               >
-                <ArrowLeft className="h-5 w-5" />
+                <SigreIcon name="arrow_back" size={20} />
               </button>
             )}
 
             {conversation.type === 'support' && !isDme ? (
               <div className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full ${accentBg} text-white`}>
-                <HelpCircle className="h-5 w-5" />
+                <SigreIcon name="help" size={20} />
               </div>
             ) : conversation.otherParticipant?.avatarUrl ? (
               <img
                 src={conversation.otherParticipant.avatarUrl}
                 alt={conversation.title}
                 referrerPolicy="no-referrer"
-                className="h-10 w-10 shrink-0 rounded-full object-cover border border-slate-200"
+                className="h-10 w-10 shrink-0 rounded-full object-cover border border-[#E8E8ED]"
               />
             ) : (
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-slate-800 text-xs font-bold text-white">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#1E2024] text-xs font-bold text-white">
                 {getInitials(conversation.title)}
               </div>
             )}
 
             <div className="min-w-0">
-              <h3 className="truncate text-sm font-bold text-slate-950">{conversation.title}</h3>
-              <p className="truncate text-[11px] font-medium text-slate-500">{peerSubtitle}</p>
+              <h3 className="truncate text-sm font-bold text-[#1E2024]">{conversation.title}</h3>
+              <p className="truncate text-[11px] font-medium text-[#6E6E73]">{peerSubtitle}</p>
             </div>
           </div>
 
@@ -700,7 +734,7 @@ export const ChatRoomView: React.FC<ChatRoomViewProps> = ({
                   title="Chamada de voz"
                   className={`flex h-9 w-9 items-center justify-center rounded-full ${accentText} ${accentSoftHover} active:scale-95 transition-all`}
                 >
-                  <Phone className="h-4.5 w-4.5" />
+                  <SigreIcon name="call" size={18} />
                 </button>
                 <button
                   type="button"
@@ -709,7 +743,7 @@ export const ChatRoomView: React.FC<ChatRoomViewProps> = ({
                   title="Chamada de vídeo"
                   className={`flex h-9 w-9 items-center justify-center rounded-full ${accentText} ${accentSoftHover} active:scale-95 transition-all`}
                 >
-                  <Video className="h-4.5 w-4.5" />
+                  <SigreIcon name="videocam" size={19} />
                 </button>
               </>
             )}
@@ -718,8 +752,10 @@ export const ChatRoomView: React.FC<ChatRoomViewProps> = ({
               <button
                 type="button"
                 onClick={() =>
-                  onToggleSupportStatus(
+                  void onToggleSupportStatus(
                     conversation.status === 'resolved' ? 'open' : 'resolved'
+                  ).catch((err) =>
+                    notifyError(formatSafeError(err, 'Não foi possível actualizar o atendimento.'))
                   )
                 }
                 title={
@@ -730,17 +766,17 @@ export const ChatRoomView: React.FC<ChatRoomViewProps> = ({
                 className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1.5 text-[11px] font-semibold transition-colors ${
                   conversation.status === 'resolved'
                     ? 'bg-[#F3F5F8] text-[#383B42] hover:bg-[#E8E8ED]'
-                    : 'bg-[#232529] text-white hover:bg-[#383B42]'
+                    : 'bg-[#1E2024] text-white hover:bg-[#383B42]'
                 }`}
               >
                 {conversation.status === 'resolved' ? (
                   <>
-                    <RotateCcw className="h-3.5 w-3.5" />
+                    <SigreIcon name="refresh" size={14} />
                     <span className="hidden sm:inline">Reabrir</span>
                   </>
                 ) : (
                   <>
-                    <CheckCircle2 className="h-3.5 w-3.5" />
+                    <SigreIcon name="check_circle" size={14} filled />
                     <span className="hidden sm:inline">Resolver</span>
                   </>
                 )}
@@ -758,7 +794,7 @@ export const ChatRoomView: React.FC<ChatRoomViewProps> = ({
                   : `${accentText} ${accentSoftHover}`
               }`}
             >
-              <Info className="h-4.5 w-4.5" />
+              <SigreIcon name="info" size={18} />
             </button>
           </div>
         </header>
@@ -768,15 +804,22 @@ export const ChatRoomView: React.FC<ChatRoomViewProps> = ({
           <div
             role="status"
             aria-live="polite"
-            className="flex items-center justify-center gap-2 bg-[#E05A4F]/10 border-b border-[#E05A4F]/20 px-4 py-2 text-xs font-semibold text-[#B93C32] shrink-0"
+            className="flex items-center justify-center gap-2 bg-[#E05A4F]/10 border-b border-[#E05A4F]/20 px-4 py-2 text-xs font-semibold text-[#C94237] shrink-0"
           >
-            <WifiOff className="h-3.5 w-3.5 shrink-0" />
-            <span>Sem ligação à Internet — mensagens serão enviadas assim que voltar</span>
+            <SigreIcon name="wifi_off" size={14} className="shrink-0" />
+            <span>Sem ligação à Internet — envio pendente</span>
           </div>
         )}
 
         {/* Message List */}
         <div
+          ref={messageListRef}
+          onScroll={() => {
+            const el = messageListRef.current;
+            if (!el) return;
+            const distanceFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
+            isNearBottomRef.current = distanceFromBottom <= 140;
+          }}
           className="flex-1 min-h-0 overflow-y-auto px-3.5 sm:px-5 py-4 space-y-1 bg-white"
           onClick={() => {
             setReactionPickerMsgId(null);
@@ -785,18 +828,18 @@ export const ChatRoomView: React.FC<ChatRoomViewProps> = ({
         >
           {messages.length === 0 ? (
             <div className="flex flex-col items-center justify-center py-12 text-center">
-              <div className="flex h-14 w-14 items-center justify-center rounded-full bg-[#F3F5F8] text-slate-500 font-bold text-base">
+              <div className="flex h-14 w-14 items-center justify-center rounded-full bg-[#F3F5F8] text-[#6E6E73] font-bold text-base">
                 {conversation.type === 'support' ? (
-                  <HelpCircle className={`h-6 w-6 ${accentText}`} />
+                  <SigreIcon name="help" size={24} className={accentText} />
                 ) : (
                   getInitials(conversation.title)
                 )}
               </div>
-              <p className="mt-3 text-sm font-bold text-slate-900">{conversation.title}</p>
-              <p className="mt-1 max-w-xs text-xs text-slate-500">
+              <p className="mt-3 text-sm font-bold text-[#1E2024]">{conversation.title}</p>
+              <p className="mt-1 max-w-xs text-xs text-[#6E6E73]">
                 {conversation.type === 'support'
-                  ? 'Envie a sua dúvida, fotografia, áudio ou documento leve. A equipa da Direcção Municipal responde por aqui.'
-                  : 'Inicie a conversa institucional. As mensagens ficam sincronizadas em tempo real.'}
+                  ? 'Envie a sua dúvida à Direcção.'
+                  : 'Envie uma mensagem para começar.'}
               </p>
             </div>
           ) : (
@@ -823,7 +866,7 @@ export const ChatRoomView: React.FC<ChatRoomViewProps> = ({
 
               const dividerNode = showDivider ? (
                 <div className="my-3.5 flex justify-center">
-                  <span className="rounded-full bg-[#F3F5F8]/80 px-3 py-0.5 text-[11px] font-semibold tracking-wide text-slate-400">
+                  <span className="rounded-full bg-[#F3F5F8] px-3 py-0.5 text-[11px] font-semibold tracking-wide text-[#6E6E73]">
                     {formatTimelineDivider(msg.createdAt)}
                   </span>
                 </div>
@@ -836,15 +879,15 @@ export const ChatRoomView: React.FC<ChatRoomViewProps> = ({
                   <React.Fragment key={msg.id}>
                     {dividerNode}
                     <div className="my-3 flex justify-center">
-                      <div className="inline-flex items-center gap-2 rounded-full bg-[#F3F5F8] px-3.5 py-1.5 text-xs font-medium text-slate-600">
+                      <div className="inline-flex items-center gap-2 rounded-full bg-[#F3F5F8] px-3.5 py-1.5 text-xs font-medium text-[#383B42]">
                         {isVideoLog ? (
-                          <Video className={`h-3.5 w-3.5 ${accentText}`} />
+                          <SigreIcon name="videocam" size={14} className={accentText} />
                         ) : (
-                          <Phone className={`h-3.5 w-3.5 ${accentText}`} />
+                          <SigreIcon name="call" size={14} className={accentText} />
                         )}
                         <span>{msg.body}</span>
-                        <span className="text-[10px] text-slate-400">
-                         , {formatMessageTime(msg.createdAt)}
+                        <span className="text-[10px] text-[#6E6E73]">
+                          · {formatMessageTime(msg.createdAt)}
                         </span>
                       </div>
                     </div>
@@ -909,26 +952,26 @@ export const ChatRoomView: React.FC<ChatRoomViewProps> = ({
                           isOwn ? '-right-9' : '-left-9'
                         }`}
                       >
-                        <Reply className="h-3.5 w-3.5" />
+                        <SigreIcon name="reply" size={14} />
                       </span>
                     )}
 
                     {/* Nome do remetente no 1.º balão recebido do grupo */}
                     {!isOwn && !samePrev && !quoted && (
-                      <span className="mb-1 ml-2 text-[11px] font-semibold text-slate-500">
+                      <span className="mb-1 ml-2 text-[11px] font-semibold text-[#6E6E73]">
                         {msg.senderName}
                       </span>
                     )}
 
-                    {/* Citação visual ACIMA do balão (Referência image_6MxS-n.png) */}
+                    {/* Citação visual ACIMA do balão */}
                     {quoted && (
                       <div
                         className={`flex flex-col max-w-[80%] sm:max-w-[68%] ${
                           isOwn ? 'items-end' : 'items-start'
                         }`}
                       >
-                        <span className="mb-1 inline-flex items-center gap-1 px-1.5 text-[11px] font-medium text-slate-400">
-                          <Reply className="h-3 w-3" />
+                        <span className="mb-1 inline-flex items-center gap-1 px-1.5 text-[11px] font-medium text-[#6E6E73]">
+                          <SigreIcon name="reply" size={12} />
                           <span>
                             {isOwn
                               ? `Respondeste a ${
@@ -939,7 +982,7 @@ export const ChatRoomView: React.FC<ChatRoomViewProps> = ({
                                 }`}
                           </span>
                         </span>
-                        <div className="-mb-2 max-w-full rounded-2xl bg-[#F3F5F8]/85 px-3 pt-1.5 pb-3 text-xs text-slate-500 border border-slate-200/70">
+                        <div className="-mb-2 max-w-full rounded-[16px] bg-[#F3F5F8] px-3 pt-1.5 pb-3 text-xs text-[#6E6E73] border border-[#E8E8ED]">
                           <p className="truncate">{getMessagePreviewText(quoted)}</p>
                         </div>
                       </div>
@@ -950,12 +993,12 @@ export const ChatRoomView: React.FC<ChatRoomViewProps> = ({
                         isOwn ? 'flex-row-reverse' : 'flex-row'
                       }`}
                     >
-                      {/* Bubble principal */}
+                      {/* Bubble principal (r_outer = 20px, padding = 10px/14px -> r_inner = 10px) */}
                       <div
                         className={`relative px-3.5 py-2.5 text-sm leading-relaxed select-text ${bubbleRadius} ${
                           isOwn
                             ? `${accentBg} text-white`
-                            : 'bg-[#F3F5F8] text-[#1F1F1F]'
+                            : 'bg-[#F3F5F8] text-[#1E2024]'
                         }`}
                       >
                         {/* Audio message */}
@@ -973,12 +1016,12 @@ export const ChatRoomView: React.FC<ChatRoomViewProps> = ({
                               onClick={() =>
                                 setLightboxImage({ url: msg.mediaUrl!, caption: msg.body })
                               }
-                              className="block overflow-hidden rounded-2xl focus:outline-none"
+                              className="block overflow-hidden rounded-[10px] focus:outline-none"
                             >
                               <img
                                 src={msg.mediaUrl!}
                                 alt={msg.mediaMeta?.fileName || 'Fotografia enviada'}
-                                className="max-h-64 w-auto rounded-2xl object-cover hover:opacity-95 transition-opacity"
+                                className="max-h-64 w-auto rounded-[10px] object-cover hover:opacity-95 transition-opacity"
                               />
                             </button>
                             {msg.body && <p className="whitespace-pre-wrap break-words">{msg.body}</p>}
@@ -989,18 +1032,18 @@ export const ChatRoomView: React.FC<ChatRoomViewProps> = ({
                             download={msg.mediaMeta?.fileName || 'documento'}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className={`flex items-center gap-3 rounded-xl p-2 transition-colors ${
+                            className={`flex items-center gap-3 rounded-[10px] p-2 transition-colors ${
                               isOwn
                                 ? 'bg-white/15 hover:bg-white/20 text-white'
-                                : 'bg-white hover:bg-slate-50 text-slate-900 border border-slate-200/80'
+                                : 'bg-white hover:bg-[#F3F5F8] text-[#1E2024] border border-[#E8E8ED]'
                             }`}
                           >
                             <div
-                              className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${
+                              className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-[8px] ${
                                 isOwn ? 'bg-white/20 text-white' : `${accentSoftBg} ${accentText}`
                               }`}
                             >
-                              <FileText className="h-5 w-5" />
+                              <SigreIcon name="description" size={19} />
                             </div>
                             <div className="min-w-0 flex-1">
                               <p className="truncate text-xs font-bold">
@@ -1008,30 +1051,30 @@ export const ChatRoomView: React.FC<ChatRoomViewProps> = ({
                               </p>
                               <p
                                 className={`text-[11px] ${
-                                  isOwn ? 'text-white/75' : 'text-slate-500'
+                                  isOwn ? 'text-white/75' : 'text-[#6E6E73]'
                                 }`}
                               >
-                                {formatFileSize(msg.mediaMeta?.fileSize) || 'Toque para transferir'}
+                                {formatFileSize(msg.mediaMeta?.fileSize) || 'Transferir'}
                               </p>
                             </div>
-                            <Download className="h-4 w-4 shrink-0 opacity-80" />
+                            <SigreIcon name="download" size={16} className="shrink-0 opacity-80" />
                           </a>
                         ) : locationCard ? (
                           <div className="space-y-2 min-w-[210px]">
                             <div className="flex items-start gap-2.5">
                               <span
                                 className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full ${
-                                  isOwn ? 'bg-white/20 text-white' : 'bg-[#F3F5F8] text-[#232529]'
+                                  isOwn ? 'bg-white/20 text-white' : 'bg-white text-[#1E2024]'
                                 }`}
                               >
-                                <MapPin className="h-4.5 w-4.5" />
+                                <SigreIcon name="location_on" size={18} />
                               </span>
                               <div className="min-w-0 flex-1">
                                 <p className="text-xs font-bold leading-snug">{locationCard.label}</p>
                                 {locationCard.coords && (
                                   <p
                                     className={`mt-0.5 text-[11px] tabular-nums ${
-                                      isOwn ? 'text-white/80' : 'text-slate-500'
+                                      isOwn ? 'text-white/80' : 'text-[#6E6E73]'
                                     }`}
                                   >
                                     {locationCard.coords}
@@ -1044,13 +1087,13 @@ export const ChatRoomView: React.FC<ChatRoomViewProps> = ({
                                 href={locationCard.mapUrl}
                                 target="_blank"
                                 rel="noopener noreferrer"
-                                className={`inline-flex w-full items-center justify-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold transition-colors ${
+                                className={`inline-flex w-full items-center justify-center gap-1.5 rounded-[10px] px-3 py-1.5 text-xs font-semibold transition-colors ${
                                   isOwn
                                     ? 'bg-white/20 text-white hover:bg-white/30'
-                                    : 'bg-white text-slate-800 border border-slate-200 hover:bg-slate-50'
+                                    : 'bg-white text-[#1E2024] border border-[#E8E8ED] hover:bg-[#F3F5F8]'
                                 }`}
                               >
-                                <ExternalLink className="h-3.5 w-3.5" />
+                                <SigreIcon name="open_in_new" size={14} />
                                 <span>Abrir no Mapa</span>
                               </a>
                             )}
@@ -1060,17 +1103,17 @@ export const ChatRoomView: React.FC<ChatRoomViewProps> = ({
                             <div className="flex items-center gap-2">
                               <span
                                 className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full ${
-                                  isOwn ? 'bg-white/20 text-white' : 'bg-[#f75142]/10 text-[#f75142]'
+                                  isOwn ? 'bg-white/20 text-white' : 'bg-[#E05A4F]/10 text-[#E05A4F]'
                                 }`}
                               >
-                                <GraduationCap className="h-4 w-4" />
+                                <SigreIcon name="school" size={16} />
                               </span>
                               <div className="min-w-0 flex-1">
                                 <p className="truncate text-xs font-bold">{pautaCard.title}</p>
                                 {pautaCard.school && (
                                   <p
                                     className={`truncate text-[10.5px] ${
-                                      isOwn ? 'text-white/80' : 'text-slate-500'
+                                      isOwn ? 'text-white/80' : 'text-[#6E6E73]'
                                     }`}
                                   >
                                     {pautaCard.school}
@@ -1079,7 +1122,7 @@ export const ChatRoomView: React.FC<ChatRoomViewProps> = ({
                               </div>
                             </div>
                             {pautaCard.detail && (
-                              <p className={`text-xs leading-relaxed ${isOwn ? 'text-white/95' : 'text-slate-700'}`}>
+                              <p className={`text-xs leading-relaxed ${isOwn ? 'text-white/95' : 'text-[#383B42]'}`}>
                                 {pautaCard.detail}
                               </p>
                             )}
@@ -1088,22 +1131,25 @@ export const ChatRoomView: React.FC<ChatRoomViewProps> = ({
                           <p className="whitespace-pre-wrap break-words">{msg.body}</p>
                         )}
 
-                        {/* Timestamp + read tick + indicador guardado */}
-                        {(!sameNext || isSaved) && (
+                        {/* Timestamp + read/pending tick + indicador guardado */}
+                        {(!sameNext || isSaved || msg.pending) && (
                           <div
                             className={`mt-1 flex items-center justify-end gap-1 text-[10px] tabular-nums ${
-                              isOwn ? 'text-white/75' : 'text-slate-400'
+                              isOwn ? 'text-white/75' : 'text-[#6E6E73]'
                             }`}
                           >
-                            {isSaved && <Bookmark className="h-2.5 w-2.5 fill-current" />}
+                            {isSaved && <SigreIcon name="bookmark" size={11} filled />}
                             <span>{formatMessageTime(msg.createdAt)}</span>
-                            {isOwn && (
-                              <CheckCheck
-                                className={`h-3 w-3 ${
-                                  msg.readAt ? 'text-white' : 'text-white/65'
-                                }`}
-                              />
-                            )}
+                            {isOwn &&
+                              (msg.pending ? (
+                                <SigreIcon name="schedule" size={13} className="text-white/90" />
+                              ) : (
+                                <SigreIcon
+                                  name="done_all"
+                                  size={13}
+                                  className={msg.readAt ? 'text-white' : 'text-white/65'}
+                                />
+                              ))}
                           </div>
                         )}
 
@@ -1112,7 +1158,7 @@ export const ChatRoomView: React.FC<ChatRoomViewProps> = ({
                           <div
                             className={`absolute -bottom-3 ${
                               isOwn ? 'left-2' : 'right-2'
-                            } inline-flex items-center gap-1 rounded-full bg-white px-1.5 py-0.5 text-xs shadow-sm border border-slate-200/90`}
+                            } inline-flex items-center gap-1 rounded-full bg-white px-1.5 py-0.5 text-xs shadow-[var(--shadow-soft-pill)] border border-[#E8E8ED]`}
                           >
                             {reactionList.map(([emoji, count]) => (
                               <button
@@ -1120,13 +1166,16 @@ export const ChatRoomView: React.FC<ChatRoomViewProps> = ({
                                 type="button"
                                 onClick={(e) => {
                                   e.stopPropagation();
-                                  void onToggleReaction(msg.id, emoji);
+                                  triggerHaptic('selection');
+                                  void onToggleReaction(msg.id, emoji).catch(() =>
+                                    notifyError('Não foi possível registar a reacção agora.')
+                                  );
                                 }}
-                                className="inline-flex items-center gap-0.5 text-[11px] leading-none hover:scale-110 transition-transform"
+                                className="inline-flex items-center gap-0.5 text-[11px] leading-none hover:scale-110 active:scale-[0.97] transition-transform"
                               >
                                 <span>{emoji}</span>
                                 {count > 1 && (
-                                  <span className="text-[10px] font-bold text-slate-600">
+                                  <span className="text-[10px] font-bold text-[#383B42]">
                                     {count}
                                   </span>
                                 )}
@@ -1136,31 +1185,33 @@ export const ChatRoomView: React.FC<ChatRoomViewProps> = ({
                         )}
                       </div>
 
-                      {/* Ações táteis sem dependência exclusiva de hover (visível subtilmente em touch/mobile e hover em desktop) */}
+                      {/* Ações táteis sem dependência exclusiva de hover */}
                       <div className="flex items-center gap-0.5 opacity-60 sm:opacity-0 sm:group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
                         <button
                           type="button"
                           onClick={(e) => {
                             e.stopPropagation();
+                            triggerHaptic('selection');
                             setReactionPickerMsgId((curr) => (curr === msg.id ? null : msg.id));
                           }}
                           aria-label="Reagir ou responder à mensagem"
-                          className="flex h-7 w-7 items-center justify-center rounded-full text-slate-400 hover:bg-[#F3F5F8] hover:text-slate-700 active:scale-95 transition-all"
+                          className="flex h-7 w-7 items-center justify-center rounded-full text-[#6E6E73] hover:bg-[#F3F5F8] hover:text-[#1E2024] active:scale-[0.97] transition-all"
                         >
-                          <Smile className="h-3.5 w-3.5" />
+                          <SigreIcon name="sentiment_satisfied" size={15} />
                         </button>
                         {replyPermission.allowed && (
                           <button
                             type="button"
                             onClick={(e) => {
                               e.stopPropagation();
+                              triggerHaptic('selection');
                               setReplyingTo(msg);
                               inputRef.current?.focus();
                             }}
                             aria-label="Responder / citar mensagem"
-                            className="hidden sm:flex h-7 w-7 items-center justify-center rounded-full text-slate-400 hover:bg-[#F3F5F8] hover:text-slate-700"
+                            className="hidden sm:flex h-7 w-7 items-center justify-center rounded-full text-[#6E6E73] hover:bg-[#F3F5F8] hover:text-[#1E2024] active:scale-[0.97] transition-all"
                           >
-                            <Reply className="h-3.5 w-3.5" />
+                            <SigreIcon name="reply" size={15} />
                           </button>
                         )}
                       </div>
@@ -1169,7 +1220,7 @@ export const ChatRoomView: React.FC<ChatRoomViewProps> = ({
                       {reactionPickerMsgId === msg.id && (
                         <div
                           onClick={(e) => e.stopPropagation()}
-                          className={`absolute z-30 flex items-center gap-1 rounded-full bg-white px-2 py-1 shadow-xl border border-slate-200/90 ${
+                          className={`absolute z-30 flex items-center gap-1 rounded-full bg-white px-2 py-1 shadow-[var(--shadow-soft-modal)] border border-[#E8E8ED] ${
                             isTopEdge ? 'top-full mt-1.5' : 'bottom-full mb-1.5'
                           } ${isOwn ? 'right-0' : 'left-0'}`}
                         >
@@ -1178,28 +1229,32 @@ export const ChatRoomView: React.FC<ChatRoomViewProps> = ({
                               key={emoji}
                               type="button"
                               onClick={() => {
+                                triggerHaptic('selection');
                                 setReactionPickerMsgId(null);
-                                void onToggleReaction(msg.id, emoji);
+                                void onToggleReaction(msg.id, emoji).catch(() =>
+                                  notifyError('Não foi possível registar a reacção agora.')
+                                );
                               }}
-                              className="flex h-8 w-8 items-center justify-center rounded-full text-base hover:bg-[#F3F5F8] active:scale-110 transition-transform"
+                              className="flex h-8 w-8 items-center justify-center rounded-full text-base hover:bg-[#F3F5F8] active:scale-[0.97] transition-transform"
                             >
                               {emoji}
                             </button>
                           ))}
 
-                          <span className="mx-0.5 h-5 w-px bg-slate-200" />
+                          <span className="mx-0.5 h-5 w-px bg-[#E8E8ED]" />
 
                           {replyPermission.allowed && (
                             <button
                               type="button"
                               onClick={() => {
+                                triggerHaptic('selection');
                                 setReactionPickerMsgId(null);
                                 setReplyingTo(msg);
                                 inputRef.current?.focus();
                               }}
-                              className="inline-flex h-8 items-center gap-1 rounded-full px-2.5 text-xs font-semibold text-slate-700 hover:bg-[#F3F5F8] transition-colors"
+                              className="inline-flex h-8 items-center gap-1 rounded-full px-2.5 text-xs font-semibold text-[#383B42] hover:bg-[#F3F5F8] active:scale-[0.97] transition-all"
                             >
-                              <Reply className="h-3.5 w-3.5" />
+                              <SigreIcon name="reply" size={14} />
                               <span>Responder</span>
                             </button>
                           )}
@@ -1207,22 +1262,48 @@ export const ChatRoomView: React.FC<ChatRoomViewProps> = ({
                           <button
                             type="button"
                             onClick={() => {
+                              triggerHaptic('selection');
                               handleToggleSaveMessage(msg.id);
                               setReactionPickerMsgId(null);
                             }}
                             aria-label={isSaved ? 'Remover dos guardados' : 'Guardar mensagem'}
                             title={isSaved ? 'Remover dos guardados' : 'Guardar'}
-                            className={`flex h-8 w-8 items-center justify-center rounded-full transition-colors ${
+                            className={`flex h-8 w-8 items-center justify-center rounded-full active:scale-[0.97] transition-all ${
                               isSaved
                                 ? `${accentSoftBg} ${accentText}`
-                                : 'text-slate-500 hover:bg-[#F3F5F8]'
+                                : 'text-[#6E6E73] hover:bg-[#F3F5F8]'
                             }`}
                           >
-                            <Bookmark className={`h-3.5 w-3.5 ${isSaved ? 'fill-current' : ''}`} />
+                            <SigreIcon name="bookmark" size={15} filled={isSaved} />
                           </button>
+
+                          {isOwn && msg.contentType !== 'call_log' && onDeleteMessage && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                triggerHaptic('warning');
+                                setReactionPickerMsgId(null);
+                                void onDeleteMessage(msg).catch(() =>
+                                  notifyError('Não foi possível eliminar a mensagem.')
+                                );
+                              }}
+                              aria-label="Eliminar mensagem"
+                              title="Eliminar"
+                              className="flex h-8 w-8 items-center justify-center rounded-full text-[#C94237] hover:bg-[#FDECEB] active:scale-[0.97] transition-all"
+                            >
+                              <SigreIcon name="delete" size={15} />
+                            </button>
+                          )}
                         </div>
                       )}
                     </div>
+
+                    {isOwn && msg.pending && (
+                      <span className="mt-1 inline-flex items-center gap-1 px-1 text-[11px] font-medium text-[#6E6E73]">
+                        <SigreIcon name="schedule" size={12} />
+                        <span>A aguardar rede</span>
+                      </span>
+                    )}
                   </div>
                 </React.Fragment>
               );
@@ -1255,28 +1336,14 @@ export const ChatRoomView: React.FC<ChatRoomViewProps> = ({
           onChange={(e) => handleFileChange(e, 'document')}
         />
 
-        {/* Upload / permission error banner */}
-        {uploadError && (
-          <div className="mx-3.5 mb-2 flex items-center justify-between gap-2 rounded-2xl bg-red-50 px-3.5 py-2 text-xs font-medium text-red-700 border border-red-200/80">
-            <span>{uploadError}</span>
-            <button
-              type="button"
-              onClick={() => setUploadError(null)}
-              className="text-red-500 hover:text-red-700"
-            >
-              <X className="h-3.5 w-3.5" />
-            </button>
-          </div>
-        )}
-
         {/* Composer Area */}
-        <div className="shrink-0 border-t border-slate-100 bg-white px-2.5 sm:px-3 pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+        <div className="shrink-0 border-t border-[#E8E8ED] bg-white px-2.5 sm:px-3 pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
           {!replyPermission.allowed ? (
             /* Aviso institucional limpo (ex.: Professor a ler mensagem enviada pela DME) */
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-2xl bg-[#F3F5F8] px-4 py-3 border border-slate-200/70">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-[16px] bg-[#F3F5F8] px-4 py-3 border border-[#E8E8ED]">
               <div className="flex items-start gap-2.5">
-                <Lock className="mt-0.5 h-4 w-4 shrink-0 text-slate-500" />
-                <p className="text-xs font-medium leading-relaxed text-slate-700">
+                <SigreIcon name="lock" size={16} className="mt-0.5 shrink-0 text-[#6E6E73]" />
+                <p className="text-xs font-medium leading-relaxed text-[#383B42]">
                   {replyPermission.blockedReason}
                 </p>
               </div>
@@ -1285,7 +1352,7 @@ export const ChatRoomView: React.FC<ChatRoomViewProps> = ({
                 onClick={onJumpToSupport}
                 className={`shrink-0 inline-flex items-center justify-center gap-1.5 rounded-full ${accentBg} px-3.5 py-2 text-xs font-semibold text-white ${accentBgHover} transition-colors`}
               >
-                <HelpCircle className="h-3.5 w-3.5" />
+                <SigreIcon name="help" size={14} />
                 <span>Suporte Técnico</span>
               </button>
             </div>
@@ -1293,20 +1360,20 @@ export const ChatRoomView: React.FC<ChatRoomViewProps> = ({
             <div className="space-y-2">
               {/* Barra de citação activa */}
               {replyingTo && (
-                <div className="flex items-center justify-between gap-2 rounded-2xl bg-[#F3F5F8] px-3.5 py-2 text-xs">
+                <div className="flex items-center justify-between gap-2 rounded-[16px] bg-[#F3F5F8] px-3.5 py-2 text-xs">
                   <div className="min-w-0">
                     <p className={`font-bold ${accentText}`}>
                       A responder a {replyingTo.senderName}
                     </p>
-                    <p className="truncate text-slate-600">{getMessagePreviewText(replyingTo)}</p>
+                    <p className="truncate text-[#383B42]">{getMessagePreviewText(replyingTo)}</p>
                   </div>
                   <button
                     type="button"
                     onClick={() => setReplyingTo(null)}
                     aria-label="Cancelar citação"
-                    className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-slate-500 hover:bg-slate-200"
+                    className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[#6E6E73] hover:bg-[#E8E8ED]"
                   >
-                    <X className="h-4 w-4" />
+                    <SigreIcon name="close" size={15} />
                   </button>
                 </div>
               )}
@@ -1320,74 +1387,81 @@ export const ChatRoomView: React.FC<ChatRoomViewProps> = ({
                 />
               ) : (
                 <form onSubmit={handleSendSubmit} className="flex items-center gap-1.5">
-                  {/* Esquerda: 4 ícones rápidos circulares (+, Câmara, Galeria, Microfone) com colapso suave ao digitar */}
+                  {/* Esquerda: 4 ícones rápidos circulares (+, Câmara, Galeria, Microfone) — recolhem para botão único + de 36px ao focar/digitar em mobile */}
                   {isTypingCollapsed ? (
                     <button
                       type="button"
-                      onClick={() => setComposerExpanded(true)}
+                      onClick={() => {
+                        triggerHaptic('selection');
+                        setComposerExpanded(true);
+                      }}
                       aria-label="Expandir atalhos de mídia"
-                      className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full ${accentSoftBg} ${accentText} hover:opacity-90 active:scale-95 transition-all`}
+                      className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full ${accentSoftBg} ${accentText} hover:opacity-90 active:scale-[0.97] transition-all`}
                     >
-                      <ChevronRight className="h-5 w-5" />
+                      <SigreIcon name="add" size={19} />
                     </button>
                   ) : (
                     <div className="flex items-center gap-1 shrink-0">
                       <button
                         type="button"
-                        onClick={() =>
-                          setActiveTray((curr) => (curr === 'plus' ? 'none' : 'plus'))
-                        }
+                        onClick={() => {
+                          triggerHaptic('selection');
+                          setActiveTray((curr) => (curr === 'plus' ? 'none' : 'plus'));
+                        }}
                         disabled={isUploading}
                         aria-label={activeTray === 'plus' ? 'Fechar gaveta de opções' : 'Abrir mais opções'}
                         className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition-all duration-200 ${
                           activeTray === 'plus'
                             ? `${accentBg} text-white rotate-45`
-                            : `${accentSoftBg} ${accentText} hover:opacity-90 active:scale-95`
+                            : `${accentSoftBg} ${accentText} hover:opacity-90 active:scale-[0.97]`
                         }`}
                       >
-                        <Plus className="h-5 w-5" />
+                        <SigreIcon name="add" size={19} />
                       </button>
 
                       <button
                         type="button"
                         onClick={() => {
+                          triggerHaptic('selection');
                           setActiveTray('none');
                           cameraInputRef.current?.click();
                         }}
                         disabled={isUploading}
                         aria-label="Tirar fotografia com câmara"
                         title="Câmara"
-                        className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full ${accentText} ${accentSoftHover} active:scale-95 transition-all`}
+                        className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full ${accentText} ${accentSoftHover} active:scale-[0.97] transition-all`}
                       >
-                        <Camera className="h-[19px] w-[19px]" />
+                        <SigreIcon name="photo_camera" size={19} />
                       </button>
 
                       <button
                         type="button"
                         onClick={() => {
+                          triggerHaptic('selection');
                           setActiveTray('none');
                           galleryInputRef.current?.click();
                         }}
                         disabled={isUploading}
                         aria-label="Escolher imagem da galeria"
                         title="Galeria"
-                        className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full ${accentText} ${accentSoftHover} active:scale-95 transition-all`}
+                        className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full ${accentText} ${accentSoftHover} active:scale-[0.97] transition-all`}
                       >
-                        <ImageIcon className="h-[19px] w-[19px]" />
+                        <SigreIcon name="image" size={19} />
                       </button>
 
                       <button
                         type="button"
                         onClick={() => {
+                          triggerHaptic('selection');
                           setActiveTray('none');
                           setIsRecordingVoice(true);
                         }}
                         disabled={isUploading}
                         aria-label="Gravar mensagem de voz"
                         title="Microfone"
-                        className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full ${accentText} ${accentSoftHover} active:scale-95 transition-all`}
+                        className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full ${accentText} ${accentSoftHover} active:scale-[0.97] transition-all`}
                       >
-                        <Mic className="h-[19px] w-[19px]" />
+                        <SigreIcon name="mic" size={19} />
                       </button>
                     </div>
                   )}
@@ -1407,10 +1481,13 @@ export const ChatRoomView: React.FC<ChatRoomViewProps> = ({
                         }
                       }}
                       onFocus={() => {
+                        setIsInputFocused(true);
+                        setComposerExpanded(false);
                         if (activeTray === 'plus' || activeTray === 'pautas' || activeTray === 'saved') {
                           setActiveTray('none');
                         }
                       }}
+                      onBlur={() => setIsInputFocused(false)}
                       disabled={isUploading}
                       placeholder={
                         isUploading
@@ -1419,23 +1496,24 @@ export const ChatRoomView: React.FC<ChatRoomViewProps> = ({
                             ? 'A obter localização...'
                             : 'Mensagem'
                       }
-                      className="w-full min-w-0 bg-transparent py-1 text-[16px] leading-snug text-slate-900 placeholder:text-slate-400 focus:outline-none"
+                      className="w-full min-w-0 bg-transparent py-1 text-[16px] leading-snug text-[#1E2024] placeholder:text-[#6E6E73] focus:outline-none"
                     />
 
                     <button
                       type="button"
-                      onClick={() =>
-                        setActiveTray((curr) => (curr === 'emoji' ? 'none' : 'emoji'))
-                      }
+                      onClick={() => {
+                        triggerHaptic('selection');
+                        setActiveTray((curr) => (curr === 'emoji' ? 'none' : 'emoji'));
+                      }}
                       aria-label="Inserir emoji"
                       title="Emojis"
-                      className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition-colors ${
+                      className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full active:scale-[0.97] transition-all ${
                         activeTray === 'emoji'
                           ? `${accentBg} text-white`
-                          : `${accentText} hover:bg-slate-200/70`
+                          : `${accentText} hover:bg-[#E8E8ED]`
                       }`}
                     >
-                      <Smile className="h-[19px] w-[19px]" />
+                      <SigreIcon name="sentiment_satisfied" size={19} />
                     </button>
                   </div>
 
@@ -1445,9 +1523,9 @@ export const ChatRoomView: React.FC<ChatRoomViewProps> = ({
                       type="submit"
                       disabled={isUploading}
                       aria-label="Enviar mensagem"
-                      className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full ${accentBg} text-white shadow-xs ${accentBgHover} active:scale-95 transition-all`}
+                      className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full ${accentBg} text-white shadow-[var(--shadow-soft-pill)] ${accentBgHover} active:scale-[0.97] transition-all`}
                     >
-                      <Send className="h-4.5 w-4.5" />
+                      <SigreIcon name="send" size={17} />
                     </button>
                   ) : (
                     <button
@@ -1456,25 +1534,25 @@ export const ChatRoomView: React.FC<ChatRoomViewProps> = ({
                       disabled={isUploading}
                       aria-label="Enviar reação rápida"
                       title="Enviar 👍"
-                      className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full ${accentText} ${accentSoftHover} active:scale-95 transition-all`}
+                      className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full ${accentText} ${accentSoftHover} active:scale-[0.97] transition-all`}
                     >
-                      <ThumbsUp className="h-5 w-5" />
+                      <SigreIcon name="thumb_up" size={19} />
                     </button>
                   )}
                 </form>
               )}
 
-              {/* Gaveta `+` (4 ícones circulares temáticos — Referência image_PH7Hrx.png) */}
+              {/* Gaveta `+` (4 ícones circulares temáticos) */}
               {activeTray === 'plus' && !isRecordingVoice && (
-                <div className="grid grid-cols-4 gap-2 rounded-2xl bg-[#F3F5F8] px-3 py-4 border border-slate-200/70">
+                <div className="grid grid-cols-4 gap-2 rounded-[20px] bg-[#F3F5F8] px-3 py-4 border border-[#E8E8ED]">
                   <button
                     type="button"
                     onClick={handleShareLocation}
                     disabled={isSendingLocation}
-                    className="flex flex-col items-center gap-1.5 text-slate-700 hover:text-slate-950"
+                    className="flex flex-col items-center gap-1.5 text-[#383B42] hover:text-[#1E2024]"
                   >
-                    <span className="flex h-12 w-12 items-center justify-center rounded-full bg-[#232529] text-white shadow-sm active:scale-95 transition-transform">
-                      <MapPin className="h-5 w-5" />
+                    <span className="flex h-12 w-12 items-center justify-center rounded-full bg-[#1E2024] text-white shadow-[var(--shadow-soft-pill)] active:scale-95 transition-transform">
+                      <SigreIcon name="location_on" size={20} />
                     </span>
                     <span className="text-[11px] font-semibold">Localização</span>
                   </button>
@@ -1483,10 +1561,10 @@ export const ChatRoomView: React.FC<ChatRoomViewProps> = ({
                     type="button"
                     onClick={() => docInputRef.current?.click()}
                     disabled={isUploading}
-                    className="flex flex-col items-center gap-1.5 text-slate-700 hover:text-slate-950"
+                    className="flex flex-col items-center gap-1.5 text-[#383B42] hover:text-[#1E2024]"
                   >
-                    <span className="flex h-12 w-12 items-center justify-center rounded-full bg-[#383B42] text-white shadow-sm active:scale-95 transition-transform">
-                      <Paperclip className="h-5 w-5" />
+                    <span className="flex h-12 w-12 items-center justify-center rounded-full bg-[#383B42] text-white shadow-[var(--shadow-soft-pill)] active:scale-95 transition-transform">
+                      <SigreIcon name="attach_file" size={20} />
                     </span>
                     <span className="text-[11px] font-semibold">Ficheiros</span>
                   </button>
@@ -1494,10 +1572,10 @@ export const ChatRoomView: React.FC<ChatRoomViewProps> = ({
                   <button
                     type="button"
                     onClick={() => setActiveTray('pautas')}
-                    className="flex flex-col items-center gap-1.5 text-slate-700 hover:text-slate-950"
+                    className="flex flex-col items-center gap-1.5 text-[#383B42] hover:text-[#1E2024]"
                   >
-                    <span className="flex h-12 w-12 items-center justify-center rounded-full bg-[#f75142]/12 text-[#f75142] shadow-sm active:scale-95 transition-transform">
-                      <GraduationCap className="h-5 w-5" />
+                    <span className="flex h-12 w-12 items-center justify-center rounded-full bg-[#E05A4F]/12 text-[#E05A4F] shadow-[var(--shadow-soft-pill)] active:scale-95 transition-transform">
+                      <SigreIcon name="school" size={20} />
                     </span>
                     <span className="text-[11px] font-semibold">Pautas / Notas</span>
                   </button>
@@ -1505,10 +1583,10 @@ export const ChatRoomView: React.FC<ChatRoomViewProps> = ({
                   <button
                     type="button"
                     onClick={() => setActiveTray('saved')}
-                    className="flex flex-col items-center gap-1.5 text-slate-700 hover:text-slate-950"
+                    className="flex flex-col items-center gap-1.5 text-[#383B42] hover:text-[#1E2024]"
                   >
-                    <span className={`flex h-12 w-12 items-center justify-center rounded-full ${accentBg} text-white shadow-sm active:scale-95 transition-transform`}>
-                      <Bookmark className="h-5 w-5" />
+                    <span className={`flex h-12 w-12 items-center justify-center rounded-full ${accentBg} text-white shadow-[var(--shadow-soft-pill)] active:scale-95 transition-transform`}>
+                      <SigreIcon name="bookmark" size={20} />
                     </span>
                     <span className="text-[11px] font-semibold">
                       Guardado{savedMessages.length > 0 ? ` (${savedMessages.length})` : ''}
@@ -1519,7 +1597,7 @@ export const ChatRoomView: React.FC<ChatRoomViewProps> = ({
 
               {/* Seletor Inline de Emojis por Categoria */}
               {activeTray === 'emoji' && !isRecordingVoice && (
-                <div className="rounded-2xl bg-[#F3F5F8] p-3 border border-slate-200/70 space-y-2.5">
+                <div className="rounded-[20px] bg-[#F3F5F8] p-3 border border-[#E8E8ED] space-y-2.5">
                   <div className="flex items-center justify-between gap-1.5 overflow-x-auto no-scrollbar">
                     {EMOJI_CATEGORIES.map((cat) => (
                       <button
@@ -1529,7 +1607,7 @@ export const ChatRoomView: React.FC<ChatRoomViewProps> = ({
                         className={`shrink-0 rounded-full px-3 py-1 text-[11px] font-semibold transition-colors ${
                           emojiTab === cat.id
                             ? `${accentBg} text-white`
-                            : 'bg-white text-slate-600 hover:bg-slate-200/70'
+                            : 'bg-white text-[#383B42] hover:bg-[#E8E8ED]'
                         }`}
                       >
                         {cat.label}
@@ -1545,7 +1623,7 @@ export const ChatRoomView: React.FC<ChatRoomViewProps> = ({
                         key={`${emojiTab}-${i}`}
                         type="button"
                         onClick={() => handleInsertEmoji(emoji)}
-                        className="flex h-9 items-center justify-center rounded-xl text-xl hover:bg-white active:scale-110 transition-all"
+                        className="flex h-9 items-center justify-center rounded-[10px] text-xl hover:bg-white active:scale-110 transition-all"
                       >
                         {emoji}
                       </button>
@@ -1556,15 +1634,15 @@ export const ChatRoomView: React.FC<ChatRoomViewProps> = ({
 
               {/* Sub-painel Institucional: Pautas / Notas */}
               {activeTray === 'pautas' && !isRecordingVoice && (
-                <div className="rounded-2xl bg-[#F3F5F8] p-3 border border-slate-200/70 space-y-2">
+                <div className="rounded-[20px] bg-[#F3F5F8] p-3 border border-[#E8E8ED] space-y-2">
                   <div className="flex items-center justify-between">
-                    <span className="text-xs font-bold text-slate-800">
-                      Partilhar Referência de Pautas / Notas
+                    <span className="text-xs font-bold text-[#1E2024]">
+                      Partilhar Pautas / Notas
                     </span>
                     <button
                       type="button"
                       onClick={() => setActiveTray('plus')}
-                      className="text-xs font-semibold text-slate-500 hover:text-slate-800"
+                      className="text-xs font-semibold text-[#6E6E73] hover:text-[#1E2024]"
                     >
                       Voltar
                     </button>
@@ -1575,12 +1653,12 @@ export const ChatRoomView: React.FC<ChatRoomViewProps> = ({
                         key={tpl.id}
                         type="button"
                         onClick={() => void handleSharePautaTemplate(tpl)}
-                        className="flex items-start gap-2.5 rounded-xl bg-white p-2.5 text-left border border-slate-200/70 hover:border-slate-300 transition-colors"
+                        className="flex items-start gap-2.5 rounded-[10px] bg-white p-2.5 text-left border border-[#E8E8ED] hover:border-[#383B42]/30 transition-colors"
                       >
-                        <GraduationCap className="mt-0.5 h-4 w-4 shrink-0 text-[#f75142]" />
+                        <SigreIcon name="school" size={16} className="mt-0.5 shrink-0 text-[#E05A4F]" />
                         <div className="min-w-0">
-                          <p className="truncate text-xs font-bold text-slate-900">{tpl.title}</p>
-                          <p className="line-clamp-2 text-[11px] text-slate-500">{tpl.detail}</p>
+                          <p className="truncate text-xs font-bold text-[#1E2024]">{tpl.title}</p>
+                          <p className="line-clamp-2 text-[11px] text-[#6E6E73]">{tpl.detail}</p>
                         </div>
                       </button>
                     ))}
@@ -1590,35 +1668,35 @@ export const ChatRoomView: React.FC<ChatRoomViewProps> = ({
 
               {/* Sub-painel: Mensagens e Documentos Guardados */}
               {activeTray === 'saved' && !isRecordingVoice && (
-                <div className="rounded-2xl bg-[#F3F5F8] p-3 border border-slate-200/70 space-y-2 max-h-52 overflow-y-auto">
+                <div className="rounded-[20px] bg-[#F3F5F8] p-3 border border-[#E8E8ED] space-y-2 max-h-52 overflow-y-auto">
                   <div className="flex items-center justify-between">
-                    <span className="text-xs font-bold text-slate-800">
+                    <span className="text-xs font-bold text-[#1E2024]">
                       Guardado nesta conversa ({savedMessages.length})
                     </span>
                     <button
                       type="button"
                       onClick={() => setActiveTray('plus')}
-                      className="text-xs font-semibold text-slate-500 hover:text-slate-800"
+                      className="text-xs font-semibold text-[#6E6E73] hover:text-[#1E2024]"
                     >
                       Voltar
                     </button>
                   </div>
                   {savedMessages.length === 0 ? (
-                    <p className="py-4 text-center text-xs text-slate-500">
-                      Toque longamente numa mensagem ou documento e prima o ícone Guardar para consultar aqui rapidamente.
+                    <p className="py-4 text-center text-xs text-[#6E6E73]">
+                      Toque longamente numa mensagem para guardar.
                     </p>
                   ) : (
                     <div className="space-y-1.5">
                       {savedMessages.map((sm) => (
                         <div
                           key={sm.id}
-                          className="flex items-center justify-between gap-2 rounded-xl bg-white px-3 py-2 border border-slate-200/70"
+                          className="flex items-center justify-between gap-2 rounded-[10px] bg-white px-3 py-2 border border-[#E8E8ED]"
                         >
                           <div className="min-w-0 flex-1">
-                            <p className="truncate text-[11px] font-bold text-slate-700">
+                            <p className="truncate text-[11px] font-bold text-[#383B42]">
                               {sm.senderName}, {formatMessageTime(sm.createdAt)}
                             </p>
-                            <p className="truncate text-xs text-slate-600">
+                            <p className="truncate text-xs text-[#6E6E73]">
                               {getMessagePreviewText(sm)}
                             </p>
                           </div>
@@ -1626,9 +1704,9 @@ export const ChatRoomView: React.FC<ChatRoomViewProps> = ({
                             type="button"
                             onClick={() => handleToggleSaveMessage(sm.id)}
                             aria-label="Remover dos guardados"
-                            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-slate-400 hover:bg-slate-100 hover:text-red-600"
+                            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[#6E6E73] hover:bg-[#F3F5F8] hover:text-[#E05A4F]"
                           >
-                            <X className="h-3.5 w-3.5" />
+                            <SigreIcon name="close" size={14} />
                           </button>
                         </div>
                       ))}
@@ -1641,71 +1719,90 @@ export const ChatRoomView: React.FC<ChatRoomViewProps> = ({
         </div>
       </div>
 
-      {/* Pré-visualização Rápida de Galeria com escolha de qualidade (Padrão Comprimido / HD — image_YLYEKE.png) */}
+      {/* Pré-visualização Rápida de Galeria com escolha de qualidade (Padrão Comprimido / HD) */}
       {pendingGalleryImage && (
         <div
           role="dialog"
           aria-modal="true"
           aria-label="Pré-visualizar fotografia antes de enviar"
-          className="fixed inset-0 z-[10065] flex items-end sm:items-center justify-center bg-slate-950/70 backdrop-blur-xs p-0 sm:p-4"
-          onClick={() => setPendingGalleryImage(null)}
+          className="fixed inset-x-0 z-[10065] flex items-end sm:items-center justify-center bg-[#1E2024]/70 backdrop-blur-xs p-0 sm:p-4 overflow-hidden"
+          style={{
+            top: 'var(--sigre-chat-viewport-top, 0px)',
+            height: 'var(--sigre-chat-viewport-h, 100dvh)',
+          }}
+          onClick={() => {
+            setIsGalleryCaptionFocused(false);
+            setPendingGalleryImage(null);
+          }}
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="flex w-full max-w-md flex-col overflow-hidden rounded-t-3xl sm:rounded-3xl bg-white shadow-2xl border border-slate-200/80"
+            className="flex w-full max-w-md max-h-full flex-col overflow-hidden rounded-t-[24px] sm:rounded-[24px] bg-white shadow-[var(--shadow-soft-modal)] border border-[#E8E8ED]"
           >
-            <div className="flex items-center justify-between px-4 py-3 border-b border-slate-100">
+            <div className="flex items-center justify-between px-4 py-3 border-b border-[#E8E8ED]">
               <div>
-                <h4 className="text-sm font-bold text-slate-950">Enviar fotografia</h4>
-                <p className="text-[11px] text-slate-500">
+                <h4 className="text-sm font-bold text-[#1E2024]">Enviar fotografia</h4>
+                <p className="text-[11px] text-[#6E6E73]">
                   {pendingGalleryImage.file.name}, {formatFileSize(pendingGalleryImage.file.size)}
                 </p>
               </div>
               <button
                 type="button"
-                onClick={() => setPendingGalleryImage(null)}
+                onClick={() => {
+                  triggerHaptic('selection');
+                  setIsGalleryCaptionFocused(false);
+                  setPendingGalleryImage(null);
+                }}
                 aria-label="Cancelar envio de fotografia"
-                className="flex h-8 w-8 items-center justify-center rounded-full bg-[#F3F5F8] text-slate-600"
+                className="flex h-8 w-8 items-center justify-center rounded-full bg-[#F3F5F8] text-[#383B42] active:scale-[0.97] transition-transform duration-150"
               >
-                <X className="h-4 w-4" />
+                <SigreIcon name="close" size={16} />
               </button>
             </div>
 
-            <div className="bg-slate-950/95 flex items-center justify-center p-3 max-h-[46dvh]">
+            <div
+              className={`bg-[#1E2024] flex items-center justify-center p-3 transition-[max-height] duration-200 ${
+                isGalleryCaptionFocused ? 'max-h-[28dvh]' : 'max-h-[46dvh]'
+              }`}
+            >
               <img
                 src={pendingGalleryImage.previewUrl}
                 alt="Pré-visualização da galeria"
-                className="max-h-[42dvh] w-auto rounded-2xl object-contain"
+                className={`w-auto rounded-[12px] object-contain transition-[max-height] duration-200 ${
+                  isGalleryCaptionFocused ? 'max-h-[24dvh]' : 'max-h-[42dvh]'
+                }`}
               />
             </div>
 
             <div className="p-4 space-y-3 pb-[max(1rem,env(safe-area-inset-bottom))]">
               {/* Selector de qualidade Padrão Comprimido vs HD */}
-              <div className="flex items-center justify-between gap-2 rounded-2xl bg-[#F3F5F8] p-1">
+              <div className="flex items-center justify-between gap-2 rounded-[14px] bg-[#F3F5F8] p-1">
                 <button
                   type="button"
-                  onClick={() =>
+                  onClick={() => {
+                    triggerHaptic('selection');
                     setPendingGalleryImage((prev) =>
                       prev ? { ...prev, quality: 'standard' } : null
-                    )
-                  }
-                  className={`flex-1 rounded-xl py-2 text-xs font-semibold transition-all ${
+                    );
+                  }}
+                  className={`flex-1 rounded-[10px] py-2 text-xs font-semibold transition-all duration-150 active:scale-[0.97] ${
                     pendingGalleryImage.quality === 'standard'
-                      ? 'bg-white text-slate-950 shadow-xs'
-                      : 'text-slate-500 hover:text-slate-800'
+                      ? 'bg-white text-[#1E2024] shadow-[var(--shadow-soft-pill)]'
+                      : 'text-[#6E6E73] hover:text-[#1E2024]'
                   }`}
                 >
                   Padrão Comprimido
                 </button>
                 <button
                   type="button"
-                  onClick={() =>
-                    setPendingGalleryImage((prev) => (prev ? { ...prev, quality: 'hd' } : null))
-                  }
-                  className={`flex-1 rounded-xl py-2 text-xs font-semibold transition-all ${
+                  onClick={() => {
+                    triggerHaptic('selection');
+                    setPendingGalleryImage((prev) => (prev ? { ...prev, quality: 'hd' } : null));
+                  }}
+                  className={`flex-1 rounded-[10px] py-2 text-xs font-semibold transition-all duration-150 active:scale-[0.97] ${
                     pendingGalleryImage.quality === 'hd'
-                      ? 'bg-white text-slate-950 shadow-xs'
-                      : 'text-slate-500 hover:text-slate-800'
+                      ? 'bg-white text-[#1E2024] shadow-[var(--shadow-soft-pill)]'
+                      : 'text-[#6E6E73] hover:text-[#1E2024]'
                   }`}
                 >
                   HD (Alta Definição)
@@ -1716,20 +1813,26 @@ export const ChatRoomView: React.FC<ChatRoomViewProps> = ({
                 <input
                   type="text"
                   value={pendingGalleryImage.caption}
+                  onFocus={() => setIsGalleryCaptionFocused(true)}
+                  onBlur={() => setIsGalleryCaptionFocused(false)}
                   onChange={(e) =>
                     setPendingGalleryImage((prev) =>
                       prev ? { ...prev, caption: e.target.value } : null
                     )
                   }
                   placeholder="Adicionar legenda (opcional)..."
-                  className={`flex-1 rounded-full bg-[#F3F5F8] px-4 py-2.5 text-[16px] text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 ${accentRing}`}
+                  className={`flex-1 rounded-full bg-[#F3F5F8] px-4 py-2.5 text-[16px] text-[#1E2024] placeholder:text-[#6E6E73] focus:outline-none focus:ring-2 ${accentRing}`}
                 />
                 <button
                   type="button"
-                  onClick={() => void handleConfirmPendingImage()}
-                  className={`inline-flex h-11 items-center gap-1.5 rounded-full ${accentBg} ${accentBgHover} px-5 text-xs font-bold text-white shadow-sm active:scale-95 transition-all`}
+                  onClick={() => {
+                    setIsGalleryCaptionFocused(false);
+                    triggerHaptic('success');
+                    void handleConfirmPendingImage();
+                  }}
+                  className={`inline-flex h-11 items-center gap-1.5 rounded-full ${accentBg} ${accentBgHover} px-5 text-xs font-bold text-white shadow-[var(--shadow-soft-cta)] active:scale-95 transition-all`}
                 >
-                  <Send className="h-4 w-4" />
+                  <SigreIcon name="send" size={16} />
                   <span>Enviar</span>
                 </button>
               </div>
@@ -1744,18 +1847,18 @@ export const ChatRoomView: React.FC<ChatRoomViewProps> = ({
           <div
             aria-hidden="true"
             onClick={() => setShowInfoPanel(false)}
-            className="absolute inset-0 z-20 bg-slate-950/30 backdrop-blur-[1px] min-[1180px]:hidden"
+            className="absolute inset-0 z-20 bg-[#1E2024]/30 backdrop-blur-[1px] min-[1180px]:hidden"
           />
-          <aside className="absolute inset-y-0 right-0 z-30 w-full max-w-[320px] shadow-2xl min-[1180px]:static min-[1180px]:z-auto min-[1180px]:w-[290px] min-[1180px]:max-w-none min-[1180px]:shadow-none min-[1180px]:shrink-0 flex flex-col border-l border-slate-100 bg-white">
-            <div className="flex items-center justify-between px-4 py-3.5 border-b border-slate-100">
-              <h4 className="text-sm font-bold text-slate-900">Detalhes da Conversa</h4>
+          <aside className="absolute inset-y-0 right-0 z-30 w-full max-w-[320px] shadow-[var(--shadow-soft-modal)] min-[1180px]:static min-[1180px]:z-auto min-[1180px]:w-[290px] min-[1180px]:max-w-none min-[1180px]:shadow-none min-[1180px]:shrink-0 flex flex-col border-l border-[#E8E8ED] bg-white">
+            <div className="flex items-center justify-between px-4 py-3.5 border-b border-[#E8E8ED]">
+              <h4 className="text-sm font-bold text-[#1E2024]">Detalhes da Conversa</h4>
               <button
                 type="button"
                 onClick={() => setShowInfoPanel(false)}
                 aria-label="Fechar detalhes"
-                className="flex h-8 w-8 items-center justify-center rounded-full bg-[#F3F5F8] text-slate-600 hover:bg-slate-200/80 transition-colors"
+                className="flex h-8 w-8 items-center justify-center rounded-full bg-[#F3F5F8] text-[#383B42] hover:bg-[#E8E8ED] transition-colors"
               >
-                <X className="h-4 w-4" />
+                <SigreIcon name="close" size={16} />
               </button>
             </div>
 
@@ -1763,41 +1866,41 @@ export const ChatRoomView: React.FC<ChatRoomViewProps> = ({
               <div className="flex flex-col items-center text-center">
                 {conversation.type === 'support' && !isDme ? (
                   <div className={`flex h-16 w-16 items-center justify-center rounded-full ${accentBg} text-white`}>
-                    <HelpCircle className="h-7 w-7" />
+                    <SigreIcon name="help" size={26} />
                   </div>
                 ) : conversation.otherParticipant?.avatarUrl ? (
                   <img
                     src={conversation.otherParticipant.avatarUrl}
                     alt={conversation.title}
                     referrerPolicy="no-referrer"
-                    className="h-16 w-16 rounded-full object-cover border border-slate-200"
+                    className="h-16 w-16 rounded-full object-cover border border-[#E8E8ED]"
                   />
                 ) : (
-                  <div className="flex h-16 w-16 items-center justify-center rounded-full bg-slate-800 text-lg font-bold text-white">
+                  <div className="flex h-16 w-16 items-center justify-center rounded-full bg-[#1E2024] text-lg font-bold text-white">
                     {getInitials(conversation.title)}
                   </div>
                 )}
-                <h5 className="mt-3 text-base font-bold text-slate-950">{conversation.title}</h5>
-                <p className="mt-0.5 text-xs text-slate-500">{peerSubtitle}</p>
+                <h5 className="mt-3 text-base font-bold text-[#1E2024]">{conversation.title}</h5>
+                <p className="mt-0.5 text-xs text-[#6E6E73]">{peerSubtitle}</p>
               </div>
 
-              <div className="rounded-2xl bg-[#F3F5F8] p-3.5 text-xs text-slate-600 space-y-1.5">
-                <p className="font-bold text-slate-900">Regras de Privacidade SIGRE</p>
+              <div className="rounded-[16px] bg-[#F3F5F8] p-3.5 text-xs text-[#383B42] space-y-1.5 border border-[#E8E8ED]">
+                <p className="font-bold text-[#1E2024]">Privacidade SIGRE</p>
                 <p>
                   {conversation.type === 'support'
-                    ? 'Canal oficial monitorizado pela Direcção Municipal da Educação de Quêssua.'
+                    ? 'Canal oficial da Direcção Municipal.'
                     : conversation.initiatedByDme
-                      ? 'Conversa iniciada pela Direcção Municipal. Apenas Directores e Subdirectores podem responder diretamente.'
-                      : 'Comunicação interna autorizada pela hierarquia escolar.'}
+                      ? 'Apenas Directores e Subdirectores podem responder.'
+                      : 'Comunicação interna autorizada pela escola.'}
                 </p>
               </div>
 
               <div>
-                <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-2">
+                <p className="text-[11px] font-bold uppercase tracking-wider text-[#6E6E73] mb-2">
                   Mídia e Documentos ({sharedMedia.length})
                 </p>
                 {sharedMedia.length === 0 ? (
-                  <p className="text-xs text-slate-400">Nenhum anexo partilhado nesta conversa.</p>
+                  <p className="text-xs text-[#6E6E73]">Nenhum anexo partilhado.</p>
                 ) : (
                   <div className="space-y-2">
                     {sharedMedia.slice(-8).reverse().map((item) =>
@@ -1806,7 +1909,7 @@ export const ChatRoomView: React.FC<ChatRoomViewProps> = ({
                           key={item.id}
                           type="button"
                           onClick={() => setLightboxImage({ url: item.mediaUrl!, caption: item.body })}
-                          className="w-full overflow-hidden rounded-xl border border-slate-200/80"
+                          className="w-full overflow-hidden rounded-[12px] border border-[#E8E8ED]"
                         >
                           <img
                             src={item.mediaUrl!}
@@ -1821,13 +1924,13 @@ export const ChatRoomView: React.FC<ChatRoomViewProps> = ({
                           download={item.mediaMeta?.fileName || 'documento'}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="flex items-center gap-2.5 rounded-xl bg-[#F3F5F8] p-2.5 text-xs font-semibold text-slate-800 hover:bg-slate-200/70"
+                          className="flex items-center gap-2.5 rounded-[12px] bg-[#F3F5F8] p-2.5 text-xs font-semibold text-[#1E2024] hover:bg-[#E8E8ED]"
                         >
-                          <FileText className={`h-4 w-4 shrink-0 ${accentText}`} />
+                          <SigreIcon name="description" size={16} className={`shrink-0 ${accentText}`} />
                           <span className="truncate flex-1">
                             {item.mediaMeta?.fileName || 'Documento'}
                           </span>
-                          <Download className="h-3.5 w-3.5 shrink-0 text-slate-500" />
+                          <SigreIcon name="download" size={14} className="shrink-0 text-[#6E6E73]" />
                         </a>
                       )
                     )}
@@ -1845,7 +1948,7 @@ export const ChatRoomView: React.FC<ChatRoomViewProps> = ({
           role="dialog"
           aria-modal="true"
           aria-label="Visualização de fotografia"
-          className="fixed inset-0 z-[10065] flex flex-col items-center justify-center bg-slate-950/92 p-4"
+          className="fixed inset-0 z-[10065] flex flex-col items-center justify-center bg-[#1E2024]/92 p-4"
           onClick={() => setLightboxImage(null)}
         >
           <div className="absolute top-4 right-4 flex items-center gap-2">
@@ -1856,7 +1959,7 @@ export const ChatRoomView: React.FC<ChatRoomViewProps> = ({
               className="flex h-10 w-10 items-center justify-center rounded-full bg-white/15 text-white hover:bg-white/25"
               aria-label="Transferir fotografia"
             >
-              <Download className="h-5 w-5" />
+              <SigreIcon name="download" size={19} />
             </a>
             <button
               type="button"
@@ -1864,14 +1967,14 @@ export const ChatRoomView: React.FC<ChatRoomViewProps> = ({
               className="flex h-10 w-10 items-center justify-center rounded-full bg-white/15 text-white hover:bg-white/25"
               aria-label="Fechar visualização"
             >
-              <X className="h-5 w-5" />
+              <SigreIcon name="close" size={19} />
             </button>
           </div>
           <img
             src={lightboxImage.url}
             alt={lightboxImage.caption || 'Fotografia'}
             onClick={(e) => e.stopPropagation()}
-            className="max-h-[82vh] max-w-[92vw] rounded-2xl object-contain shadow-2xl"
+            className="max-h-[82vh] max-w-[92vw] rounded-[16px] object-contain shadow-[var(--shadow-soft-modal)]"
           />
           {lightboxImage.caption && (
             <p className="mt-3 max-w-lg text-center text-sm text-white/85">

@@ -1,7 +1,9 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Loader2, Mic, Play, Send, Trash2 } from 'lucide-react';
+import { SigreIcon } from '../ui/SigreIcon';
+import { triggerHaptic } from '../../utils/haptics';
 
 const MAX_RECORDING_SECONDS = 120; // Limite inteligente de 2 minutos
+const SLIDE_CANCEL_THRESHOLD_PX = -88;
 
 function formatDuration(seconds: number): string {
   const safe = Math.max(0, Math.floor(Number.isFinite(seconds) ? seconds : 0));
@@ -49,6 +51,7 @@ export const VoiceRecorderBar: React.FC<VoiceRecorderBarProps> = ({
   const [isRecording, setIsRecording] = useState(false);
   const [isSending, setIsSending] = useState(false);
   const [waveLevels, setWaveLevels] = useState<number[]>(INITIAL_WAVE_LEVELS);
+  const [slideOffsetX, setSlideOffsetX] = useState(0);
 
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
@@ -58,6 +61,17 @@ export const VoiceRecorderBar: React.FC<VoiceRecorderBarProps> = ({
   const chunksRef = useRef<Blob[]>([]);
   const elapsedRef = useRef(0);
   const cancelledRef = useRef(false);
+  const slideStartXRef = useRef<number | null>(null);
+
+  const onSendAudioRef = useRef(onSendAudio);
+  useEffect(() => {
+    onSendAudioRef.current = onSendAudio;
+  }, [onSendAudio]);
+
+  const onCancelRef = useRef(onCancel);
+  useEffect(() => {
+    onCancelRef.current = onCancel;
+  }, [onCancel]);
 
   useEffect(() => {
     elapsedRef.current = elapsedSec;
@@ -79,6 +93,7 @@ export const VoiceRecorderBar: React.FC<VoiceRecorderBarProps> = ({
     let active = true;
     let timer: ReturnType<typeof setInterval> | null = null;
     let fallbackWaveTimer: ReturnType<typeof setInterval> | null = null;
+    cancelledRef.current = false;
 
     const startRecording = async () => {
       if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia) {
@@ -88,7 +103,7 @@ export const VoiceRecorderBar: React.FC<VoiceRecorderBarProps> = ({
 
       try {
         const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-        if (!active) {
+        if (!active || cancelledRef.current) {
           stream.getTracks().forEach((t) => t.stop());
           return;
         }
@@ -185,7 +200,7 @@ export const VoiceRecorderBar: React.FC<VoiceRecorderBarProps> = ({
           if (blob.size > 0) {
             setIsSending(true);
             try {
-              await onSendAudio(blob, Math.max(1, elapsedRef.current));
+              await onSendAudioRef.current(blob, Math.max(1, elapsedRef.current));
             } finally {
               setIsSending(false);
             }
@@ -194,6 +209,7 @@ export const VoiceRecorderBar: React.FC<VoiceRecorderBarProps> = ({
 
         recorder.start(250);
         setIsRecording(true);
+        triggerHaptic('selection');
 
         timer = setInterval(() => {
           setElapsedSec((prev) => {
@@ -233,10 +249,12 @@ export const VoiceRecorderBar: React.FC<VoiceRecorderBarProps> = ({
         streamRef.current.getTracks().forEach((t) => t.stop());
       }
     };
-  }, [onSendAudio]);
+  }, []);
 
   const handleCancel = () => {
+    if (cancelledRef.current) return;
     cancelledRef.current = true;
+    triggerHaptic('warning');
     cleanupAudioAnalyser();
     if (mediaRecorderRef.current && mediaRecorderRef.current.state === 'recording') {
       try {
@@ -248,25 +266,77 @@ export const VoiceRecorderBar: React.FC<VoiceRecorderBarProps> = ({
     if (streamRef.current) {
       streamRef.current.getTracks().forEach((t) => t.stop());
     }
-    onCancel();
+    onCancelRef.current();
   };
 
   const handleFinishAndSend = () => {
     cancelledRef.current = false;
+    triggerHaptic('success');
     cleanupAudioAnalyser();
     if (mediaRecorderRef.current && mediaRecorderRef.current.state === 'recording') {
       mediaRecorderRef.current.stop();
     }
   };
 
+  const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (isSending) return;
+    const target = e.target as HTMLElement | null;
+    if (target?.closest('button')) return;
+    slideStartXRef.current = e.clientX;
+    setSlideOffsetX(0);
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      // ignore in synthetic environments
+    }
+  };
+
+  const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (slideStartXRef.current === null || isSending) return;
+    const dx = e.clientX - slideStartXRef.current;
+    if (dx < 0) {
+      const clamped = Math.max(-130, dx);
+      setSlideOffsetX(clamped);
+      if (dx <= SLIDE_CANCEL_THRESHOLD_PX) {
+        slideStartXRef.current = null;
+        setSlideOffsetX(0);
+        try {
+          if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+            e.currentTarget.releasePointerCapture(e.pointerId);
+          }
+        } catch {
+          // ignore
+        }
+        handleCancel();
+      }
+    } else {
+      setSlideOffsetX(0);
+    }
+  };
+
+  const handlePointerEnd = (e: React.PointerEvent<HTMLDivElement>) => {
+    slideStartXRef.current = null;
+    setSlideOffsetX(0);
+    try {
+      if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+        e.currentTarget.releasePointerCapture(e.pointerId);
+      }
+    } catch {
+      // ignore
+    }
+  };
+
   if (error) {
     return (
-      <div className="flex items-center justify-between gap-3 rounded-2xl bg-red-50 px-4 py-2.5 text-xs font-medium text-red-700 border border-red-200/80">
+      <div className="flex items-center justify-between gap-3 rounded-2xl bg-[#FDECEB] px-4 py-2.5 text-xs font-medium text-[#C94237] border border-[#E05A4F]/25">
         <span className="truncate">{error}</span>
         <button
           type="button"
-          onClick={onCancel}
-          className="shrink-0 rounded-full px-3 py-1 text-xs font-semibold text-red-700 hover:bg-red-100 transition-colors"
+          onClick={() => {
+            triggerHaptic('selection');
+            onCancelRef.current();
+          }}
+          className="shrink-0 rounded-full px-3 py-1 text-xs font-semibold text-[#C94237] hover:bg-[#E05A4F]/15 active:scale-[0.97] transition-all"
         >
           Fechar
         </button>
@@ -275,28 +345,43 @@ export const VoiceRecorderBar: React.FC<VoiceRecorderBarProps> = ({
   }
 
   return (
-    <div className="flex items-center gap-2.5 rounded-full bg-[#F3F5F8] px-3 py-1.5 border border-slate-200/80">
+    <div
+      onPointerDown={handlePointerDown}
+      onPointerMove={handlePointerMove}
+      onPointerUp={handlePointerEnd}
+      onPointerCancel={handlePointerEnd}
+      className="flex items-center gap-2 rounded-full bg-[#F3F5F8] px-2.5 py-1.5 border border-[#E8E8ED] touch-pan-y select-none"
+      style={
+        slideOffsetX !== 0
+          ? {
+              transform: `translateX(${slideOffsetX * 0.4}px)`,
+              opacity: Math.max(0.45, 1 + slideOffsetX / 160),
+              transition: 'none',
+            }
+          : { transition: 'transform 180ms ease-out, opacity 180ms ease-out' }
+      }
+    >
       <button
         type="button"
         onClick={handleCancel}
         disabled={isSending}
         aria-label="Cancelar gravação de voz"
-        className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-slate-500 hover:bg-slate-200/80 hover:text-red-600 transition-colors"
+        className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-[#6E6E73] hover:bg-[#E8E8ED] hover:text-[#E05A4F] active:scale-[0.97] transition-all"
       >
-        <Trash2 className="h-4.5 w-4.5" />
+        <SigreIcon name="delete" size={18} />
       </button>
 
-      <div className="flex flex-1 items-center gap-2.5 min-w-0">
+      <div className="flex flex-1 items-center gap-2 min-w-0">
         <span
           className="flex h-2.5 w-2.5 shrink-0 rounded-full animate-pulse"
           style={{ backgroundColor: accentColor }}
         />
-        <span className="text-xs font-bold tabular-nums text-slate-800">
+        <span className="text-xs font-bold tabular-nums text-[#1E2024]">
           {formatDuration(elapsedSec)}
         </span>
         <div
           aria-hidden="true"
-          className="flex flex-1 items-center gap-[3px] h-6 overflow-hidden"
+          className="flex flex-1 items-center gap-[3px] h-6 overflow-hidden min-w-[44px]"
         >
           {waveLevels.map((height, idx) => (
             <span
@@ -310,8 +395,8 @@ export const VoiceRecorderBar: React.FC<VoiceRecorderBarProps> = ({
             />
           ))}
         </div>
-        <span className="hidden sm:inline text-[11px] font-medium text-slate-400 tabular-nums">
-          / 02:00
+        <span className="shrink-0 text-[11px] font-medium text-[#6E6E73] whitespace-nowrap">
+          ← Deslize para cancelar
         </span>
       </div>
 
@@ -320,10 +405,14 @@ export const VoiceRecorderBar: React.FC<VoiceRecorderBarProps> = ({
         onClick={handleFinishAndSend}
         disabled={!isRecording || isSending}
         aria-label="Enviar mensagem de voz"
-        className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-white shadow-sm transition-transform active:scale-95 disabled:opacity-50"
+        className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-white shadow-[var(--shadow-soft-pill)] transition-transform active:scale-[0.97] disabled:opacity-50"
         style={{ backgroundColor: accentColor }}
       >
-        {isSending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
+        {isSending ? (
+          <SigreIcon name="progress_activity" size={16} spinning />
+        ) : (
+          <SigreIcon name="send" size={16} />
+        )}
       </button>
     </div>
   );
@@ -343,6 +432,8 @@ export const VoiceMessagePlayer: React.FC<VoiceMessagePlayerProps> = ({
   isOwn,
 }) => {
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  const waveformRef = useRef<HTMLDivElement | null>(null);
+  const isScrubbingRef = useRef(false);
   const [isPlaying, setIsPlaying] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
   const [totalDuration, setTotalDuration] = useState(durationSec);
@@ -385,6 +476,7 @@ export const VoiceMessagePlayer: React.FC<VoiceMessagePlayerProps> = ({
   const togglePlay = async () => {
     const audio = audioRef.current;
     if (!audio) return;
+    triggerHaptic('selection');
     if (isPlaying) {
       audio.pause();
     } else {
@@ -398,6 +490,7 @@ export const VoiceMessagePlayer: React.FC<VoiceMessagePlayerProps> = ({
   };
 
   const toggleSpeed = () => {
+    triggerHaptic('selection');
     const next: 1 | 1.5 = playbackRate === 1 ? 1.5 : 1;
     setPlaybackRate(next);
     if (audioRef.current) {
@@ -414,6 +507,19 @@ export const VoiceMessagePlayer: React.FC<VoiceMessagePlayerProps> = ({
     setCurrentTime(targetTime);
   };
 
+  const seekAtClientX = (clientX: number) => {
+    const audio = audioRef.current;
+    const track = waveformRef.current;
+    const dur = totalDuration || durationSec || 1;
+    if (!audio || !track || !Number.isFinite(dur) || dur <= 0) return;
+    const rect = track.getBoundingClientRect();
+    if (rect.width <= 0) return;
+    const ratio = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
+    const targetTime = ratio * dur;
+    audio.currentTime = targetTime;
+    setCurrentTime(targetTime);
+  };
+
   const progressRatio = totalDuration > 0 ? Math.min(1, currentTime / totalDuration) : 0;
   const activeBarCount = Math.round(progressRatio * bars.length);
 
@@ -425,24 +531,44 @@ export const VoiceMessagePlayer: React.FC<VoiceMessagePlayerProps> = ({
         type="button"
         onClick={togglePlay}
         aria-label={isPlaying ? 'Pausar áudio' : 'Reproduzir áudio'}
-        className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition-transform active:scale-95 ${
+        className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition-transform active:scale-[0.97] ${
           isOwn
             ? 'bg-white/20 text-white hover:bg-white/30'
-            : 'bg-[#E05A4F] text-white hover:bg-[#cf4c41]'
+            : 'bg-[#E05A4F] text-white hover:bg-[#C94237]'
         }`}
       >
         {isPlaying ? (
-          <svg viewBox="0 0 24 24" className="h-4 w-4 fill-current" aria-hidden="true">
-            <rect x="6" y="4" width="4" height="16" rx="1.5" />
-            <rect x="14" y="4" width="4" height="16" rx="1.5" />
-          </svg>
+          <SigreIcon name="pause" size={16} filled />
         ) : (
-          <Play className="h-4 w-4 fill-current ml-0.5" />
+          <SigreIcon name="play_arrow" size={16} filled className="ml-0.5" />
         )}
       </button>
 
       <div className="flex flex-1 flex-col gap-1 min-w-0">
-        <div className="flex items-center gap-[2.5px] h-7 cursor-pointer">
+        <div
+          ref={waveformRef}
+          onPointerDown={(e) => {
+            isScrubbingRef.current = true;
+            triggerHaptic('selection');
+            try {
+              e.currentTarget.setPointerCapture(e.pointerId);
+            } catch {
+              // ignore in synthetic tests
+            }
+            seekAtClientX(e.clientX);
+          }}
+          onPointerMove={(e) => {
+            if (!isScrubbingRef.current) return;
+            seekAtClientX(e.clientX);
+          }}
+          onPointerUp={() => {
+            isScrubbingRef.current = false;
+          }}
+          onPointerCancel={() => {
+            isScrubbingRef.current = false;
+          }}
+          className="flex items-center gap-[2.5px] h-7 cursor-pointer touch-none select-none"
+        >
           {bars.map((h, i) => {
             const filled = i < activeBarCount;
             return (
@@ -461,7 +587,7 @@ export const VoiceMessagePlayer: React.FC<VoiceMessagePlayerProps> = ({
                         : 'bg-white/40'
                       : filled
                         ? 'bg-[#E05A4F]'
-                        : 'bg-slate-300'
+                        : 'bg-[#E8E8ED]'
                   }`}
                   style={{ height: `${h}%` }}
                 />
@@ -471,7 +597,7 @@ export const VoiceMessagePlayer: React.FC<VoiceMessagePlayerProps> = ({
         </div>
 
         <div className="flex items-center justify-between text-[11px] font-medium tabular-nums">
-          <span className={isOwn ? 'text-white/85' : 'text-slate-500'}>
+          <span className={isOwn ? 'text-white/85' : 'text-[#6E6E73]'}>
             {isPlaying || currentTime > 0
               ? formatDuration(currentTime)
               : formatDuration(totalDuration || durationSec)}
@@ -479,10 +605,11 @@ export const VoiceMessagePlayer: React.FC<VoiceMessagePlayerProps> = ({
           <button
             type="button"
             onClick={toggleSpeed}
-            className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold transition-colors ${
+            aria-label={`Velocidade de reprodução ${playbackRate}x`}
+            className={`inline-flex items-center justify-center min-h-[36px] min-w-[44px] rounded-full px-2 py-1 text-[10px] font-bold transition-all active:scale-[0.97] ${
               isOwn
                 ? 'bg-white/20 text-white hover:bg-white/30'
-                : 'bg-slate-200/80 text-slate-700 hover:bg-slate-300/80'
+                : 'bg-[#FFFFFF] text-[#383B42] border border-[#E8E8ED] hover:bg-[#E8E8ED]'
             }`}
           >
             {playbackRate}x
@@ -490,7 +617,11 @@ export const VoiceMessagePlayer: React.FC<VoiceMessagePlayerProps> = ({
         </div>
       </div>
 
-      <Mic className={`h-3.5 w-3.5 shrink-0 ${isOwn ? 'text-white/70' : 'text-slate-400'}`} />
+      <SigreIcon
+        name="mic"
+        size={14}
+        className={`shrink-0 ${isOwn ? 'text-white/70' : 'text-[#6E6E73]'}`}
+      />
     </div>
   );
 };

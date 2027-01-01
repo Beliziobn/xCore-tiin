@@ -595,7 +595,7 @@ export const QuickServicesView: React.FC<QuickServicesViewProps> = ({
         </header>
 
         <main className="max-w-xl mx-auto px-5 py-16 text-center space-y-6">
-          <div className="w-14 h-14 rounded-full bg-[#fff3f1] text-[#f75142] flex items-center justify-center mx-auto">
+          <div className="w-14 h-14 rounded-full bg-[#FDECEB] text-[#E05A4F] flex items-center justify-center mx-auto">
             <CheckCircle2 className="w-7 h-7" />
           </div>
 
@@ -627,7 +627,7 @@ export const QuickServicesView: React.FC<QuickServicesViewProps> = ({
             </div>
             <div className="flex items-center justify-between">
               <span className="text-[#6E6E73]">Estado</span>
-              <span className="font-semibold text-[#f75142]">Recebido</span>
+              <span className="font-semibold text-[#E05A4F]">Recebido</span>
             </div>
           </div>
 
@@ -635,7 +635,7 @@ export const QuickServicesView: React.FC<QuickServicesViewProps> = ({
             <button
               type="button"
               onClick={() => void handleDownloadPdf()}
-              className="inline-flex items-center gap-2 h-11 px-6 rounded-full bg-[#f75142] hover:bg-[#e14334] text-white text-sm font-semibold transition-colors cursor-pointer"
+              className="inline-flex items-center gap-2 h-11 px-6 rounded-full bg-[#E05A4F] hover:bg-[#C94237] text-white text-sm font-semibold transition-colors cursor-pointer"
             >
               <FileDown className="w-4 h-4" />
               <span>Descarregar comprovativo PDF</span>
@@ -664,7 +664,7 @@ export const QuickServicesView: React.FC<QuickServicesViewProps> = ({
       activeService === 'efectividade' ? 'Declaração de Efectividade' : 'Declaração de Serviço';
     const inputClass = (field: string) =>
       `w-full h-10 px-3.5 rounded-xl bg-[#F5F5F7] text-sm text-[#232529] placeholder:text-[#8E8E93] border transition-colors focus:outline-none focus:bg-white ${
-        fieldErrors[field] ? 'border-[#f75142]' : 'border-transparent focus:border-[#f75142]/45'
+        fieldErrors[field] ? 'border-[#E05A4F]' : 'border-transparent focus:border-[#E05A4F]/45'
       }`;
 
     return (
@@ -711,7 +711,7 @@ export const QuickServicesView: React.FC<QuickServicesViewProps> = ({
                     placeholder="Ex.: António José Manuel"
                     className={inputClass('fullName')}
                   />
-                  {fieldErrors.fullName && <p className="text-[11px] text-[#c83a2d]">{fieldErrors.fullName}</p>}
+                  {fieldErrors.fullName && <p className="text-[11px] text-[#C94237]">{fieldErrors.fullName}</p>}
                 </div>
 
                 <div className="grid grid-cols-2 gap-2">
@@ -748,7 +748,7 @@ export const QuickServicesView: React.FC<QuickServicesViewProps> = ({
                     className={inputClass('phone')}
                   />
                   {fieldErrors.phone ? (
-                    <p className="text-[11px] text-[#c83a2d]">{fieldErrors.phone}</p>
+                    <p className="text-[11px] text-[#C94237]">{fieldErrors.phone}</p>
                   ) : (
                     <AngolaPhoneLiveGuide
                       value={form.phone}
@@ -772,7 +772,7 @@ export const QuickServicesView: React.FC<QuickServicesViewProps> = ({
                     placeholder="exemplo@dominio.ao"
                     className={inputClass('email')}
                   />
-                  {fieldErrors.email && <p className="text-[11px] text-[#c83a2d]">{fieldErrors.email}</p>}
+                  {fieldErrors.email && <p className="text-[11px] text-[#C94237]">{fieldErrors.email}</p>}
                   <EmailLiveGuide
                     value={form.email}
                     onApplySuggestion={(nextEmail) => updateField('email', nextEmail)}
@@ -797,7 +797,7 @@ export const QuickServicesView: React.FC<QuickServicesViewProps> = ({
                             isDone
                               ? 'bg-[#232529] text-white'
                               : isActive
-                              ? 'bg-[#f75142] text-white'
+                              ? 'bg-[#E05A4F] text-white'
                               : 'bg-[#F2F2F7] text-[#6E6E73]'
                           }`}
                         >
@@ -824,7 +824,7 @@ export const QuickServicesView: React.FC<QuickServicesViewProps> = ({
                 className="space-y-5"
               >
                   <div>
-                    <p className="text-[11px] font-bold text-[#f75142] uppercase tracking-wider">
+                    <p className="text-[11px] font-bold text-[#E05A4F] uppercase tracking-wider">
                       Etapa {step} de 4
                     </p>
                     <h2 className="text-lg font-bold text-[#232529] mt-0.5">
@@ -861,7 +861,7 @@ export const QuickServicesView: React.FC<QuickServicesViewProps> = ({
                           onBlur={() => markFieldTouched('birthDate')}
                           className={inputClass('birthDate')}
                         />
-                        {fieldErrors.birthDate && <p className="text-[11px] text-[#c83a2d]">{fieldErrors.birthDate}</p>}
+                        {fieldErrors.birthDate && <p className="text-[11px] text-[#C94237]">{fieldErrors.birthDate}</p>}
                       </div>
                       <div className="space-y-1">
                         <label className="text-xs font-semibold text-[#232529]">Estado civil</label>
@@ -910,7 +910,7 @@ export const QuickServicesView: React.FC<QuickServicesViewProps> = ({
                           placeholder="000000000LA000"
                           className={inputClass('biNumber')}
                         />
-                        {fieldErrors.biNumber && <p className="text-[11px] text-[#c83a2d]">{fieldErrors.biNumber}</p>}
+                        {fieldErrors.biNumber && <p className="text-[11px] text-[#C94237]">{fieldErrors.biNumber}</p>}
                       </div>
                       <div className="space-y-1">
                         <label className="text-xs font-semibold text-[#232529]">Data de emissão do BI</label>
@@ -921,7 +921,7 @@ export const QuickServicesView: React.FC<QuickServicesViewProps> = ({
                           onBlur={() => markFieldTouched('biIssueDate')}
                           className={inputClass('biIssueDate')}
                         />
-                        {fieldErrors.biIssueDate && <p className="text-[11px] text-[#c83a2d]">{fieldErrors.biIssueDate}</p>}
+                        {fieldErrors.biIssueDate && <p className="text-[11px] text-[#C94237]">{fieldErrors.biIssueDate}</p>}
                       </div>
                       <div className="space-y-1">
                         <label className="text-xs font-semibold text-[#232529]">Número de agente</label>
@@ -1005,7 +1005,7 @@ export const QuickServicesView: React.FC<QuickServicesViewProps> = ({
                           ))}
                         </datalist>
                         {fieldErrors.placementSchool && (
-                          <p className="text-[11px] text-[#c83a2d]">{fieldErrors.placementSchool}</p>
+                          <p className="text-[11px] text-[#C94237]">{fieldErrors.placementSchool}</p>
                         )}
                       </div>
                     </div>
@@ -1031,7 +1031,7 @@ export const QuickServicesView: React.FC<QuickServicesViewProps> = ({
                             <option key={b} value={b} />
                           ))}
                         </datalist>
-                        {fieldErrors.bank && <p className="text-[11px] text-[#c83a2d]">{fieldErrors.bank}</p>}
+                        {fieldErrors.bank && <p className="text-[11px] text-[#C94237]">{fieldErrors.bank}</p>}
                       </div>
                       <div className="space-y-1">
                         <label className="text-xs font-semibold text-[#232529]">
@@ -1046,7 +1046,7 @@ export const QuickServicesView: React.FC<QuickServicesViewProps> = ({
                           className={inputClass('bankAccount')}
                         />
                         {fieldErrors.bankAccount && (
-                          <p className="text-[11px] text-[#c83a2d]">{fieldErrors.bankAccount}</p>
+                          <p className="text-[11px] text-[#C94237]">{fieldErrors.bankAccount}</p>
                         )}
                       </div>
                       <div className="space-y-1">
@@ -1067,7 +1067,7 @@ export const QuickServicesView: React.FC<QuickServicesViewProps> = ({
                           className={`${inputClass('netSalary')} tabular-nums`}
                         />
                         {fieldErrors.netSalary ? (
-                          <p className="text-[11px] text-[#c83a2d]">{fieldErrors.netSalary}</p>
+                          <p className="text-[11px] text-[#C94237]">{fieldErrors.netSalary}</p>
                         ) : (
                           <SalaryKzLiveGuide
                             value={form.netSalary}
@@ -1102,7 +1102,7 @@ export const QuickServicesView: React.FC<QuickServicesViewProps> = ({
                           value={form.purpose}
                           onSelect={(text) => updateField('purpose', text)}
                         />
-                        {fieldErrors.purpose && <p className="text-[11px] text-[#c83a2d]">{fieldErrors.purpose}</p>}
+                        {fieldErrors.purpose && <p className="text-[11px] text-[#C94237]">{fieldErrors.purpose}</p>}
                       </div>
                       <div className="space-y-1">
                         <label className="text-xs font-semibold text-[#232529]">Local de emissão *</label>
@@ -1114,7 +1114,7 @@ export const QuickServicesView: React.FC<QuickServicesViewProps> = ({
                           className={inputClass('issuePlace')}
                         />
                         {fieldErrors.issuePlace && (
-                          <p className="text-[11px] text-[#c83a2d]">{fieldErrors.issuePlace}</p>
+                          <p className="text-[11px] text-[#C94237]">{fieldErrors.issuePlace}</p>
                         )}
                       </div>
                       <div className="space-y-1">
@@ -1127,7 +1127,7 @@ export const QuickServicesView: React.FC<QuickServicesViewProps> = ({
                           className={inputClass('issueDate')}
                         />
                         {fieldErrors.issueDate && (
-                          <p className="text-[11px] text-[#c83a2d]">{fieldErrors.issueDate}</p>
+                          <p className="text-[11px] text-[#C94237]">{fieldErrors.issueDate}</p>
                         )}
                       </div>
                       <div className="space-y-1 sm:col-span-2">
@@ -1137,7 +1137,7 @@ export const QuickServicesView: React.FC<QuickServicesViewProps> = ({
                           value={form.observations}
                           onChange={(e) => updateField('observations', e.target.value)}
                           placeholder="Informação complementar para a DME"
-                          className="w-full p-3.5 rounded-xl bg-[#F5F5F7] text-sm text-[#232529] placeholder:text-[#8E8E93] focus:outline-none focus:bg-white focus:ring-1 focus:ring-[#f75142]/45"
+                          className="w-full p-3.5 rounded-xl bg-[#F5F5F7] text-sm text-[#232529] placeholder:text-[#8E8E93] focus:outline-none focus:bg-white focus:ring-1 focus:ring-[#E05A4F]/45"
                         />
                       </div>
                     </div>
@@ -1145,7 +1145,7 @@ export const QuickServicesView: React.FC<QuickServicesViewProps> = ({
               </div>
 
               {submitError && (
-                <div className="px-3.5 py-2.5 rounded-xl bg-[#fff3f1] border border-[#f75142]/25 text-xs text-[#c83a2d]">
+                <div className="px-3.5 py-2.5 rounded-xl bg-[#FDECEB] border border-[#E05A4F]/25 text-xs text-[#C94237]">
                   {submitError}
                 </div>
               )}
@@ -1174,7 +1174,7 @@ export const QuickServicesView: React.FC<QuickServicesViewProps> = ({
                   <button
                     type="submit"
                     disabled={submitting}
-                    className="inline-flex items-center gap-2 h-10 px-6 rounded-full bg-[#f75142] hover:bg-[#e14334] text-white text-xs sm:text-sm font-semibold disabled:opacity-60 cursor-pointer"
+                    className="inline-flex items-center gap-2 h-10 px-6 rounded-full bg-[#E05A4F] hover:bg-[#C94237] text-white text-xs sm:text-sm font-semibold disabled:opacity-60 cursor-pointer"
                   >
                     {submitting && <Loader2 className="w-4 h-4 animate-spin" />}
                     <span>{submitting ? 'A enviar...' : 'Submeter pedido'}</span>
@@ -1251,7 +1251,7 @@ export const QuickServicesView: React.FC<QuickServicesViewProps> = ({
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Pesquisar serviços ou códigos"
-                className="w-full h-11 pl-11 pr-9 rounded-2xl border border-black/[0.08] bg-white text-sm text-[#232529] placeholder:text-[#8E8E93] focus:outline-none focus:border-[#f75142]/45 transition-colors"
+                className="w-full h-11 pl-11 pr-9 rounded-2xl border border-black/[0.08] bg-white text-sm text-[#232529] placeholder:text-[#8E8E93] focus:outline-none focus:border-[#E05A4F]/45 transition-colors"
               />
               {searchQuery && (
                 <button
@@ -1310,7 +1310,7 @@ export const QuickServicesView: React.FC<QuickServicesViewProps> = ({
                         >
                           <Star
                             className={`w-4 h-4 transition-colors ${
-                              isFav ? 'text-[#f75142] fill-[#f75142]' : 'text-[#8E8E93]'
+                              isFav ? 'text-[#E05A4F] fill-[#E05A4F]' : 'text-[#8E8E93]'
                             }`}
                           />
                         </button>

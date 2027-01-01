@@ -21,6 +21,7 @@ const DirectorRegistrationModal = lazyWithChunkRetry(loadDirectorRegistrationMod
 const RoomRegistrationModal = lazyWithChunkRetry(loadRoomRegistrationModal);
 const TurmaStudentListPdfModal = lazyWithChunkRetry(loadTurmaStudentListPdfModal);
 import { StatCardItem } from '../../StatCardItem';
+import { useSaveFeedback } from '../../ui/SaveFeedbackProvider';
 import { MAX_TURMA_CAPACITY } from '../../../data/classesConfig';
 import {
   getDisciplinasForClass,
@@ -112,7 +113,7 @@ export const DirectorClassesPage: React.FC<DirectorClassesPageProps> = React.mem
   const [isPdfModalOpen, setIsPdfModalOpen] = useState(false);
   const [pdfModalClass, setPdfModalClass] = useState<string>('');
   const [pdfModalTurma, setPdfModalTurma] = useState<string>('');
-  const [redefineToast, setRedefineToast] = useState<string | null>(null);
+  const { notifySuccess, notifyWarning, notifyError } = useSaveFeedback();
 
   const [rawTeachers, setRawTeachers] = useState<DirectorTeacher[]>(() => {
     try {
@@ -323,10 +324,9 @@ export const DirectorClassesPage: React.FC<DirectorClassesPageProps> = React.mem
     if (!isUnassigning && !chosenTeacher) return;
 
     if (chosenTeacher && isSubdirectorOrNonTeachingRole(chosenTeacher)) {
-      setRedefineToast(
-        `Ação não permitida: "${chosenTeacher.name}" exerce cargo de Subdirector(a) de Escola e não pode receber atribuição de turma.`
+      notifyWarning(
+        `Atribuição bloqueada: "${chosenTeacher.name}" exerce cargo de Subdirector(a) de Escola e não pode assumir regência de turma.`
       );
-      setTimeout(() => setRedefineToast(null), 4000);
       return;
     }
 
@@ -414,12 +414,11 @@ export const DirectorClassesPage: React.FC<DirectorClassesPageProps> = React.mem
       // ignore structure sync error
     }
 
-    setRedefineToast(
+    notifySuccess(
       isUnassigning
         ? `Turma ${params.gradeClass} (${params.turma}) desvinculada e disponível para atribuição.`
-        : `Turma ${params.gradeClass} (${params.turma}) atribuída exclusivamente ao(à) Prof. ${chosenTeacher!.name}!`
+        : `Turma ${params.gradeClass} (${params.turma}) atribuída exclusivamente ao(à) Prof. ${chosenTeacher!.name}.`
     );
-    setTimeout(() => setRedefineToast(null), 4000);
   };
 
   // Filtered classes
@@ -796,7 +795,9 @@ export const DirectorClassesPage: React.FC<DirectorClassesPageProps> = React.mem
     void saveClassToFirestore(savedClassRecord).then((res) => {
       if (!res.ok) {
         console.error('[DirectorClassesPage] Erro ao gravar classe na base de dados:', res.error);
-        setRedefineToast(res.error || 'Erro ao guardar classe na base de dados.');
+        notifyError(
+          res.error || 'Não foi possível concluir o envio agora — os seus dados locais permanecem seguros.'
+        );
       }
     }).catch((err) => {
       console.error('[DirectorClassesPage] Erro ao gravar classe na base de dados:', err);
@@ -833,12 +834,11 @@ export const DirectorClassesPage: React.FC<DirectorClassesPageProps> = React.mem
     }
 
     setSelectedClassId(targetClassId);
-    setRedefineToast(`${normClassName} (${normTurma}) registada e sincronizada com Minhas Salas.`);
-    setTimeout(() => setRedefineToast(null), 4000);
+    notifySuccess(`${normClassName} (${normTurma}) registada e sincronizada com Minhas Salas.`);
   };
 
   return (
-    <div id="director-classes-page" className="w-full min-h-screen bg-[#FFFFFF] md:bg-[#FFFFFF]">
+    <div id="director-classes-page" className="w-full min-h-screen bg-[var(--sigre-bg)]">
       {/* Hero: "Minhas Classes" matching 20.png */}
       <Hero
         onOpenGetStarted={onOpenGetStarted}
@@ -849,21 +849,6 @@ export const DirectorClassesPage: React.FC<DirectorClassesPageProps> = React.mem
 
       {/* Main Content Area */}
       <div className="max-w-6xl mx-auto px-4 sm:px-6 py-5 sm:py-8 md:py-12">
-        {redefineToast && (
-          <div className="mb-5 sm:mb-6 p-3.5 sm:p-4 bg-[#E05A4F] max-md:bg-[#E05A4F] text-white rounded-[16px] md:rounded-[20px] shadow-[var(--shadow-soft-card)] flex flex-wrap sm:flex-nowrap items-start sm:items-center justify-between gap-2 animate-in fade-in">
-            <div className="flex items-start sm:items-center gap-2.5 min-w-0">
-              <CheckCircle2 className="w-4 h-4 text-white shrink-0 mt-0.5 sm:mt-0" />
-              <span className="text-xs sm:text-sm font-semibold text-white break-words">{redefineToast}</span>
-            </div>
-            <button
-              type="button"
-              onClick={() => setRedefineToast(null)}
-              className="text-xs font-semibold text-white/85 hover:text-white shrink-0 cursor-pointer"
-            >
-              Fechar
-            </button>
-          </div>
-        )}
         {/* Filter Bar */}
         <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3 sm:gap-4 mb-5 md:mb-8 bg-white p-4 sm:p-5 rounded-[16px] md:rounded-[28px] border border-[#E1E3E8] md:border-0 shadow-none md:shadow-[var(--shadow-soft-card)] md:ring-1 md:ring-[#232529]/[0.04]">
           {/* Mobile: Slideable Cycle Filter Chips */}
@@ -1082,7 +1067,7 @@ export const DirectorClassesPage: React.FC<DirectorClassesPageProps> = React.mem
               onClick={() => setSelectedClassId(c.id)}
               className={`text-xs px-4 py-1.5 rounded-full font-semibold transition-all whitespace-nowrap cursor-pointer ${
                 currentClass?.id === c.id
-                  ? 'bg-[#E05A4F] text-white shadow-[0_4px_12px_-3px_rgba(247,81,66,0.3)]'
+                  ? 'bg-[#E05A4F] text-white shadow-[0_4px_12px_-3px_rgba(224, 90, 79,0.3)]'
                   : 'bg-white text-[#383B42] ring-1 ring-[#E8E8ED] hover:bg-[#F3F5F8]'
               }`}
             >
@@ -1532,8 +1517,7 @@ export const DirectorClassesPage: React.FC<DirectorClassesPageProps> = React.mem
             currentUser={currentUser}
             onSuccess={() => {
               setClassesList(safeArray<DirectorClass>(getOrInitializeSchoolClasses(schoolName)));
-              setRedefineToast(`${editingRealTurma.classe} (${editingRealTurma.nome}) actualizada com sucesso.`);
-              setTimeout(() => setRedefineToast(null), 4000);
+              notifySuccess(`${editingRealTurma.classe} (${editingRealTurma.nome}) actualizada e protegida no SIGRE.`);
             }}
           />
         )}
@@ -1564,8 +1548,7 @@ export const DirectorClassesPage: React.FC<DirectorClassesPageProps> = React.mem
               if (Array.isArray(parsed)) setRawTeachers(parsed);
             }
           } catch {}
-          setRedefineToast(`${info.classe} (${info.turmaName}) apagada com sucesso.`);
-          setTimeout(() => setRedefineToast(null), 4500);
+          notifySuccess(`${info.classe} (${info.turmaName}) removida da estrutura escolar.`);
         }}
       />
     </div>

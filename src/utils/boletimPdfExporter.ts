@@ -17,8 +17,10 @@ import {
 /**
  * Helper to lazily load and obtain the jsPDF constructor on demand
  */
+import { loadJsPdfSafe, loadHtmlToImageSafe } from './safeDynamicImport';
+
 async function getJsPDFConstructor(): Promise<any> {
-  const mod: any = await import('jspdf');
+  const mod: any = await loadJsPdfSafe();
   const jsPDF = mod?.jsPDF || mod?.default || mod;
   if (typeof jsPDF?.jsPDF === 'function') return jsPDF.jsPDF;
   if (typeof jsPDF === 'function') return jsPDF;
@@ -81,7 +83,7 @@ export async function exportBoletimToPDF(
         // Load image conversion, html-to-image, and jsPDF in parallel (eliminates sequential waterfall)
         const [, htmlToImageMod, Ctor] = await Promise.all([
           prepareImagesInClone(clone),
-          import('html-to-image'),
+          loadHtmlToImageSafe(),
           getJsPDFConstructor(),
         ]);
         await new Promise((r) => requestAnimationFrame(() => r(null)));

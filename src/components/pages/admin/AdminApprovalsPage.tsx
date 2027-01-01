@@ -31,6 +31,7 @@ import { SigreIcon } from '../../ui/SigreIcon';
 import { SigreCheckbox } from '../../ui/SigreCheckbox';
 import { SigreAutoTextarea } from '../../ui/SigreAutoTextarea';
 import { ModalShell } from '../../ui/SigrePrimitives';
+import { useSaveFeedback } from '../../ui/SaveFeedbackProvider';
 import { formatAngolaPhoneDisplay, formatDateTimeNoSeconds } from '../../ui/ValidatedField';
 import { MobileFilterChips, NativeBottomSheet } from '../../mobile-native';
 import { safeArray } from '../../../utils/gradeDataSanitizer';
@@ -62,6 +63,7 @@ export const AdminApprovalsPage: React.FC<AdminApprovalsPageProps> = ({
   onAddTeacherGlobal,
   showToast,
 }) => {
+  const { notifySuccess, notifyWarning } = useSaveFeedback();
   const [activeAdminSection, setActiveAdminSection] = useState<'approvals' | 'absence_reports'>('approvals');
   const [pendingAbsenceReportsCount, setPendingAbsenceReportsCount] = useState<number>(
     () => getStoredAbsenceReports().filter((r) => r.status === 'submetido').length
@@ -771,8 +773,12 @@ export const AdminApprovalsPage: React.FC<AdminApprovalsPageProps> = ({
           onAddTeacherGlobal(teacherEntry);
         }
 
-        const notify = showToast || alert;
-        notify(`Registo de "${updated.fullName}" (${updated.roleRequested || 'Quadros DME'}) homologado e sincronizado na nuvem com sucesso!`);
+        const approvedMsg = `Registo de "${updated.fullName}" (${updated.roleRequested || 'Quadros DME'}) homologado e protegido no SIGRE.`;
+        if (showToast) {
+          showToast(approvedMsg);
+        } else {
+          notifySuccess(approvedMsg);
+        }
       }
     } finally {
       setIsSubmitting(false);
@@ -798,12 +804,14 @@ export const AdminApprovalsPage: React.FC<AdminApprovalsPageProps> = ({
       const res = await rejectApplicationAsync(appToReject.id, rejectReason.trim(), adminName);
       if (res.success) {
         refreshLocalApplications();
-        const notify = showToast || alert;
-        notify(
-          wasApproved
-            ? `Homologação de "${appToReject.fullName}" invalidada. A conta encontra-se agora inactiva (acesso suspenso mesmo com credenciais).`
-            : `Inscrição de "${appToReject.fullName}" indeferida e conta marcada como inactiva.`
-        );
+        const rejectMsg = wasApproved
+          ? `Homologação de "${appToReject.fullName}" invalidada. A conta encontra-se agora inactiva (acesso suspenso mesmo com credenciais).`
+          : `Inscrição de "${appToReject.fullName}" indeferida e conta marcada como inactiva.`;
+        if (showToast) {
+          showToast(rejectMsg);
+        } else {
+          notifyWarning(rejectMsg);
+        }
       }
     } finally {
       setIsSubmitting(false);
@@ -813,7 +821,7 @@ export const AdminApprovalsPage: React.FC<AdminApprovalsPageProps> = ({
   };
 
   return (
-    <div id="admin-approvals-page" className="w-full min-h-screen bg-[#FFFFFF]">
+    <div id="admin-approvals-page" className="w-full min-h-screen bg-[var(--sigre-bg)]">
       <Hero
         onOpenGetStarted={onOpenGetStarted}
         customTitle="Homologações"
@@ -823,14 +831,14 @@ export const AdminApprovalsPage: React.FC<AdminApprovalsPageProps> = ({
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 relative z-10 space-y-5">
         {/* Top Segmented Switcher: Homologações de Contas/Cargos vs Relatórios de Faltas */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="inline-flex items-center gap-1 p-1 bg-[#F3F5F8] rounded-xl w-fit tabular-nums">
+          <div className="inline-flex items-center gap-1 p-1 bg-[var(--sigre-bg)] rounded-xl w-fit tabular-nums">
             <button
               type="button"
               onClick={() => setActiveAdminSection('approvals')}
               className={`px-4 py-2 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer inline-flex items-center gap-2 ${
                 activeAdminSection === 'approvals'
-                  ? 'bg-white text-[#1E2024] shadow-xs'
-                  : 'text-[#6E6E73] hover:text-[#1E2024]'
+                  ? 'bg-white text-[var(--sigre-ink)] shadow-xs'
+                  : 'text-[var(--sigre-muted)] hover:text-[var(--sigre-ink)]'
               }`}
             >
               <ShieldCheck className="w-4 h-4" />
@@ -841,8 +849,8 @@ export const AdminApprovalsPage: React.FC<AdminApprovalsPageProps> = ({
               onClick={() => setActiveAdminSection('absence_reports')}
               className={`px-4 py-2 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer inline-flex items-center gap-2 ${
                 activeAdminSection === 'absence_reports'
-                  ? 'bg-white text-[#1E2024] shadow-xs'
-                  : 'text-[#6E6E73] hover:text-[#1E2024]'
+                  ? 'bg-white text-[var(--sigre-ink)] shadow-xs'
+                  : 'text-[var(--sigre-muted)] hover:text-[var(--sigre-ink)]'
               }`}
             >
               <FileCheck className="w-4 h-4" />
@@ -861,10 +869,10 @@ export const AdminApprovalsPage: React.FC<AdminApprovalsPageProps> = ({
           <>
         {/* Bento Row 1 (8/4): Unified Controls + Distribution Chart */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
-          <section className="lg:col-span-8 bg-white rounded-[28px] border-0 shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] p-4 sm:p-5 space-y-4 flex flex-col justify-between">
+          <section className="lg:col-span-8 bg-white rounded-[28px] border-0 shadow-[var(--shadow-soft-card)] ring-1 ring-[var(--sigre-ink)]/[0.04] p-4 sm:p-5 space-y-4 flex flex-col justify-between">
             {/* Status Tabs + Primary Actions */}
             <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3">
-              <div className="inline-flex items-center gap-1 p-1.5 rounded-full bg-[#F3F5F8] overflow-x-auto scrollbar-none tabular-nums max-w-full">
+              <div className="inline-flex items-center gap-1 p-1.5 rounded-full bg-[var(--sigre-bg)] overflow-x-auto scrollbar-none tabular-nums max-w-full">
                 {[
                   { key: 'pendente', label: `Pendentes (${counts.pendentes})`, icon: Clock },
                   { key: 'indefinido', label: `Indefinidos (${counts.indefinidos})`, icon: AlertTriangle },
@@ -881,11 +889,11 @@ export const AdminApprovalsPage: React.FC<AdminApprovalsPageProps> = ({
                       onClick={() => setStatusFilter(tab.key as any)}
                       className={`px-3.5 py-2 rounded-full text-xs font-semibold transition-all flex items-center gap-1.5 whitespace-nowrap cursor-pointer border-0 active:scale-[0.97] ${
                         active
-                          ? 'bg-white text-[#232529] shadow-[var(--shadow-soft-pill)]'
-                          : 'bg-transparent text-[#6E6E73] hover:text-[#232529]'
+                          ? 'bg-white text-[var(--sigre-ink)] shadow-[var(--shadow-soft-pill)]'
+                          : 'bg-transparent text-[var(--sigre-muted)] hover:text-[var(--sigre-ink)]'
                       }`}
                     >
-                      {Icon && <Icon className={`w-3.5 h-3.5 ${active ? 'text-[#E05A4F]' : ''}`} />}
+                      {Icon && <Icon className={`w-3.5 h-3.5 ${active ? 'text-[var(--sigre-accent)]' : ''}`} />}
                       <span>{tab.label}</span>
                     </button>
                   );
@@ -905,10 +913,10 @@ export const AdminApprovalsPage: React.FC<AdminApprovalsPageProps> = ({
                       setTimeout(() => setIsSyncing(false), 500);
                     }
                   }}
-                  className="px-4 py-2 rounded-full bg-[#F3F5F8] hover:bg-[#E8E8ED] text-[#232529] text-xs font-semibold transition-colors border-0 flex items-center gap-1.5 cursor-pointer active:scale-[0.97]"
+                  className="px-4 py-2 rounded-full bg-[var(--sigre-bg)] hover:bg-[var(--sigre-border)] text-[var(--sigre-ink)] text-xs font-semibold transition-colors border-0 flex items-center gap-1.5 cursor-pointer active:scale-[0.97]"
                   title="Sincronizar"
                 >
-                  <RefreshCw className={`w-3.5 h-3.5 ${isSyncing ? 'animate-spin text-[#E05A4F]' : ''}`} />
+                  <RefreshCw className={`w-3.5 h-3.5 ${isSyncing ? 'animate-spin text-[var(--sigre-accent)]' : ''}`} />
                   <span>{isSyncing ? 'A sincronizar...' : 'Sincronizar'}</span>
                 </button>
 
@@ -916,7 +924,7 @@ export const AdminApprovalsPage: React.FC<AdminApprovalsPageProps> = ({
                   <button
                     type="button"
                     onClick={() => setIsClearHomologadosModalOpen(true)}
-                    className="px-3.5 py-2 rounded-full bg-[#F3F5F8] hover:bg-[#E8E8ED] text-[#6E6E73] hover:text-[#E05A4F] text-xs font-medium transition-colors border-0 flex items-center gap-1.5 cursor-pointer active:scale-[0.97]"
+                    className="px-3.5 py-2 rounded-full bg-[var(--sigre-bg)] hover:bg-[var(--sigre-border)] text-[var(--sigre-muted)] hover:text-[var(--sigre-accent)] text-xs font-medium transition-colors border-0 flex items-center gap-1.5 cursor-pointer active:scale-[0.97]"
                     title="Limpar registos já homologados"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
@@ -931,7 +939,7 @@ export const AdminApprovalsPage: React.FC<AdminApprovalsPageProps> = ({
 
             {/* Role Filter Segmented Track + Search + School + View Toggle */}
             <div className="flex flex-col gap-3">
-              <div className="inline-flex items-center gap-1 p-1.5 rounded-full bg-[#F3F5F8] overflow-x-auto scrollbar-none tabular-nums max-w-full self-start">
+              <div className="inline-flex items-center gap-1 p-1.5 rounded-full bg-[var(--sigre-bg)] overflow-x-auto scrollbar-none tabular-nums max-w-full self-start">
                 {[
                   { key: 'todos', label: `Todas (${counts.total})`, icon: null },
                   { key: 'diretor', label: `Directores (${counts.directores})`, icon: Building2 },
@@ -948,11 +956,11 @@ export const AdminApprovalsPage: React.FC<AdminApprovalsPageProps> = ({
                       onClick={() => setRoleScopeFilter(roleTab.key as any)}
                       className={`px-3.5 py-1.5 rounded-full text-xs font-semibold transition-all flex items-center gap-1.5 cursor-pointer whitespace-nowrap border-0 active:scale-[0.97] ${
                         active
-                          ? 'bg-white text-[#232529] shadow-[var(--shadow-soft-pill)]'
-                          : 'bg-transparent text-[#6E6E73] hover:text-[#232529]'
+                          ? 'bg-white text-[var(--sigre-ink)] shadow-[var(--shadow-soft-pill)]'
+                          : 'bg-transparent text-[var(--sigre-muted)] hover:text-[var(--sigre-ink)]'
                       }`}
                     >
-                      {Icon && <Icon className={`w-3.5 h-3.5 ${active ? 'text-[#E05A4F]' : ''}`} />}
+                      {Icon && <Icon className={`w-3.5 h-3.5 ${active ? 'text-[var(--sigre-accent)]' : ''}`} />}
                       <span>{roleTab.label}</span>
                     </button>
                   );
@@ -961,19 +969,19 @@ export const AdminApprovalsPage: React.FC<AdminApprovalsPageProps> = ({
 
               <div className="flex flex-col lg:flex-row lg:flex-wrap gap-2.5 items-stretch lg:items-center">
                 <div className="relative flex-1 min-w-0 lg:min-w-[220px]">
-                  <Search className="w-4 h-4 text-[#6E6E73] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <Search className="w-4 h-4 text-[var(--sigre-muted)] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                   <input
                     type="text"
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
                     placeholder="Pesquisar nome, escola ou B.I."
-                    className="w-full h-10 pl-10 pr-9 bg-[#F3F5F8] border-0 rounded-full text-xs sm:text-sm text-[#232529] focus:outline-none focus:bg-white focus:ring-2 focus:ring-[#232529]/10 focus:shadow-[var(--shadow-soft-card)] transition-all placeholder:text-[#6E6E73]"
+                    className="w-full h-10 pl-10 pr-9 bg-[var(--sigre-bg)] border-0 rounded-full text-xs sm:text-sm text-[var(--sigre-ink)] focus:outline-none focus:bg-white focus:ring-2 focus:ring-[var(--sigre-ink)]/10 focus:shadow-[var(--shadow-soft-card)] transition-all placeholder:text-[var(--sigre-muted)]"
                   />
                   {searchQuery && (
                     <button
                       type="button"
                       onClick={() => setSearchQuery('')}
-                      className="absolute right-3 top-1/2 -translate-y-1/2 text-[#6E6E73] hover:text-[#232529] cursor-pointer"
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-[var(--sigre-muted)] hover:text-[var(--sigre-ink)] cursor-pointer"
                       title="Limpar pesquisa"
                     >
                       <X className="w-3.5 h-3.5" />
@@ -1011,14 +1019,14 @@ export const AdminApprovalsPage: React.FC<AdminApprovalsPageProps> = ({
                   </select>
                 </div>
 
-                <div className="flex items-center gap-1 bg-[#F3F5F8] p-1 rounded-full shrink-0 self-end md:self-auto">
+                <div className="flex items-center gap-1 bg-[var(--sigre-bg)] p-1 rounded-full shrink-0 self-end md:self-auto">
                   <button
                     type="button"
                     onClick={() => setViewMode('cards')}
                     className={`px-3.5 py-1.5 rounded-full text-xs font-semibold transition-all flex items-center gap-1.5 cursor-pointer border-0 active:scale-[0.97] ${
                       viewMode === 'cards'
-                        ? 'bg-white text-[#232529] shadow-[var(--shadow-soft-pill)]'
-                        : 'bg-transparent text-[#6E6E73] hover:text-[#232529]'
+                        ? 'bg-white text-[var(--sigre-ink)] shadow-[var(--shadow-soft-pill)]'
+                        : 'bg-transparent text-[var(--sigre-muted)] hover:text-[var(--sigre-ink)]'
                     }`}
                     title="Dossiês"
                   >
@@ -1030,8 +1038,8 @@ export const AdminApprovalsPage: React.FC<AdminApprovalsPageProps> = ({
                     onClick={() => setViewMode('table')}
                     className={`px-3.5 py-1.5 rounded-full text-xs font-semibold transition-all flex items-center gap-1.5 cursor-pointer border-0 active:scale-[0.97] ${
                       viewMode === 'table'
-                        ? 'bg-white text-[#232529] shadow-[var(--shadow-soft-pill)]'
-                        : 'bg-transparent text-[#6E6E73] hover:text-[#232529]'
+                        ? 'bg-white text-[var(--sigre-ink)] shadow-[var(--shadow-soft-pill)]'
+                        : 'bg-transparent text-[var(--sigre-muted)] hover:text-[var(--sigre-ink)]'
                     }`}
                     title="Lista"
                   >
@@ -1043,10 +1051,10 @@ export const AdminApprovalsPage: React.FC<AdminApprovalsPageProps> = ({
             </div>
           </section>
 
-          <section className="lg:col-span-4 bg-white rounded-[28px] border-0 shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] p-5 flex flex-col justify-between">
+          <section className="lg:col-span-4 bg-white rounded-[28px] border-0 shadow-[var(--shadow-soft-card)] ring-1 ring-[var(--sigre-ink)]/[0.04] p-5 flex flex-col justify-between">
             <div className="flex items-baseline justify-between gap-2 mb-3">
-              <h2 className="text-sm font-semibold text-[#232529]">Estado dos Pedidos</h2>
-              <span className="text-xs font-medium text-[#6E6E73] tabular-nums">{counts.total} total</span>
+              <h2 className="text-sm font-semibold text-[var(--sigre-ink)]">Estado dos Pedidos</h2>
+              <span className="text-xs font-medium text-[var(--sigre-muted)] tabular-nums">{counts.total} total</span>
             </div>
             <CapsulePillBarChart
               height={128}
@@ -1063,19 +1071,19 @@ export const AdminApprovalsPage: React.FC<AdminApprovalsPageProps> = ({
         {/* Mobile Search & Quick Filter Chips (< 768px) */}
         <div className="md:hidden space-y-2.5">
           <div className="relative">
-            <Search className="w-4 h-4 text-[#5F6368] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <Search className="w-4 h-4 text-[var(--sigre-muted)] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Pesquisar nome, escola ou B.I."
-              className="w-full min-h-[48px] pl-10 pr-10 rounded-[10px] border border-[#C4C7C5] bg-[#FFFFFF] text-[16px] text-[#1F1F1F] placeholder:text-[#5F6368] focus:outline-none focus:border-2 focus:border-[#E05A4F]"
+              className="w-full min-h-[48px] pl-10 pr-10 rounded-[10px] border border-[var(--sigre-border)] bg-[var(--sigre-surface)] text-[16px] text-[var(--sigre-ink)] placeholder:text-[var(--sigre-muted)] focus:outline-none focus:border-2 focus:border-[var(--sigre-accent)]"
             />
             {searchQuery && (
               <button
                 type="button"
                 onClick={() => setSearchQuery('')}
-                className="absolute right-2 top-1/2 -translate-y-1/2 min-h-[44px] min-w-[44px] flex items-center justify-center text-[#5F6368]"
+                className="absolute right-2 top-1/2 -translate-y-1/2 min-h-[44px] min-w-[44px] flex items-center justify-center text-[var(--sigre-muted)]"
                 aria-label="Limpar pesquisa"
               >
                 <X className="w-4 h-4" />
@@ -1103,8 +1111,8 @@ export const AdminApprovalsPage: React.FC<AdminApprovalsPageProps> = ({
 
         {/* Empty State */}
         {filteredApps.length === 0 ? (
-          <div className="bg-white rounded-[28px] p-10 text-center border-0 shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04]">
-            <p className="text-sm font-semibold text-[#232529]">
+          <div className="bg-white rounded-[28px] p-10 text-center border-0 shadow-[var(--shadow-soft-card)] ring-1 ring-[var(--sigre-ink)]/[0.04]">
+            <p className="text-sm font-semibold text-[var(--sigre-ink)]">
               {statusFilter === 'aprovado'
                 ? 'Sem registos homologados.'
                 : 'Nenhum pedido encontrado.'}
@@ -1116,7 +1124,7 @@ export const AdminApprovalsPage: React.FC<AdminApprovalsPageProps> = ({
                 setSelectedSchoolFilter('todas');
                 setSearchQuery('');
               }}
-              className="mt-4 px-5 py-2 bg-[#F3F5F8] hover:bg-[#E8E8ED] text-[#232529] text-xs font-semibold rounded-full border-0 transition-colors cursor-pointer"
+              className="mt-4 px-5 py-2 bg-[var(--sigre-bg)] hover:bg-[var(--sigre-border)] text-[var(--sigre-ink)] text-xs font-semibold rounded-full border-0 transition-colors cursor-pointer"
             >
               Limpar filtros
             </button>
@@ -1142,46 +1150,46 @@ export const AdminApprovalsPage: React.FC<AdminApprovalsPageProps> = ({
               return (
                 <article
                   key={app?.id}
-                  className={`rounded-[16px] bg-[#FFFFFF] border border-[#E1E3E8] p-4 space-y-3 ${
+                  className={`rounded-[16px] bg-[var(--sigre-surface)] border border-[var(--sigre-border)] p-4 space-y-3 ${
                     isRejected ? 'opacity-80' : ''
                   }`}
                 >
                   <div className="flex items-start justify-between gap-2.5">
                     <div className="min-w-0 flex-1">
-                      <h3 className="text-[16px] font-semibold text-[#1F1F1F] leading-snug break-words">
+                      <h3 className="text-[16px] font-semibold text-[var(--sigre-ink)] leading-snug break-words">
                         {app?.fullName || 'Candidato(a)'}
                       </h3>
                     </div>
                     <span
                       className={`shrink-0 inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-semibold ${
                         isApproved
-                          ? 'bg-[#E05A4F] text-white'
+                          ? 'bg-[var(--sigre-accent)] text-white'
                           : isRejected
-                          ? 'bg-[#FDECEB] text-[#C94237]'
-                          : 'bg-[#F3F5F8] text-[#1F1F1F]'
+                          ? 'bg-[var(--sigre-accent-soft)] text-[var(--sigre-accent-hover)]'
+                          : 'bg-[var(--sigre-bg)] text-[var(--sigre-ink)]'
                       }`}
                     >
                       {isApproved ? 'Homologado' : isRejected ? 'Indeferido' : 'Pendente'}
                     </span>
                   </div>
 
-                  <div className="space-y-1 text-[13px] text-[#5F6368] leading-snug">
-                    <p className="font-medium text-[#1F1F1F]/80 truncate">
+                  <div className="space-y-1 text-[13px] text-[var(--sigre-muted)] leading-snug">
+                    <p className="font-medium text-[var(--sigre-ink)]/80 truncate">
                       {roleLabel}, {app?.schoolName || 'Rede DME'}
                     </p>
                     <p className="font-mono truncate">
                       B.I.: {app?.biNumber || '—'}, {app?.phone || 'Sem telefone'}
                     </p>
                     {isRejected && app?.rejectionReason && (
-                      <p className="text-[#C94237] truncate">Motivo: {app.rejectionReason}</p>
+                      <p className="text-[var(--sigre-accent-hover)] truncate">Motivo: {app.rejectionReason}</p>
                     )}
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-[#E1E3E8]/70">
+                  <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-[var(--sigre-border)]/70">
                     <button
                       type="button"
                       onClick={() => setSelectedApp(app)}
-                      className="min-h-[44px] px-3.5 rounded-[12px] bg-[#F3F5F8] hover:bg-[#E1E3E8] text-[13px] font-semibold text-[#1F1F1F] inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                      className="min-h-[44px] px-3.5 rounded-[12px] bg-[var(--sigre-bg)] hover:bg-[var(--sigre-border)] text-[13px] font-semibold text-[var(--sigre-ink)] inline-flex items-center justify-center gap-1.5 cursor-pointer"
                     >
                       <Eye className="w-4 h-4" />
                       <span>Dossiê</span>
@@ -1192,7 +1200,7 @@ export const AdminApprovalsPage: React.FC<AdminApprovalsPageProps> = ({
                         <button
                           type="button"
                           onClick={() => handleOpenReject(app)}
-                          className="min-h-[44px] px-3.5 rounded-[12px] bg-[#FDECEB] hover:bg-[#FDECEB]/80 text-[13px] font-semibold text-[#C94237] inline-flex items-center justify-center gap-1 cursor-pointer"
+                          className="min-h-[44px] px-3.5 rounded-[12px] bg-[var(--sigre-accent-soft)] hover:bg-[var(--sigre-accent-soft)]/80 text-[13px] font-semibold text-[var(--sigre-accent-hover)] inline-flex items-center justify-center gap-1 cursor-pointer"
                         >
                           <UserX className="w-4 h-4" />
                           <span>Recusar</span>
@@ -1200,7 +1208,7 @@ export const AdminApprovalsPage: React.FC<AdminApprovalsPageProps> = ({
                         <button
                           type="button"
                           onClick={() => handleOpenApprove(app)}
-                          className="flex-1 min-h-[44px] px-3.5 rounded-[12px] bg-[#E05A4F] hover:brightness-95 text-[13px] font-semibold text-white inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                          className="flex-1 min-h-[44px] px-3.5 rounded-[12px] bg-[var(--sigre-accent)] hover:brightness-95 text-[13px] font-semibold text-white inline-flex items-center justify-center gap-1.5 cursor-pointer"
                         >
                           <UserCheck className="w-4 h-4" />
                           <span>Homologar</span>
@@ -1213,7 +1221,7 @@ export const AdminApprovalsPage: React.FC<AdminApprovalsPageProps> = ({
                         <button
                           type="button"
                           onClick={() => handleOpenEditCargo(app)}
-                          className="min-h-[44px] px-3.5 rounded-[12px] bg-[#F3F5F8] text-[13px] font-semibold text-[#1F1F1F] inline-flex items-center justify-center gap-1 cursor-pointer"
+                          className="min-h-[44px] px-3.5 rounded-[12px] bg-[var(--sigre-bg)] text-[13px] font-semibold text-[var(--sigre-ink)] inline-flex items-center justify-center gap-1 cursor-pointer"
                         >
                           <Briefcase className="w-4 h-4" />
                           <span>Cargo</span>
@@ -1221,7 +1229,7 @@ export const AdminApprovalsPage: React.FC<AdminApprovalsPageProps> = ({
                         <button
                           type="button"
                           onClick={() => handleOpenReject(app)}
-                          className="min-h-[44px] px-3.5 rounded-[12px] bg-[#F3F5F8] text-[13px] font-semibold text-[#1F1F1F] inline-flex items-center justify-center gap-1 cursor-pointer"
+                          className="min-h-[44px] px-3.5 rounded-[12px] bg-[var(--sigre-bg)] text-[13px] font-semibold text-[var(--sigre-ink)] inline-flex items-center justify-center gap-1 cursor-pointer"
                         >
                           <UserX className="w-4 h-4" />
                           <span>Invalidar</span>
@@ -1229,7 +1237,7 @@ export const AdminApprovalsPage: React.FC<AdminApprovalsPageProps> = ({
                         <button
                           type="button"
                           onClick={() => setAppToDelete(app)}
-                          className="min-h-[44px] min-w-[44px] rounded-[12px] bg-[#FDECEB] text-[#C94237] inline-flex items-center justify-center cursor-pointer"
+                          className="min-h-[44px] min-w-[44px] rounded-[12px] bg-[var(--sigre-accent-soft)] text-[var(--sigre-accent-hover)] inline-flex items-center justify-center cursor-pointer"
                           aria-label={`Eliminar ${app?.fullName}`}
                         >
                           <Trash2 className="w-4 h-4" />
@@ -1242,7 +1250,7 @@ export const AdminApprovalsPage: React.FC<AdminApprovalsPageProps> = ({
                         <button
                           type="button"
                           onClick={() => handleOpenApprove(app)}
-                          className="flex-1 min-h-[44px] px-3.5 rounded-[12px] bg-[#E05A4F] text-[13px] font-semibold text-white inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                          className="flex-1 min-h-[44px] px-3.5 rounded-[12px] bg-[var(--sigre-accent)] text-[13px] font-semibold text-white inline-flex items-center justify-center gap-1.5 cursor-pointer"
                         >
                           <UserCheck className="w-4 h-4" />
                           <span>Reactivar</span>
@@ -1250,7 +1258,7 @@ export const AdminApprovalsPage: React.FC<AdminApprovalsPageProps> = ({
                         <button
                           type="button"
                           onClick={() => setAppToDelete(app)}
-                          className="min-h-[44px] min-w-[44px] rounded-[12px] bg-[#FDECEB] text-[#C94237] inline-flex items-center justify-center cursor-pointer"
+                          className="min-h-[44px] min-w-[44px] rounded-[12px] bg-[var(--sigre-accent-soft)] text-[var(--sigre-accent-hover)] inline-flex items-center justify-center cursor-pointer"
                           aria-label={`Eliminar ${app?.fullName}`}
                         >
                           <Trash2 className="w-4 h-4" />
@@ -1284,48 +1292,48 @@ export const AdminApprovalsPage: React.FC<AdminApprovalsPageProps> = ({
               return (
                 <article
                   key={app.id}
-                  className={`bg-white rounded-[24px] p-4 sm:p-5 border-0 shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] hover:shadow-[var(--shadow-soft-hover)] transition-all overflow-hidden min-w-0 ${
+                  className={`bg-white rounded-[24px] p-4 sm:p-5 border-0 shadow-[var(--shadow-soft-card)] ring-1 ring-[var(--sigre-ink)]/[0.04] hover:shadow-[var(--shadow-soft-hover)] transition-all overflow-hidden min-w-0 ${
                     isRejected ? 'opacity-80' : ''
                   }`}
                 >
                   <div className="flex flex-col md:flex-row md:items-center justify-between gap-3.5 min-w-0">
                     <div className="flex items-center gap-3.5 min-w-0 flex-1">
-                      <div className="w-11 h-11 rounded-full bg-[#E05A4F]/12 text-[#E05A4F] font-bold text-sm flex items-center justify-center shrink-0">
+                      <div className="w-11 h-11 rounded-full bg-[var(--sigre-accent)]/12 text-[var(--sigre-accent)] font-bold text-sm flex items-center justify-center shrink-0">
                         {app.fullName.charAt(0)}
                       </div>
                       <div className="min-w-0 flex-1">
                         <div className="flex flex-wrap items-center gap-2">
-                          <h3 className="text-sm font-semibold text-[#232529] truncate">
+                          <h3 className="text-sm font-semibold text-[var(--sigre-ink)] truncate">
                             {app.fullName}
                           </h3>
-                          <span className="text-xs text-[#6E6E73]">{roleLabel}</span>
+                          <span className="text-xs text-[var(--sigre-muted)]">{roleLabel}</span>
                           {(app.isLinkRequest || app.linkedTeacherId) && (
-                            <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-[#E05A4F]/10 text-[#E05A4F]">
+                            <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-[var(--sigre-accent)]/10 text-[var(--sigre-accent)]">
                               Pedido de vínculo
                             </span>
                           )}
                           {isPending && (
-                            <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-[#F3F5F8] text-[#383B42]">
+                            <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-[var(--sigre-bg)] text-[var(--sigre-ink-secondary)]">
                               Pendente
                             </span>
                           )}
                           {isApproved && (
-                            <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-[#E05A4F] text-white">
+                            <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-[var(--sigre-accent)] text-white">
                               Homologado
                             </span>
                           )}
                           {isRejected && (
-                            <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-[#E05A4F]/10 text-[#E05A4F]">
+                            <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-[var(--sigre-accent)]/10 text-[var(--sigre-accent)]">
                               Indeferido
                             </span>
                           )}
                         </div>
-                        <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-[#6E6E73] mt-0.5 min-w-0">
+                        <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-[var(--sigre-muted)] mt-0.5 min-w-0">
                           <span className="truncate">{app.schoolName}</span>
-                          {app.biNumber && <span className="font-mono text-[#6E6E73]/80">{app.biNumber}</span>}
+                          {app.biNumber && <span className="font-mono text-[var(--sigre-muted)]/80">{app.biNumber}</span>}
                         </div>
                         {isRejected && app.rejectionReason && (
-                          <p className="text-[11px] text-[#E05A4F] mt-0.5 truncate">
+                          <p className="text-[11px] text-[var(--sigre-accent)] mt-0.5 truncate">
                             Motivo: {app.rejectionReason}
                           </p>
                         )}
@@ -1336,9 +1344,9 @@ export const AdminApprovalsPage: React.FC<AdminApprovalsPageProps> = ({
                       <button
                         type="button"
                         onClick={() => setSelectedApp(app)}
-                        className="px-4 py-1.5 min-h-[36px] rounded-full text-xs font-semibold border-0 bg-[#F3F5F8] hover:bg-[#E8E8ED] text-[#232529] transition-colors flex items-center gap-1.5 cursor-pointer"
+                        className="px-4 py-1.5 min-h-[36px] rounded-full text-xs font-semibold border-0 bg-[var(--sigre-bg)] hover:bg-[var(--sigre-border)] text-[var(--sigre-ink)] transition-colors flex items-center gap-1.5 cursor-pointer"
                       >
-                        <Eye className="w-3.5 h-3.5 text-[#6E6E73]" />
+                        <Eye className="w-3.5 h-3.5 text-[var(--sigre-muted)]" />
                         <span>Dossiê</span>
                       </button>
 
@@ -1347,25 +1355,25 @@ export const AdminApprovalsPage: React.FC<AdminApprovalsPageProps> = ({
                           <button
                             type="button"
                             onClick={() => handleOpenEditCargo(app)}
-                            className="px-4 py-1.5 min-h-[36px] rounded-full text-xs font-semibold border-0 bg-[#F3F5F8] hover:bg-[#E8E8ED] text-[#232529] transition-colors flex items-center gap-1.5 cursor-pointer"
+                            className="px-4 py-1.5 min-h-[36px] rounded-full text-xs font-semibold border-0 bg-[var(--sigre-bg)] hover:bg-[var(--sigre-border)] text-[var(--sigre-ink)] transition-colors flex items-center gap-1.5 cursor-pointer"
                             title="Alterar cargo"
                           >
-                            <Briefcase className="w-3.5 h-3.5 text-[#6E6E73]" />
+                            <Briefcase className="w-3.5 h-3.5 text-[var(--sigre-muted)]" />
                             <span>Cargo</span>
                           </button>
                           <button
                             type="button"
                             onClick={() => handleOpenReject(app)}
-                            className="px-4 py-1.5 min-h-[36px] rounded-full text-xs font-semibold border-0 bg-[#F3F5F8] hover:bg-[#E8E8ED] text-[#383B42] transition-colors flex items-center gap-1.5 cursor-pointer"
+                            className="px-4 py-1.5 min-h-[36px] rounded-full text-xs font-semibold border-0 bg-[var(--sigre-bg)] hover:bg-[var(--sigre-border)] text-[var(--sigre-ink-secondary)] transition-colors flex items-center gap-1.5 cursor-pointer"
                             title="Invalidar"
                           >
-                            <UserX className="w-3.5 h-3.5 text-[#6E6E73]" />
+                            <UserX className="w-3.5 h-3.5 text-[var(--sigre-muted)]" />
                             <span>Invalidar</span>
                           </button>
                           <button
                             type="button"
                             onClick={() => setAppToDelete(app)}
-                            className="w-9 h-9 rounded-full border-0 bg-[#E05A4F]/10 text-[#E05A4F] hover:bg-[#E05A4F]/15 transition-colors flex items-center justify-center cursor-pointer"
+                            className="w-9 h-9 rounded-full border-0 bg-[var(--sigre-accent)]/10 text-[var(--sigre-accent)] hover:bg-[var(--sigre-accent)]/15 transition-colors flex items-center justify-center cursor-pointer"
                             title="Eliminar"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
@@ -1378,7 +1386,7 @@ export const AdminApprovalsPage: React.FC<AdminApprovalsPageProps> = ({
                           <button
                             type="button"
                             onClick={() => handleOpenApprove(app)}
-                            className="px-4 py-1.5 min-h-[36px] rounded-full text-xs font-semibold border-0 bg-[#E05A4F] hover:brightness-95 text-white shadow-[var(--shadow-soft-cta)] transition-all flex items-center gap-1.5 cursor-pointer"
+                            className="px-4 py-1.5 min-h-[36px] rounded-full text-xs font-semibold border-0 bg-[var(--sigre-accent)] hover:brightness-95 text-white shadow-[var(--shadow-soft-cta)] transition-all flex items-center gap-1.5 cursor-pointer"
                           >
                             <UserCheck className="w-3.5 h-3.5" />
                             <span>Reactivar</span>
@@ -1386,7 +1394,7 @@ export const AdminApprovalsPage: React.FC<AdminApprovalsPageProps> = ({
                           <button
                             type="button"
                             onClick={() => setAppToDelete(app)}
-                            className="w-9 h-9 rounded-full border-0 bg-[#E05A4F]/10 text-[#E05A4F] hover:bg-[#E05A4F]/15 transition-colors flex items-center justify-center cursor-pointer"
+                            className="w-9 h-9 rounded-full border-0 bg-[var(--sigre-accent)]/10 text-[var(--sigre-accent)] hover:bg-[var(--sigre-accent)]/15 transition-colors flex items-center justify-center cursor-pointer"
                             title="Eliminar"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
@@ -1399,7 +1407,7 @@ export const AdminApprovalsPage: React.FC<AdminApprovalsPageProps> = ({
                           <button
                             type="button"
                             onClick={() => handleOpenReject(app)}
-                            className="px-4 py-1.5 min-h-[36px] rounded-full text-xs font-semibold border-0 bg-[#E05A4F]/10 text-[#E05A4F] hover:bg-[#E05A4F]/15 transition-colors flex items-center gap-1.5 cursor-pointer"
+                            className="px-4 py-1.5 min-h-[36px] rounded-full text-xs font-semibold border-0 bg-[var(--sigre-accent)]/10 text-[var(--sigre-accent)] hover:bg-[var(--sigre-accent)]/15 transition-colors flex items-center gap-1.5 cursor-pointer"
                           >
                             <UserX className="w-3.5 h-3.5" />
                             <span>Recusar</span>
@@ -1407,7 +1415,7 @@ export const AdminApprovalsPage: React.FC<AdminApprovalsPageProps> = ({
                           <button
                             type="button"
                             onClick={() => handleOpenApprove(app)}
-                            className="px-4 py-1.5 min-h-[36px] rounded-full text-xs font-semibold border-0 bg-[#E05A4F] hover:brightness-95 text-white shadow-[var(--shadow-soft-cta)] transition-all flex items-center gap-1.5 cursor-pointer"
+                            className="px-4 py-1.5 min-h-[36px] rounded-full text-xs font-semibold border-0 bg-[var(--sigre-accent)] hover:brightness-95 text-white shadow-[var(--shadow-soft-cta)] transition-all flex items-center gap-1.5 cursor-pointer"
                           >
                             <UserCheck className="w-3.5 h-3.5" />
                             <span>Homologar</span>
@@ -1424,7 +1432,7 @@ export const AdminApprovalsPage: React.FC<AdminApprovalsPageProps> = ({
           /* Soft Floating Table View */
           <div className="soft-table-wrap">
             <div className="w-full overflow-x-auto px-2 sm:px-3 py-3">
-              <table className="soft-table w-full text-left text-xs text-[#383B42]">
+              <table className="soft-table w-full text-left text-xs text-[var(--sigre-ink-secondary)]">
                 <thead>
                   <tr>
                     <th scope="col">Candidato / Cargo</th>
@@ -1445,12 +1453,12 @@ export const AdminApprovalsPage: React.FC<AdminApprovalsPageProps> = ({
                       <tr key={app.id}>
                         <td>
                           <div className="flex items-center gap-3">
-                            <div className="w-9 h-9 rounded-full bg-[#E05A4F]/12 text-[#E05A4F] font-bold flex items-center justify-center shrink-0">
+                            <div className="w-9 h-9 rounded-full bg-[var(--sigre-accent)]/12 text-[var(--sigre-accent)] font-bold flex items-center justify-center shrink-0">
                               {app.fullName.charAt(0)}
                             </div>
                             <div className="min-w-0">
-                              <strong className="block text-[#232529] font-semibold">{app.fullName}</strong>
-                              <span className="text-[11px] text-[#6E6E73]">
+                              <strong className="block text-[var(--sigre-ink)] font-semibold">{app.fullName}</strong>
+                              <span className="text-[11px] text-[var(--sigre-muted)]">
                                 {app.roleRequested ||
                                   (app.type === 'membro_dme' || app.scope === 'administracao'
                                     ? 'Quadro da DME'
@@ -1461,37 +1469,37 @@ export const AdminApprovalsPage: React.FC<AdminApprovalsPageProps> = ({
                                     : 'Director(a) Geral')}
                               </span>
                               {(app.isLinkRequest || app.linkedTeacherId) && (
-                                <span className="inline-block ml-1.5 text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-[#E05A4F]/10 text-[#E05A4F]">
+                                <span className="inline-block ml-1.5 text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-[var(--sigre-accent)]/10 text-[var(--sigre-accent)]">
                                   Pedido de vínculo
                                 </span>
                               )}
                             </div>
                           </div>
                         </td>
-                        <td className="font-medium text-[#232529]">
+                        <td className="font-medium text-[var(--sigre-ink)]">
                           {app.schoolName}
                         </td>
                         <td>
-                          <span className="font-mono text-[#383B42] font-medium">{app.biNumber}</span>
-                          <span className="block text-[11px] text-[#6E6E73]">{app.phone}</span>
+                          <span className="font-mono text-[var(--sigre-ink-secondary)] font-medium">{app.biNumber}</span>
+                          <span className="block text-[11px] text-[var(--sigre-muted)]">{app.phone}</span>
                         </td>
                         <td>
-                          <span className="text-[#232529] font-medium">{app.nivelAcademico || 'Licenciado'}</span>
-                          <span className="block text-[11px] text-[#6E6E73]">{app.regimeTrabalho || 'Efectivo'}</span>
+                          <span className="text-[var(--sigre-ink)] font-medium">{app.nivelAcademico || 'Licenciado'}</span>
+                          <span className="block text-[11px] text-[var(--sigre-muted)]">{app.regimeTrabalho || 'Efectivo'}</span>
                         </td>
                         <td>
                           {isPending && (
-                            <span className="inline-flex items-center text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-[#F3F5F8] text-[#383B42]">
+                            <span className="inline-flex items-center text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-[var(--sigre-bg)] text-[var(--sigre-ink-secondary)]">
                               Pendente
                             </span>
                           )}
                           {isApproved && (
-                            <span className="inline-flex items-center text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-[#E05A4F] text-white">
+                            <span className="inline-flex items-center text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-[var(--sigre-accent)] text-white">
                               Homologado
                             </span>
                           )}
                           {isRejected && (
-                            <span className="inline-flex items-center text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-[#E05A4F]/10 text-[#E05A4F]">
+                            <span className="inline-flex items-center text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-[var(--sigre-accent)]/10 text-[var(--sigre-accent)]">
                               Indeferido
                             </span>
                           )}
@@ -1501,7 +1509,7 @@ export const AdminApprovalsPage: React.FC<AdminApprovalsPageProps> = ({
                             <button
                               type="button"
                               onClick={() => setSelectedApp(app)}
-                              className="w-8 h-8 rounded-full border-0 bg-[#F3F5F8] hover:bg-[#E8E8ED] text-[#383B42] flex items-center justify-center transition-colors cursor-pointer"
+                              className="w-8 h-8 rounded-full border-0 bg-[var(--sigre-bg)] hover:bg-[var(--sigre-border)] text-[var(--sigre-ink-secondary)] flex items-center justify-center transition-colors cursor-pointer"
                               title="Ver Ficha"
                             >
                               <Eye className="w-3.5 h-3.5" />
@@ -1511,25 +1519,25 @@ export const AdminApprovalsPage: React.FC<AdminApprovalsPageProps> = ({
                                 <button
                                   type="button"
                                   onClick={() => handleOpenEditCargo(app)}
-                                  className="px-3 py-1.5 rounded-full border-0 bg-[#F3F5F8] hover:bg-[#E8E8ED] text-[#232529] font-semibold text-[11px] flex items-center gap-1 cursor-pointer"
+                                  className="px-3 py-1.5 rounded-full border-0 bg-[var(--sigre-bg)] hover:bg-[var(--sigre-border)] text-[var(--sigre-ink)] font-semibold text-[11px] flex items-center gap-1 cursor-pointer"
                                   title="Atribuir ou alterar cargo funcional"
                                 >
-                                  <Briefcase className="w-3 h-3 text-[#6E6E73]" />
+                                  <Briefcase className="w-3 h-3 text-[var(--sigre-muted)]" />
                                   <span>Cargo</span>
                                 </button>
                                 <button
                                   type="button"
                                   onClick={() => handleOpenReject(app)}
-                                  className="px-3 py-1.5 rounded-full border-0 bg-[#F3F5F8] hover:bg-[#E8E8ED] text-[#383B42] font-semibold text-[11px] flex items-center gap-1 cursor-pointer"
+                                  className="px-3 py-1.5 rounded-full border-0 bg-[var(--sigre-bg)] hover:bg-[var(--sigre-border)] text-[var(--sigre-ink-secondary)] font-semibold text-[11px] flex items-center gap-1 cursor-pointer"
                                   title="Invalidar Homologação"
                                 >
-                                  <UserX className="w-3 h-3 text-[#6E6E73]" />
+                                  <UserX className="w-3 h-3 text-[var(--sigre-muted)]" />
                                   <span>Invalidar</span>
                                 </button>
                                 <button
                                   type="button"
                                   onClick={() => setAppToDelete(app)}
-                                  className="w-8 h-8 rounded-full border-0 bg-[#E05A4F]/10 hover:bg-[#E05A4F]/15 text-[#E05A4F] flex items-center justify-center transition-colors cursor-pointer"
+                                  className="w-8 h-8 rounded-full border-0 bg-[var(--sigre-accent)]/10 hover:bg-[var(--sigre-accent)]/15 text-[var(--sigre-accent)] flex items-center justify-center transition-colors cursor-pointer"
                                   title="Eliminar Homologação"
                                 >
                                   <Trash2 className="w-3.5 h-3.5" />
@@ -1541,7 +1549,7 @@ export const AdminApprovalsPage: React.FC<AdminApprovalsPageProps> = ({
                                 <button
                                   type="button"
                                   onClick={() => handleOpenApprove(app)}
-                                  className="px-3 py-1.5 rounded-full border-0 bg-[#E05A4F] hover:brightness-95 text-white font-semibold text-[11px] flex items-center gap-1 cursor-pointer"
+                                  className="px-3 py-1.5 rounded-full border-0 bg-[var(--sigre-accent)] hover:brightness-95 text-white font-semibold text-[11px] flex items-center gap-1 cursor-pointer"
                                   title="Validar e Reactivar Homologação"
                                 >
                                   <Check className="w-3 h-3 text-white" />
@@ -1550,7 +1558,7 @@ export const AdminApprovalsPage: React.FC<AdminApprovalsPageProps> = ({
                                 <button
                                   type="button"
                                   onClick={() => setAppToDelete(app)}
-                                  className="w-8 h-8 rounded-full border-0 bg-[#E05A4F]/10 hover:bg-[#E05A4F]/15 text-[#E05A4F] flex items-center justify-center transition-colors cursor-pointer"
+                                  className="w-8 h-8 rounded-full border-0 bg-[var(--sigre-accent)]/10 hover:bg-[var(--sigre-accent)]/15 text-[var(--sigre-accent)] flex items-center justify-center transition-colors cursor-pointer"
                                   title="Eliminar Registo"
                                 >
                                   <Trash2 className="w-3.5 h-3.5" />
@@ -1562,7 +1570,7 @@ export const AdminApprovalsPage: React.FC<AdminApprovalsPageProps> = ({
                                 <button
                                   type="button"
                                   onClick={() => handleOpenReject(app)}
-                                  className="w-8 h-8 rounded-full border-0 bg-[#E05A4F]/10 hover:bg-[#E05A4F]/15 text-[#E05A4F] flex items-center justify-center transition-colors cursor-pointer"
+                                  className="w-8 h-8 rounded-full border-0 bg-[var(--sigre-accent)]/10 hover:bg-[var(--sigre-accent)]/15 text-[var(--sigre-accent)] flex items-center justify-center transition-colors cursor-pointer"
                                   title="Invalidar / Indeferir"
                                 >
                                   <UserX className="w-3.5 h-3.5" />
@@ -1570,7 +1578,7 @@ export const AdminApprovalsPage: React.FC<AdminApprovalsPageProps> = ({
                                 <button
                                   type="button"
                                   onClick={() => handleOpenApprove(app)}
-                                  className="px-3 py-1.5 rounded-full border-0 bg-[#E05A4F] hover:brightness-95 text-white font-semibold text-[11px] flex items-center gap-1 cursor-pointer"
+                                  className="px-3 py-1.5 rounded-full border-0 bg-[var(--sigre-accent)] hover:brightness-95 text-white font-semibold text-[11px] flex items-center gap-1 cursor-pointer"
                                   title="Homologar"
                                 >
                                   <Check className="w-3 h-3 text-white" />
@@ -1609,7 +1617,7 @@ export const AdminApprovalsPage: React.FC<AdminApprovalsPageProps> = ({
               type="button"
               disabled={isLoadingMore}
               onClick={() => loadArchiveStatusPage(statusFilter, true)}
-              className="px-6 py-2.5 rounded-full bg-white hover:bg-[#F3F5F8] border-0 shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] text-xs font-semibold text-[#232529] flex items-center gap-2 transition-all cursor-pointer disabled:opacity-60"
+              className="px-6 py-2.5 rounded-full bg-white hover:bg-[var(--sigre-bg)] border-0 shadow-[var(--shadow-soft-card)] ring-1 ring-[var(--sigre-ink)]/[0.04] text-xs font-semibold text-[var(--sigre-ink)] flex items-center gap-2 transition-all cursor-pointer disabled:opacity-60"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${isLoadingMore ? 'animate-spin' : ''}`} />
               <span>
@@ -1641,14 +1649,14 @@ export const AdminApprovalsPage: React.FC<AdminApprovalsPageProps> = ({
                 setSelectedClasseFilter('todas');
                 setIsMobileFilterSheetOpen(false);
               }}
-              className="flex-1 min-h-[44px] rounded-[12px] bg-[#F3F5F8] text-[#1F1F1F] text-[14px] font-semibold"
+              className="flex-1 min-h-[44px] rounded-[12px] bg-[var(--sigre-bg)] text-[var(--sigre-ink)] text-[14px] font-semibold"
             >
               Limpar
             </button>
             <button
               type="button"
               onClick={() => setIsMobileFilterSheetOpen(false)}
-              className="flex-1 min-h-[44px] rounded-[12px] bg-[#E05A4F] text-white text-[14px] font-semibold"
+              className="flex-1 min-h-[44px] rounded-[12px] bg-[var(--sigre-accent)] text-white text-[14px] font-semibold"
             >
               Aplicar
             </button>
@@ -1657,11 +1665,11 @@ export const AdminApprovalsPage: React.FC<AdminApprovalsPageProps> = ({
       >
         <div className="space-y-4">
           <div>
-            <label className="block text-[13px] font-semibold text-[#1F1F1F] mb-1.5">Perfil / Âmbito</label>
+            <label className="block text-[13px] font-semibold text-[var(--sigre-ink)] mb-1.5">Perfil / Âmbito</label>
             <select
               value={roleScopeFilter}
               onChange={(e) => setRoleScopeFilter(e.target.value as any)}
-              className="w-full min-h-[48px] px-3.5 rounded-[10px] border border-[#C4C7C5] bg-[#FFFFFF] text-[16px] text-[#1F1F1F]"
+              className="w-full min-h-[48px] px-3.5 rounded-[10px] border border-[var(--sigre-border)] bg-[var(--sigre-surface)] text-[16px] text-[var(--sigre-ink)]"
             >
               <option value="todos">Todos os Perfis ({counts.total})</option>
               <option value="diretor">Directores ({counts.directores})</option>
@@ -1671,11 +1679,11 @@ export const AdminApprovalsPage: React.FC<AdminApprovalsPageProps> = ({
             </select>
           </div>
           <div>
-            <label className="block text-[13px] font-semibold text-[#1F1F1F] mb-1.5">Escola</label>
+            <label className="block text-[13px] font-semibold text-[var(--sigre-ink)] mb-1.5">Escola</label>
             <select
               value={selectedSchoolFilter}
               onChange={(e) => setSelectedSchoolFilter(e.target.value)}
-              className="w-full min-h-[48px] px-3.5 rounded-[10px] border border-[#C4C7C5] bg-[#FFFFFF] text-[16px] text-[#1F1F1F]"
+              className="w-full min-h-[48px] px-3.5 rounded-[10px] border border-[var(--sigre-border)] bg-[var(--sigre-surface)] text-[16px] text-[var(--sigre-ink)]"
             >
               <option value="todas">Todas as escolas ({availableSchoolOptions.length})</option>
               {availableSchoolOptions.map((sName) => (
@@ -1686,11 +1694,11 @@ export const AdminApprovalsPage: React.FC<AdminApprovalsPageProps> = ({
             </select>
           </div>
           <div>
-            <label className="block text-[13px] font-semibold text-[#1F1F1F] mb-1.5">Classe</label>
+            <label className="block text-[13px] font-semibold text-[var(--sigre-ink)] mb-1.5">Classe</label>
             <select
               value={selectedClasseFilter}
               onChange={(e) => setSelectedClasseFilter(e.target.value)}
-              className="w-full min-h-[48px] px-3.5 rounded-[10px] border border-[#C4C7C5] bg-[#FFFFFF] text-[16px] text-[#1F1F1F]"
+              className="w-full min-h-[48px] px-3.5 rounded-[10px] border border-[var(--sigre-border)] bg-[var(--sigre-surface)] text-[16px] text-[var(--sigre-ink)]"
             >
               <option value="todas">Todas as classes ({availableClasseOptions.length})</option>
               {availableClasseOptions.map((cName) => (
@@ -1720,7 +1728,7 @@ export const AdminApprovalsPage: React.FC<AdminApprovalsPageProps> = ({
             <button
               type="button"
               onClick={() => setIsApproveModalOpen(false)}
-              className="w-full sm:w-auto px-5 py-2.5 min-h-[42px] text-xs font-semibold text-[#232529] bg-[#F3F5F8] hover:bg-[#E8E8ED] rounded-full cursor-pointer transition-colors"
+              className="w-full sm:w-auto px-5 py-2.5 min-h-[42px] text-xs font-semibold text-[var(--sigre-ink)] bg-[var(--sigre-bg)] hover:bg-[var(--sigre-border)] rounded-full cursor-pointer transition-colors"
             >
               Cancelar
             </button>
@@ -1728,7 +1736,7 @@ export const AdminApprovalsPage: React.FC<AdminApprovalsPageProps> = ({
               type="button"
               disabled={isSubmitting}
               onClick={handleConfirmApprove}
-              className="w-full sm:w-auto px-5 py-2.5 min-h-[42px] text-xs font-semibold bg-[#E05A4F] hover:brightness-95 disabled:opacity-50 text-white rounded-full cursor-pointer flex items-center justify-center gap-1.5 transition-all"
+              className="w-full sm:w-auto px-5 py-2.5 min-h-[42px] text-xs font-semibold bg-[var(--sigre-accent)] hover:brightness-95 disabled:opacity-50 text-white rounded-full cursor-pointer flex items-center justify-center gap-1.5 transition-all"
             >
               {isSubmitting ? (
                 <span>A homologar dados...</span>
@@ -1745,19 +1753,19 @@ export const AdminApprovalsPage: React.FC<AdminApprovalsPageProps> = ({
         {appToApprove && (
           <div className="space-y-4 text-xs">
             {/* Candidate Quick Summary */}
-            <div className="bg-[#F8F9FA] p-4 rounded-[20px]">
+            <div className="bg-[var(--sigre-bg)] p-4 rounded-[20px]">
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                 <div>
-                  <span className="text-[#6E6E73] block font-medium text-[11px]">Candidato(a)</span>
-                  <strong className="text-[#232529] text-xs">{appToApprove.fullName}</strong>
+                  <span className="text-[var(--sigre-muted)] block font-medium text-[11px]">Candidato(a)</span>
+                  <strong className="text-[var(--sigre-ink)] text-xs">{appToApprove.fullName}</strong>
                 </div>
                 <div>
-                  <span className="text-[#6E6E73] block font-medium text-[11px]">N.º do B.I.</span>
-                  <span className="font-mono text-[#232529] text-xs font-semibold">{appToApprove.biNumber}</span>
+                  <span className="text-[var(--sigre-muted)] block font-medium text-[11px]">N.º do B.I.</span>
+                  <span className="font-mono text-[var(--sigre-ink)] text-xs font-semibold">{appToApprove.biNumber}</span>
                 </div>
                 <div>
-                  <span className="text-[#6E6E73] block font-medium text-[11px]">Cargo Solicitado</span>
-                  <span className="text-[#232529] text-xs font-medium">
+                  <span className="text-[var(--sigre-muted)] block font-medium text-[11px]">Cargo Solicitado</span>
+                  <span className="text-[var(--sigre-ink)] text-xs font-medium">
                     {appToApprove.roleRequested ||
                       (appToApprove.type === 'membro_dme' || appToApprove.scope === 'administracao'
                         ? 'Chefe de Repartição / Ensino Geral'
@@ -1765,16 +1773,16 @@ export const AdminApprovalsPage: React.FC<AdminApprovalsPageProps> = ({
                   </span>
                 </div>
                 <div>
-                  <span className="text-[#6E6E73] block font-medium text-[11px]">Contacto</span>
-                  <span className="text-[#232529] text-xs">{appToApprove.phone}</span>
+                  <span className="text-[var(--sigre-muted)] block font-medium text-[11px]">Contacto</span>
+                  <span className="text-[var(--sigre-ink)] text-xs">{appToApprove.phone}</span>
                 </div>
               </div>
             </div>
 
             {/* SECTION 1: Nomeação Institucional e Atribuição Funcional de Cargo */}
-            <div className="p-4 bg-[#F8F9FA] rounded-[20px] space-y-3">
-              <div className="flex items-center gap-2 font-semibold text-[#232529] text-xs">
-                <Building2 className="w-4 h-4 text-[#E05A4F]" />
+            <div className="p-4 bg-[var(--sigre-bg)] rounded-[20px] space-y-3">
+              <div className="flex items-center gap-2 font-semibold text-[var(--sigre-ink)] text-xs">
+                <Building2 className="w-4 h-4 text-[var(--sigre-accent)]" />
                 <span>
                   {approveScope === 'administracao'
                     ? '1. Lotação e Atribuição de Cargo na DME'
@@ -1784,7 +1792,7 @@ export const AdminApprovalsPage: React.FC<AdminApprovalsPageProps> = ({
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-semibold text-[#383B42] mb-1">
+                  <label className="block text-xs font-semibold text-[var(--sigre-ink-secondary)] mb-1">
                     Âmbito de Enquadramento
                   </label>
                   <select
@@ -1798,7 +1806,7 @@ export const AdminApprovalsPage: React.FC<AdminApprovalsPageProps> = ({
                         setTargetSchoolName(appToApprove.schoolName && !appToApprove.schoolName.includes('Direcção Municipal') ? appToApprove.schoolName : schools[0]?.name || '');
                       }
                     }}
-                    className="w-full px-3.5 py-2.5 bg-white border-0 ring-1 ring-[#E8E8ED] rounded-[14px] text-xs font-semibold text-[#232529] focus:outline-none focus:ring-2 focus:ring-[#E05A4F]/25"
+                    className="w-full px-3.5 py-2.5 bg-white border-0 ring-1 ring-[var(--sigre-border)] rounded-[14px] text-xs font-semibold text-[var(--sigre-ink)] focus:outline-none focus:ring-2 focus:ring-[var(--sigre-accent)]/25"
                   >
                     <option value="escola">Unidade Escolar (Direcção / Docência)</option>
                     <option value="administracao">Direcção Municipal da Educação (DME)</option>
@@ -1807,13 +1815,13 @@ export const AdminApprovalsPage: React.FC<AdminApprovalsPageProps> = ({
 
                 {approveScope === 'administracao' ? (
                   <div>
-                    <label className="block text-xs font-semibold text-[#383B42] mb-1">
+                    <label className="block text-xs font-semibold text-[var(--sigre-ink-secondary)] mb-1">
                       Cargo Funcional Atribuído na DME
                     </label>
                     <select
                       value={approveAdminRole}
                       onChange={(e) => setApproveAdminRole(e.target.value as AdminStaffRole)}
-                      className="w-full px-3.5 py-2.5 bg-white border-0 ring-1 ring-[#E8E8ED] rounded-[14px] text-xs font-semibold text-[#232529] focus:outline-none focus:ring-2 focus:ring-[#E05A4F]/25"
+                      className="w-full px-3.5 py-2.5 bg-white border-0 ring-1 ring-[var(--sigre-border)] rounded-[14px] text-xs font-semibold text-[var(--sigre-ink)] focus:outline-none focus:ring-2 focus:ring-[var(--sigre-accent)]/25"
                     >
                       <option value="chefe_reparticao">Chefe de Repartição / Ensino Geral</option>
                       <option value="inspetor_escolar">Inspector(a) Escolar Municipal</option>
@@ -1823,13 +1831,13 @@ export const AdminApprovalsPage: React.FC<AdminApprovalsPageProps> = ({
                   </div>
                 ) : (
                   <div>
-                    <label className="block text-xs font-semibold text-[#383B42] mb-1">
+                    <label className="block text-xs font-semibold text-[var(--sigre-ink-secondary)] mb-1">
                       Cargo Funcional Atribuído na Escola
                     </label>
                     <select
                       value={approveSchoolRole}
                       onChange={(e) => setApproveSchoolRole(e.target.value as SchoolStaffRole)}
-                      className="w-full px-3.5 py-2.5 bg-white border-0 ring-1 ring-[#E8E8ED] rounded-[14px] text-xs font-semibold text-[#232529] focus:outline-none focus:ring-2 focus:ring-[#E05A4F]/25"
+                      className="w-full px-3.5 py-2.5 bg-white border-0 ring-1 ring-[var(--sigre-border)] rounded-[14px] text-xs font-semibold text-[var(--sigre-ink)] focus:outline-none focus:ring-2 focus:ring-[var(--sigre-accent)]/25"
                     >
                       <option value="diretor_geral">Director(a) Geral da Unidade Escolar</option>
                       <option value="subdiretor_pedagogico">Subdirector(a) Pedagógico(a)</option>
@@ -1843,19 +1851,19 @@ export const AdminApprovalsPage: React.FC<AdminApprovalsPageProps> = ({
               </div>
 
               {approveScope === 'administracao' ? (
-                <div className="p-3 rounded-[14px] bg-white text-[11px] text-[#383B42]">
-                  <span className="font-semibold text-[#232529]">Competências do Cargo: </span>
+                <div className="p-3 rounded-[14px] bg-white text-[11px] text-[var(--sigre-ink-secondary)]">
+                  <span className="font-semibold text-[var(--sigre-ink)]">Competências do Cargo: </span>
                   {ADMIN_CARGO_PROFILES[approveAdminRole].accessScope}
                 </div>
               ) : (
                 <div>
-                  <label className="block text-xs font-semibold text-[#383B42] mb-1">
+                  <label className="block text-xs font-semibold text-[var(--sigre-ink-secondary)] mb-1">
                     Escola Afecta ao Mandato
                   </label>
                   <select
                     value={targetSchoolName}
                     onChange={(e) => setTargetSchoolName(e.target.value)}
-                    className="w-full px-3.5 py-2.5 bg-white border-0 ring-1 ring-[#E8E8ED] rounded-[14px] text-xs font-semibold text-[#232529] focus:outline-none focus:ring-2 focus:ring-[#E05A4F]/25"
+                    className="w-full px-3.5 py-2.5 bg-white border-0 ring-1 ring-[var(--sigre-border)] rounded-[14px] text-xs font-semibold text-[var(--sigre-ink)] focus:outline-none focus:ring-2 focus:ring-[var(--sigre-accent)]/25"
                   >
                     {schools.map((s) => (
                       <option key={s.id} value={s.name}>
@@ -1868,7 +1876,7 @@ export const AdminApprovalsPage: React.FC<AdminApprovalsPageProps> = ({
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-semibold text-[#383B42] mb-1">
+                  <label className="block text-xs font-semibold text-[var(--sigre-ink-secondary)] mb-1">
                     N.º do Despacho de Nomeação / Portaria
                   </label>
                   <input
@@ -1876,39 +1884,39 @@ export const AdminApprovalsPage: React.FC<AdminApprovalsPageProps> = ({
                     value={dispatchNumber}
                     onChange={(e) => setDispatchNumber(e.target.value)}
                     placeholder="Ex.: Despacho n.º 104/DME/2026"
-                    className="w-full px-3.5 py-2.5 bg-white border-0 ring-1 ring-[#E8E8ED] rounded-[14px] text-xs text-[#232529] focus:outline-none focus:ring-2 focus:ring-[#E05A4F]/25"
+                    className="w-full px-3.5 py-2.5 bg-white border-0 ring-1 ring-[var(--sigre-border)] rounded-[14px] text-xs text-[var(--sigre-ink)] focus:outline-none focus:ring-2 focus:ring-[var(--sigre-accent)]/25"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-[#383B42] mb-1">
+                  <label className="block text-xs font-semibold text-[var(--sigre-ink-secondary)] mb-1">
                     Ano de Posse / Entrada em Exercício
                   </label>
                   <input
                     type="number"
                     value={appointmentYear}
                     onChange={(e) => setAppointmentYear(Number(e.target.value))}
-                    className="w-full px-3.5 py-2.5 bg-white border-0 ring-1 ring-[#E8E8ED] rounded-[14px] text-xs text-[#232529] focus:outline-none focus:ring-2 focus:ring-[#E05A4F]/25"
+                    className="w-full px-3.5 py-2.5 bg-white border-0 ring-1 ring-[var(--sigre-border)] rounded-[14px] text-xs text-[var(--sigre-ink)] focus:outline-none focus:ring-2 focus:ring-[var(--sigre-accent)]/25"
                   />
                 </div>
               </div>
             </div>
 
             {/* SECTION 2: Dados Complementares de Enquadramento */}
-            <div className="p-4 bg-[#F8F9FA] rounded-[20px] space-y-3">
-              <div className="flex items-center gap-2 font-semibold text-[#232529] text-xs">
-                <GraduationCap className="w-4 h-4 text-[#E05A4F]" />
+            <div className="p-4 bg-[var(--sigre-bg)] rounded-[20px] space-y-3">
+              <div className="flex items-center gap-2 font-semibold text-[var(--sigre-ink)] text-xs">
+                <GraduationCap className="w-4 h-4 text-[var(--sigre-accent)]" />
                 <span>2. Dados Complementares de Enquadramento (Documentos em Mãos)</span>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-semibold text-[#383B42] mb-1">
+                  <label className="block text-xs font-semibold text-[var(--sigre-ink-secondary)] mb-1">
                     Nível Académico / Habilitações Oficiais (SIGE)
                   </label>
                   <select
                     value={nivelAcademico}
                     onChange={(e) => setNivelAcademico(e.target.value)}
-                    className="w-full px-3.5 py-2.5 bg-white border-0 ring-1 ring-[#E8E8ED] rounded-[14px] text-xs font-medium text-[#232529] focus:outline-none focus:ring-2 focus:ring-[#E05A4F]/25"
+                    className="w-full px-3.5 py-2.5 bg-white border-0 ring-1 ring-[var(--sigre-border)] rounded-[14px] text-xs font-medium text-[var(--sigre-ink)] focus:outline-none focus:ring-2 focus:ring-[var(--sigre-accent)]/25"
                   >
                     <option value="Licenciado">Licenciado</option>
                     <option value="Bacharelato">Bacharelato</option>
@@ -1923,7 +1931,7 @@ export const AdminApprovalsPage: React.FC<AdminApprovalsPageProps> = ({
 
                 {nivelAcademico === 'Outro' ? (
                   <div>
-                    <label className="block text-xs font-semibold text-[#383B42] mb-1">
+                    <label className="block text-xs font-semibold text-[var(--sigre-ink-secondary)] mb-1">
                       Especifique o Nível Académico
                     </label>
                     <input
@@ -1931,18 +1939,18 @@ export const AdminApprovalsPage: React.FC<AdminApprovalsPageProps> = ({
                       value={nivelAcademicoOutro}
                       onChange={(e) => setNivelAcademicoOutro(e.target.value)}
                       placeholder="Ex.: Especialização Internacional"
-                      className="w-full px-3.5 py-2.5 bg-white border-0 ring-1 ring-[#E8E8ED] rounded-[14px] text-xs text-[#232529] focus:outline-none focus:ring-2 focus:ring-[#E05A4F]/25"
+                      className="w-full px-3.5 py-2.5 bg-white border-0 ring-1 ring-[var(--sigre-border)] rounded-[14px] text-xs text-[var(--sigre-ink)] focus:outline-none focus:ring-2 focus:ring-[var(--sigre-accent)]/25"
                     />
                   </div>
                 ) : (
                   <div>
-                    <label className="block text-xs font-semibold text-[#383B42] mb-1">
+                    <label className="block text-xs font-semibold text-[var(--sigre-ink-secondary)] mb-1">
                       Regime de Trabalho / Vínculo
                     </label>
                     <select
                       value={regimeTrabalho}
                       onChange={(e) => setRegimeTrabalho(e.target.value)}
-                      className="w-full px-3.5 py-2.5 bg-white border-0 ring-1 ring-[#E8E8ED] rounded-[14px] text-xs font-medium text-[#232529] focus:outline-none focus:ring-2 focus:ring-[#E05A4F]/25"
+                      className="w-full px-3.5 py-2.5 bg-white border-0 ring-1 ring-[var(--sigre-border)] rounded-[14px] text-xs font-medium text-[var(--sigre-ink)] focus:outline-none focus:ring-2 focus:ring-[var(--sigre-accent)]/25"
                     >
                       <option value="Efectivo">Efectivo (Quadro Definitivo MED)</option>
                       <option value="Em comissão de serviço">Em comissão de serviço</option>
@@ -1956,7 +1964,7 @@ export const AdminApprovalsPage: React.FC<AdminApprovalsPageProps> = ({
 
               <div>
                 <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
-                  <label className="block text-xs font-semibold text-[#383B42]">
+                  <label className="block text-xs font-semibold text-[var(--sigre-ink-secondary)]">
                     Tempo de Serviço na Educação (Anos)
                   </label>
                   <div className="flex items-center gap-1">
@@ -1967,8 +1975,8 @@ export const AdminApprovalsPage: React.FC<AdminApprovalsPageProps> = ({
                         onClick={() => setAnosServico(preset)}
                         className={`px-2.5 py-0.5 text-[11px] rounded-full font-semibold transition-colors cursor-pointer ${
                           anosServico === preset
-                            ? 'bg-[#E05A4F] text-white'
-                            : 'bg-white text-[#6E6E73] ring-1 ring-[#E8E8ED] hover:text-[#232529]'
+                            ? 'bg-[var(--sigre-accent)] text-white'
+                            : 'bg-white text-[var(--sigre-muted)] ring-1 ring-[var(--sigre-border)] hover:text-[var(--sigre-ink)]'
                         }`}
                       >
                         {preset}a
@@ -1980,7 +1988,7 @@ export const AdminApprovalsPage: React.FC<AdminApprovalsPageProps> = ({
                   <button
                     type="button"
                     onClick={() => setAnosServico(Math.max(0, anosServico - 1))}
-                    className="w-9 h-9 rounded-full bg-white ring-1 ring-[#E8E8ED] hover:bg-[#F3F5F8] text-[#232529] font-bold flex items-center justify-center cursor-pointer"
+                    className="w-9 h-9 rounded-full bg-white ring-1 ring-[var(--sigre-border)] hover:bg-[var(--sigre-bg)] text-[var(--sigre-ink)] font-bold flex items-center justify-center cursor-pointer"
                   >
                     -
                   </button>
@@ -1990,12 +1998,12 @@ export const AdminApprovalsPage: React.FC<AdminApprovalsPageProps> = ({
                     max={50}
                     value={anosServico}
                     onChange={(e) => setAnosServico(Math.max(0, parseInt(e.target.value, 10) || 0))}
-                    className="flex-1 px-3 py-2 bg-white border-0 ring-1 ring-[#E8E8ED] rounded-[14px] text-xs font-bold text-center text-[#232529] focus:outline-none focus:ring-2 focus:ring-[#E05A4F]/25"
+                    className="flex-1 px-3 py-2 bg-white border-0 ring-1 ring-[var(--sigre-border)] rounded-[14px] text-xs font-bold text-center text-[var(--sigre-ink)] focus:outline-none focus:ring-2 focus:ring-[var(--sigre-accent)]/25"
                   />
                   <button
                     type="button"
                     onClick={() => setAnosServico(anosServico + 1)}
-                    className="w-9 h-9 rounded-full bg-white ring-1 ring-[#E8E8ED] hover:bg-[#F3F5F8] text-[#232529] font-bold flex items-center justify-center cursor-pointer"
+                    className="w-9 h-9 rounded-full bg-white ring-1 ring-[var(--sigre-border)] hover:bg-[var(--sigre-bg)] text-[var(--sigre-ink)] font-bold flex items-center justify-center cursor-pointer"
                   >
                     +
                   </button>
@@ -2004,13 +2012,13 @@ export const AdminApprovalsPage: React.FC<AdminApprovalsPageProps> = ({
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-semibold text-[#383B42] mb-1">
+                  <label className="block text-xs font-semibold text-[var(--sigre-ink-secondary)] mb-1">
                     Classificação / Formação Pedagógica
                   </label>
                   <select
                     value={classificacaoPedagogica}
                     onChange={(e) => setClassificacaoPedagogica(e.target.value)}
-                    className="w-full px-3.5 py-2.5 bg-white border-0 ring-1 ring-[#E8E8ED] rounded-[14px] text-xs font-medium text-[#232529] focus:outline-none focus:ring-2 focus:ring-[#E05A4F]/25"
+                    className="w-full px-3.5 py-2.5 bg-white border-0 ring-1 ring-[var(--sigre-border)] rounded-[14px] text-xs font-medium text-[var(--sigre-ink)] focus:outline-none focus:ring-2 focus:ring-[var(--sigre-accent)]/25"
                   >
                     <option value="Com magistério e com IMNE completo">Com magistério e com IMNE completo</option>
                     <option value="Com magistério e sem IMNE">Com magistério e sem IMNE</option>
@@ -2020,7 +2028,7 @@ export const AdminApprovalsPage: React.FC<AdminApprovalsPageProps> = ({
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-[#383B42] mb-1">
+                  <label className="block text-xs font-semibold text-[var(--sigre-ink-secondary)] mb-1">
                     Especialidade / Curso de Formação
                   </label>
                   <input
@@ -2028,14 +2036,14 @@ export const AdminApprovalsPage: React.FC<AdminApprovalsPageProps> = ({
                     value={especialidadeCurso}
                     onChange={(e) => setEspecialidadeCurso(e.target.value)}
                     placeholder="Ex.: Gestão e Administração Escolar"
-                    className="w-full px-3.5 py-2.5 bg-white border-0 ring-1 ring-[#E8E8ED] rounded-[14px] text-xs text-[#232529] focus:outline-none focus:ring-2 focus:ring-[#E05A4F]/25"
+                    className="w-full px-3.5 py-2.5 bg-white border-0 ring-1 ring-[var(--sigre-border)] rounded-[14px] text-xs text-[var(--sigre-ink)] focus:outline-none focus:ring-2 focus:ring-[var(--sigre-accent)]/25"
                   />
                 </div>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-semibold text-[#383B42] mb-1">
+                  <label className="block text-xs font-semibold text-[var(--sigre-ink-secondary)] mb-1">
                     N.º do Certificado / Diploma de Habilitações
                   </label>
                   <input
@@ -2043,11 +2051,11 @@ export const AdminApprovalsPage: React.FC<AdminApprovalsPageProps> = ({
                     value={numeroCertificadoDiploma}
                     onChange={(e) => setNumeroCertificadoDiploma(e.target.value)}
                     placeholder="Ex.: DIP-MED-2018/88921"
-                    className="w-full px-3.5 py-2.5 bg-white border-0 ring-1 ring-[#E8E8ED] rounded-[14px] text-xs font-mono text-[#232529] focus:outline-none focus:ring-2 focus:ring-[#E05A4F]/25"
+                    className="w-full px-3.5 py-2.5 bg-white border-0 ring-1 ring-[var(--sigre-border)] rounded-[14px] text-xs font-mono text-[var(--sigre-ink)] focus:outline-none focus:ring-2 focus:ring-[var(--sigre-accent)]/25"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-[#383B42] mb-1">
+                  <label className="block text-xs font-semibold text-[var(--sigre-ink-secondary)] mb-1">
                     N.º Mecanográfico (Folha) ou NIF
                   </label>
                   <input
@@ -2055,14 +2063,14 @@ export const AdminApprovalsPage: React.FC<AdminApprovalsPageProps> = ({
                     value={numeroMecanograficoOuNif}
                     onChange={(e) => setNumeroMecanograficoOuNif(e.target.value)}
                     placeholder="Ex.: MEC-008921 ou NIF oficial"
-                    className="w-full px-3.5 py-2.5 bg-white border-0 ring-1 ring-[#E8E8ED] rounded-[14px] text-xs font-mono text-[#232529] focus:outline-none focus:ring-2 focus:ring-[#E05A4F]/25"
+                    className="w-full px-3.5 py-2.5 bg-white border-0 ring-1 ring-[var(--sigre-border)] rounded-[14px] text-xs font-mono text-[var(--sigre-ink)] focus:outline-none focus:ring-2 focus:ring-[var(--sigre-accent)]/25"
                   />
                 </div>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
                 <div>
-                  <label className="block text-xs font-semibold text-[#383B42] mb-1">
+                  <label className="block text-xs font-semibold text-[var(--sigre-ink-secondary)] mb-1">
                     Data Oficial de Início de Funções
                   </label>
                   <SigreDatePicker
@@ -2077,18 +2085,18 @@ export const AdminApprovalsPage: React.FC<AdminApprovalsPageProps> = ({
                     checked={documentosConferidosPresencialmente}
                     onChange={setDocumentosConferidosPresencialmente}
                     label={
-                      <span className="text-xs font-semibold text-[#232529]">
+                      <span className="text-xs font-semibold text-[var(--sigre-ink)]">
                         Documentos físicos originais conferidos presencialmente
                       </span>
                     }
-                    containerClassName="w-full bg-white rounded-[16px] ring-1 ring-[#E8E8ED]"
+                    containerClassName="w-full bg-white rounded-[16px] ring-1 ring-[var(--sigre-border)]"
                   />
                 </div>
               </div>
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-[#383B42] mb-1">
+              <label className="block text-xs font-semibold text-[var(--sigre-ink-secondary)] mb-1">
                 Parecer / Observações do Administrador
               </label>
               <SigreAutoTextarea
@@ -2096,12 +2104,12 @@ export const AdminApprovalsPage: React.FC<AdminApprovalsPageProps> = ({
                 value={approvalNotes}
                 onChange={(e) => setApprovalNotes(e.target.value)}
                 placeholder="Ex.: Processo conferido de acordo com o estatuto dos agentes da Educação. Apto para início de exercício funcional."
-                className="w-full p-3 bg-[#F3F5F8] border-0 rounded-[14px] text-xs text-[#232529] focus:outline-none focus:bg-white focus:ring-2 focus:ring-[#E05A4F]/25"
+                className="w-full p-3 bg-[var(--sigre-bg)] border-0 rounded-[14px] text-xs text-[var(--sigre-ink)] focus:outline-none focus:bg-white focus:ring-2 focus:ring-[var(--sigre-accent)]/25"
               />
             </div>
 
-            <div className="bg-[#F8F9FA] rounded-[16px] p-3.5 text-xs text-[#232529] flex items-start gap-2">
-              <Check className="w-4 h-4 text-[#E05A4F] mt-0.5 shrink-0" />
+            <div className="bg-[var(--sigre-bg)] rounded-[16px] p-3.5 text-xs text-[var(--sigre-ink)] flex items-start gap-2">
+              <Check className="w-4 h-4 text-[var(--sigre-accent)] mt-0.5 shrink-0" />
               <span>
                 {approveScope === 'administracao' ? (
                   <>
@@ -2135,7 +2143,7 @@ export const AdminApprovalsPage: React.FC<AdminApprovalsPageProps> = ({
             <button
               type="button"
               onClick={() => setIsRejectModalOpen(false)}
-              className="px-5 py-2.5 text-xs font-semibold text-[#232529] bg-[#F3F5F8] hover:bg-[#E8E8ED] rounded-full cursor-pointer transition-colors"
+              className="px-5 py-2.5 text-xs font-semibold text-[var(--sigre-ink)] bg-[var(--sigre-bg)] hover:bg-[var(--sigre-border)] rounded-full cursor-pointer transition-colors"
             >
               Voltar
             </button>
@@ -2143,7 +2151,7 @@ export const AdminApprovalsPage: React.FC<AdminApprovalsPageProps> = ({
               type="button"
               disabled={!rejectReason.trim() || isSubmitting}
               onClick={handleConfirmReject}
-              className="px-5 py-2.5 text-xs font-semibold bg-[#E05A4F] hover:brightness-95 disabled:opacity-50 text-white rounded-full cursor-pointer transition-all"
+              className="px-5 py-2.5 text-xs font-semibold bg-[var(--sigre-accent)] hover:brightness-95 disabled:opacity-50 text-white rounded-full cursor-pointer transition-all"
             >
               {isSubmitting
                 ? 'A registar...'
@@ -2156,7 +2164,7 @@ export const AdminApprovalsPage: React.FC<AdminApprovalsPageProps> = ({
       >
         {appToReject && (
           <div className="space-y-3">
-            <p className="text-xs text-[#6E6E73] leading-relaxed">
+            <p className="text-xs text-[var(--sigre-muted)] leading-relaxed">
               {appToReject.status === 'aprovado'
                 ? 'Ao invalidar esta homologação, o utilizador ficará imediatamente inactivo e não poderá aceder ao sistema mesmo utilizando as suas credenciais até que a homologação volte a ser validada:'
                 : 'Indique a fundamentação institucional para a recusa ou invalidação desta homologação (a conta ficará inactiva até nova validação):'}
@@ -2167,7 +2175,7 @@ export const AdminApprovalsPage: React.FC<AdminApprovalsPageProps> = ({
               value={rejectReason}
               onChange={(e) => setRejectReason(e.target.value)}
               placeholder="Ex.: Homologação suspensa para conferência documental; despacho de nomeação pendente de verificação; substituição funcional..."
-              className="w-full p-3 bg-[#F3F5F8] border-0 rounded-[14px] text-xs text-[#232529] focus:outline-none focus:bg-white focus:ring-2 focus:ring-[#E05A4F]/25"
+              className="w-full p-3 bg-[var(--sigre-bg)] border-0 rounded-[14px] text-xs text-[var(--sigre-ink)] focus:outline-none focus:bg-white focus:ring-2 focus:ring-[var(--sigre-accent)]/25"
             />
           </div>
         )}
@@ -2192,7 +2200,7 @@ export const AdminApprovalsPage: React.FC<AdminApprovalsPageProps> = ({
                     setSelectedApp(null);
                     handleOpenReject(app);
                   }}
-                  className="h-10 px-4 rounded-full bg-[#F3F5F8] hover:bg-[#E8E8ED] text-[#383B42] text-[13px] font-semibold transition-colors cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap"
+                  className="h-10 px-4 rounded-full bg-[var(--sigre-bg)] hover:bg-[var(--sigre-border)] text-[var(--sigre-ink-secondary)] text-[13px] font-semibold transition-colors cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap"
                 >
                   <SigreIcon name="cancel" size={16} hoverEffect="none" />
                   <span>{selectedApp.status === 'aprovado' ? 'Invalidar' : 'Recusar'}</span>
@@ -2206,7 +2214,7 @@ export const AdminApprovalsPage: React.FC<AdminApprovalsPageProps> = ({
                     setSelectedApp(null);
                     handleOpenEditCargo(app);
                   }}
-                  className="h-10 px-4 rounded-full bg-[#F3F5F8] hover:bg-[#E8E8ED] text-[#232529] text-[13px] font-semibold transition-colors cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap"
+                  className="h-10 px-4 rounded-full bg-[var(--sigre-bg)] hover:bg-[var(--sigre-border)] text-[var(--sigre-ink)] text-[13px] font-semibold transition-colors cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap"
                 >
                   <SigreIcon name="badge" size={16} hoverEffect="none" />
                   <span>Alterar Cargo</span>
@@ -2220,7 +2228,7 @@ export const AdminApprovalsPage: React.FC<AdminApprovalsPageProps> = ({
                     setSelectedApp(null);
                     handleOpenApprove(app);
                   }}
-                  className="h-10 px-5 rounded-full bg-[#E05A4F] hover:brightness-95 text-white text-[13px] font-semibold transition-all cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap"
+                  className="h-10 px-5 rounded-full bg-[var(--sigre-accent)] hover:brightness-95 text-white text-[13px] font-semibold transition-all cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap"
                 >
                   <SigreIcon name="verified" size={16} hoverEffect="none" />
                   <span>Homologar</span>
@@ -2232,44 +2240,44 @@ export const AdminApprovalsPage: React.FC<AdminApprovalsPageProps> = ({
       >
         {selectedApp && (
           <div className="space-y-4 text-[13px]">
-            <div className="p-4 bg-[#F8F9FA] rounded-[20px] space-y-2.5">
+            <div className="p-4 bg-[var(--sigre-bg)] rounded-[20px] space-y-2.5">
               <div className="grid grid-cols-[150px_1fr] sm:grid-cols-[180px_1fr] gap-3 text-left items-baseline">
-                <span className="text-[#6E6E73] font-medium">Nome Completo</span>
-                <span className="font-semibold text-[#232529] break-words min-w-0">{selectedApp.fullName}</span>
+                <span className="text-[var(--sigre-muted)] font-medium">Nome Completo</span>
+                <span className="font-semibold text-[var(--sigre-ink)] break-words min-w-0">{selectedApp.fullName}</span>
               </div>
               <div className="grid grid-cols-[150px_1fr] sm:grid-cols-[180px_1fr] gap-3 text-left items-baseline">
-                <span className="text-[#6E6E73] font-medium">Cargo Pretendido</span>
-                <span className="font-semibold text-[#232529] break-words min-w-0">{selectedApp.roleRequested || 'Director Geral'}</span>
+                <span className="text-[var(--sigre-muted)] font-medium">Cargo Pretendido</span>
+                <span className="font-semibold text-[var(--sigre-ink)] break-words min-w-0">{selectedApp.roleRequested || 'Director Geral'}</span>
               </div>
               <div className="grid grid-cols-[150px_1fr] sm:grid-cols-[180px_1fr] gap-3 text-left items-baseline">
-                <span className="text-[#6E6E73] font-medium">N.º do B.I. / NIF</span>
-                <span className="font-mono font-semibold text-[#232529] break-all min-w-0">{selectedApp.biNumber || '—'}</span>
+                <span className="text-[var(--sigre-muted)] font-medium">N.º do B.I. / NIF</span>
+                <span className="font-mono font-semibold text-[var(--sigre-ink)] break-all min-w-0">{selectedApp.biNumber || '—'}</span>
               </div>
               <div className="grid grid-cols-[150px_1fr] sm:grid-cols-[180px_1fr] gap-3 text-left items-baseline">
-                <span className="text-[#6E6E73] font-medium">Escola Afecta</span>
-                <span className="font-semibold text-[#232529] break-words min-w-0">{selectedApp.schoolName || '—'}</span>
+                <span className="text-[var(--sigre-muted)] font-medium">Escola Afecta</span>
+                <span className="font-semibold text-[var(--sigre-ink)] break-words min-w-0">{selectedApp.schoolName || '—'}</span>
               </div>
               <div className="grid grid-cols-[150px_1fr] sm:grid-cols-[180px_1fr] gap-3 text-left items-baseline">
-                <span className="text-[#6E6E73] font-medium">E-mail</span>
-                <span className="text-[#232529] break-all min-w-0">{selectedApp.email || '—'}</span>
+                <span className="text-[var(--sigre-muted)] font-medium">E-mail</span>
+                <span className="text-[var(--sigre-ink)] break-all min-w-0">{selectedApp.email || '—'}</span>
               </div>
               <div className="grid grid-cols-[150px_1fr] sm:grid-cols-[180px_1fr] gap-3 text-left items-baseline">
-                <span className="text-[#6E6E73] font-medium">Telefone</span>
-                <span className="text-[#232529] tabular-nums">{formatAngolaPhoneDisplay(selectedApp.phone) || '—'}</span>
+                <span className="text-[var(--sigre-muted)] font-medium">Telefone</span>
+                <span className="text-[var(--sigre-ink)] tabular-nums">{formatAngolaPhoneDisplay(selectedApp.phone) || '—'}</span>
               </div>
               <div className="grid grid-cols-[150px_1fr] sm:grid-cols-[180px_1fr] gap-3 text-left items-baseline">
-                <span className="text-[#6E6E73] font-medium">Submissão</span>
-                <span className="text-[#232529] tabular-nums">{formatDateTimeNoSeconds(selectedApp.createdAt)}</span>
+                <span className="text-[var(--sigre-muted)] font-medium">Submissão</span>
+                <span className="text-[var(--sigre-ink)] tabular-nums">{formatDateTimeNoSeconds(selectedApp.createdAt)}</span>
               </div>
               <div className="grid grid-cols-[150px_1fr] sm:grid-cols-[180px_1fr] gap-3 text-left items-center">
-                <span className="text-[#6E6E73] font-medium">Situação</span>
+                <span className="text-[var(--sigre-muted)] font-medium">Situação</span>
                 <span>
                   <span className={`inline-block px-2.5 py-0.5 rounded-full font-semibold capitalize text-[11.5px] ${
                     selectedApp.status === 'aprovado'
-                      ? 'bg-[#F3F5F8] text-[#232529]'
+                      ? 'bg-[var(--sigre-bg)] text-[var(--sigre-ink)]'
                       : selectedApp.status === 'pendente'
-                      ? 'bg-[#E05A4F]/10 text-[#E05A4F]'
-                      : 'bg-[#F3F5F8] text-[#6E6E73]'
+                      ? 'bg-[var(--sigre-accent)]/10 text-[var(--sigre-accent)]'
+                      : 'bg-[var(--sigre-bg)] text-[var(--sigre-muted)]'
                   }`}>
                     {selectedApp.status === 'aprovado' ? 'Homologado' : selectedApp.status}
                   </span>
@@ -2278,56 +2286,56 @@ export const AdminApprovalsPage: React.FC<AdminApprovalsPageProps> = ({
             </div>
 
             {(selectedApp.nivelAcademico || typeof selectedApp.anosServico === 'number' || selectedApp.regimeTrabalho) && (
-              <div className="p-4 bg-[#F8F9FA] rounded-[20px] space-y-2.5 text-[13px]">
-                <div className="flex items-center gap-1.5 font-semibold text-[#232529] pb-1">
-                  <SigreIcon name="school" size={18} className="text-[#E05A4F]" hoverEffect="none" />
+              <div className="p-4 bg-[var(--sigre-bg)] rounded-[20px] space-y-2.5 text-[13px]">
+                <div className="flex items-center gap-1.5 font-semibold text-[var(--sigre-ink)] pb-1">
+                  <SigreIcon name="school" size={18} className="text-[var(--sigre-accent)]" hoverEffect="none" />
                   <span>Enquadramento Oficial</span>
                 </div>
                 {selectedApp.nivelAcademico && (
                   <div className="grid grid-cols-[150px_1fr] sm:grid-cols-[180px_1fr] gap-3 text-left">
-                    <span className="text-[#6E6E73] font-medium">Nível Académico</span>
-                    <span className="font-semibold text-[#232529] break-words min-w-0">{selectedApp.nivelAcademico}</span>
+                    <span className="text-[var(--sigre-muted)] font-medium">Nível Académico</span>
+                    <span className="font-semibold text-[var(--sigre-ink)] break-words min-w-0">{selectedApp.nivelAcademico}</span>
                   </div>
                 )}
                 {typeof selectedApp.anosServico === 'number' && (
                   <div className="grid grid-cols-[150px_1fr] sm:grid-cols-[180px_1fr] gap-3 text-left">
-                    <span className="text-[#6E6E73] font-medium">Tempo de Serviço</span>
-                    <span className="font-semibold text-[#232529] tabular-nums">{selectedApp.anosServico} anos</span>
+                    <span className="text-[var(--sigre-muted)] font-medium">Tempo de Serviço</span>
+                    <span className="font-semibold text-[var(--sigre-ink)] tabular-nums">{selectedApp.anosServico} anos</span>
                   </div>
                 )}
                 {selectedApp.regimeTrabalho && (
                   <div className="grid grid-cols-[150px_1fr] sm:grid-cols-[180px_1fr] gap-3 text-left">
-                    <span className="text-[#6E6E73] font-medium">Regime de Trabalho</span>
-                    <span className="font-semibold text-[#232529] break-words min-w-0">{selectedApp.regimeTrabalho}</span>
+                    <span className="text-[var(--sigre-muted)] font-medium">Regime de Trabalho</span>
+                    <span className="font-semibold text-[var(--sigre-ink)] break-words min-w-0">{selectedApp.regimeTrabalho}</span>
                   </div>
                 )}
                 {selectedApp.classificacaoPedagogica && (
                   <div className="grid grid-cols-[150px_1fr] sm:grid-cols-[180px_1fr] gap-3 text-left">
-                    <span className="text-[#6E6E73] font-medium">Classif. Pedagógica</span>
-                    <span className="text-[#232529] font-medium break-words min-w-0">{selectedApp.classificacaoPedagogica}</span>
+                    <span className="text-[var(--sigre-muted)] font-medium">Classif. Pedagógica</span>
+                    <span className="text-[var(--sigre-ink)] font-medium break-words min-w-0">{selectedApp.classificacaoPedagogica}</span>
                   </div>
                 )}
                 {selectedApp.especialidadeCurso && (
                   <div className="grid grid-cols-[150px_1fr] sm:grid-cols-[180px_1fr] gap-3 text-left">
-                    <span className="text-[#6E6E73] font-medium">Especialidade</span>
-                    <span className="text-[#232529] font-medium break-words min-w-0">{selectedApp.especialidadeCurso}</span>
+                    <span className="text-[var(--sigre-muted)] font-medium">Especialidade</span>
+                    <span className="text-[var(--sigre-ink)] font-medium break-words min-w-0">{selectedApp.especialidadeCurso}</span>
                   </div>
                 )}
                 {selectedApp.numeroCertificadoDiploma && (
                   <div className="grid grid-cols-[150px_1fr] sm:grid-cols-[180px_1fr] gap-3 text-left">
-                    <span className="text-[#6E6E73] font-medium">Diploma</span>
-                    <span className="font-mono text-[#232529] font-semibold break-all min-w-0">{selectedApp.numeroCertificadoDiploma}</span>
+                    <span className="text-[var(--sigre-muted)] font-medium">Diploma</span>
+                    <span className="font-mono text-[var(--sigre-ink)] font-semibold break-all min-w-0">{selectedApp.numeroCertificadoDiploma}</span>
                   </div>
                 )}
                 {selectedApp.numeroMecanograficoOuNif && (
                   <div className="grid grid-cols-[150px_1fr] sm:grid-cols-[180px_1fr] gap-3 text-left">
-                    <span className="text-[#6E6E73] font-medium">Mecanográfico / NIF</span>
-                    <span className="font-mono text-[#232529] font-semibold break-all min-w-0">{selectedApp.numeroMecanograficoOuNif}</span>
+                    <span className="text-[var(--sigre-muted)] font-medium">Mecanográfico / NIF</span>
+                    <span className="font-mono text-[var(--sigre-ink)] font-semibold break-all min-w-0">{selectedApp.numeroMecanograficoOuNif}</span>
                   </div>
                 )}
                 {selectedApp.documentosConferidosPresencialmente && (
-                  <div className="flex items-center gap-1.5 text-[#232529] font-medium pt-2 border-t border-[#E8E8ED]">
-                    <SigreIcon name="check_circle" size={16} filled className="text-[#6E6E73]" hoverEffect="none" />
+                  <div className="flex items-center gap-1.5 text-[var(--sigre-ink)] font-medium pt-2 border-t border-[var(--sigre-border)]">
+                    <SigreIcon name="check_circle" size={16} filled className="text-[var(--sigre-muted)]" hoverEffect="none" />
                     <span>Documentos originais conferidos presencialmente</span>
                   </div>
                 )}
@@ -2335,9 +2343,9 @@ export const AdminApprovalsPage: React.FC<AdminApprovalsPageProps> = ({
             )}
 
             {selectedApp.notes && (
-              <div className="p-4 bg-[#F8F9FA] rounded-[20px]">
-                <span className="font-semibold text-[#232529] block mb-1">Notas e Despacho</span>
-                <p className="text-[#383B42] leading-relaxed">
+              <div className="p-4 bg-[var(--sigre-bg)] rounded-[20px]">
+                <span className="font-semibold text-[var(--sigre-ink)] block mb-1">Notas e Despacho</span>
+                <p className="text-[var(--sigre-ink-secondary)] leading-relaxed">
                   {selectedApp.notes
                     .replace(/\s*\(?\s*dmedoquessua@gmail\.com\s*\)?/gi, '')
                     .replace(/\s{2,}/g, ' ')
@@ -2364,7 +2372,7 @@ export const AdminApprovalsPage: React.FC<AdminApprovalsPageProps> = ({
               type="button"
               disabled={isClearingHomologados}
               onClick={() => setIsClearHomologadosModalOpen(false)}
-              className="px-5 py-2.5 text-xs font-semibold text-[#232529] bg-[#F3F5F8] hover:bg-[#E8E8ED] rounded-full cursor-pointer transition-colors"
+              className="px-5 py-2.5 text-xs font-semibold text-[var(--sigre-ink)] bg-[var(--sigre-bg)] hover:bg-[var(--sigre-border)] rounded-full cursor-pointer transition-colors"
             >
               Cancelar
             </button>
@@ -2372,7 +2380,7 @@ export const AdminApprovalsPage: React.FC<AdminApprovalsPageProps> = ({
               type="button"
               disabled={isClearingHomologados}
               onClick={handleClearAllHomologados}
-              className="px-5 py-2.5 text-xs font-semibold bg-[#E05A4F] hover:brightness-95 disabled:opacity-50 text-white rounded-full flex items-center gap-1.5 cursor-pointer transition-all"
+              className="px-5 py-2.5 text-xs font-semibold bg-[var(--sigre-accent)] hover:brightness-95 disabled:opacity-50 text-white rounded-full flex items-center gap-1.5 cursor-pointer transition-all"
             >
               {isClearingHomologados ? (
                 <>
@@ -2390,23 +2398,23 @@ export const AdminApprovalsPage: React.FC<AdminApprovalsPageProps> = ({
         }
       >
         <div className="space-y-3">
-          <p className="text-xs sm:text-sm text-[#383B42] leading-relaxed">
+          <p className="text-xs sm:text-sm text-[var(--sigre-ink-secondary)] leading-relaxed">
             Tem a certeza que deseja <strong>apagar todos os dados já homologados</strong> no sistema?
           </p>
 
-          <div className="bg-[#F8F9FA] rounded-[20px] p-4 text-xs text-[#383B42] space-y-1.5">
-            <div className="flex items-center gap-1.5 font-semibold text-[#232529]">
-              <ShieldCheck className="w-4 h-4 text-[#E05A4F]" />
+          <div className="bg-[var(--sigre-bg)] rounded-[20px] p-4 text-xs text-[var(--sigre-ink-secondary)] space-y-1.5">
+            <div className="flex items-center gap-1.5 font-semibold text-[var(--sigre-ink)]">
+              <ShieldCheck className="w-4 h-4 text-[var(--sigre-accent)]" />
               <span>Elementos que serão eliminados:</span>
             </div>
-            <ul className="list-disc list-inside space-y-1 text-[11px] text-[#6E6E73]">
+            <ul className="list-disc list-inside space-y-1 text-[11px] text-[var(--sigre-muted)]">
               <li>Todas as candidaturas aprovadas / homologadas ({counts.aprovados} registo(s)).</li>
               <li>Directores e professores homologados registados na base central.</li>
               <li>Declarações e registos com estatuto homologado na rede DME Quêssua.</li>
             </ul>
           </div>
 
-          <p className="text-[11px] text-[#6E6E73]">
+          <p className="text-[11px] text-[var(--sigre-muted)]">
             Os pedidos ainda <em>pendentes</em> de avaliação serão preservados intactos.
           </p>
         </div>
@@ -2427,7 +2435,7 @@ export const AdminApprovalsPage: React.FC<AdminApprovalsPageProps> = ({
               type="button"
               disabled={isDeletingApp}
               onClick={() => setAppToDelete(null)}
-              className="px-5 py-2.5 text-xs font-semibold text-[#232529] bg-[#F3F5F8] hover:bg-[#E8E8ED] rounded-full cursor-pointer transition-colors"
+              className="px-5 py-2.5 text-xs font-semibold text-[var(--sigre-ink)] bg-[var(--sigre-bg)] hover:bg-[var(--sigre-border)] rounded-full cursor-pointer transition-colors"
             >
               Cancelar
             </button>
@@ -2435,7 +2443,7 @@ export const AdminApprovalsPage: React.FC<AdminApprovalsPageProps> = ({
               type="button"
               disabled={isDeletingApp}
               onClick={handleConfirmDeleteApp}
-              className="px-5 py-2.5 text-xs font-semibold bg-[#E05A4F] hover:brightness-95 disabled:opacity-50 text-white rounded-full flex items-center gap-1.5 cursor-pointer transition-all"
+              className="px-5 py-2.5 text-xs font-semibold bg-[var(--sigre-accent)] hover:brightness-95 disabled:opacity-50 text-white rounded-full flex items-center gap-1.5 cursor-pointer transition-all"
             >
               {isDeletingApp ? (
                 <>
@@ -2454,13 +2462,13 @@ export const AdminApprovalsPage: React.FC<AdminApprovalsPageProps> = ({
       >
         {appToDelete && (
           <div className="space-y-3">
-            <p className="text-xs sm:text-sm text-[#383B42] leading-relaxed">
+            <p className="text-xs sm:text-sm text-[var(--sigre-ink-secondary)] leading-relaxed">
               Deseja eliminar a homologação de <strong>{appToDelete.fullName}</strong> ({appToDelete.roleRequested || 'Quadro'}) afecto(a) à escola <strong>{appToDelete.schoolName}</strong>?
             </p>
-            <div className="p-3.5 bg-[#F8F9FA] rounded-[20px] text-xs space-y-1">
-              <div><span className="text-[#6E6E73]">B.I.:</span> <strong className="text-[#232529] font-mono">{appToDelete.biNumber}</strong></div>
-              <div><span className="text-[#6E6E73]">Homologado por:</span> <span className="text-[#383B42]">{appToDelete.approvedBy || 'DME'}</span></div>
-              {appToDelete.approvedAt && <div><span className="text-[#6E6E73]">Data:</span> <span className="text-[#383B42]">{appToDelete.approvedAt}</span></div>}
+            <div className="p-3.5 bg-[var(--sigre-bg)] rounded-[20px] text-xs space-y-1">
+              <div><span className="text-[var(--sigre-muted)]">B.I.:</span> <strong className="text-[var(--sigre-ink)] font-mono">{appToDelete.biNumber}</strong></div>
+              <div><span className="text-[var(--sigre-muted)]">Homologado por:</span> <span className="text-[var(--sigre-ink-secondary)]">{appToDelete.approvedBy || 'DME'}</span></div>
+              {appToDelete.approvedAt && <div><span className="text-[var(--sigre-muted)]">Data:</span> <span className="text-[var(--sigre-ink-secondary)]">{appToDelete.approvedAt}</span></div>}
             </div>
           </div>
         )}
@@ -2480,7 +2488,7 @@ export const AdminApprovalsPage: React.FC<AdminApprovalsPageProps> = ({
               type="button"
               disabled={isSavingCargo}
               onClick={() => setAppToEditCargo(null)}
-              className="w-full sm:w-auto min-h-[40px] px-5 py-2 text-xs font-semibold text-[#232529] bg-[#F3F5F8] hover:bg-[#E8E8ED] rounded-full cursor-pointer transition-colors"
+              className="w-full sm:w-auto min-h-[40px] px-5 py-2 text-xs font-semibold text-[var(--sigre-ink)] bg-[var(--sigre-bg)] hover:bg-[var(--sigre-border)] rounded-full cursor-pointer transition-colors"
             >
               Cancelar
             </button>
@@ -2488,7 +2496,7 @@ export const AdminApprovalsPage: React.FC<AdminApprovalsPageProps> = ({
               type="button"
               disabled={isSavingCargo}
               onClick={handleConfirmEditCargo}
-              className="w-full sm:w-auto min-h-[40px] px-5 py-2 text-xs font-semibold bg-[#E05A4F] hover:brightness-95 disabled:opacity-50 text-white rounded-full flex items-center justify-center gap-1.5 cursor-pointer transition-all"
+              className="w-full sm:w-auto min-h-[40px] px-5 py-2 text-xs font-semibold bg-[var(--sigre-accent)] hover:brightness-95 disabled:opacity-50 text-white rounded-full flex items-center justify-center gap-1.5 cursor-pointer transition-all"
             >
               <Check className="w-4 h-4 text-white" />
               <span>{isSavingCargo ? 'A sincronizar...' : 'Guardar e Sincronizar Cargo'}</span>
@@ -2499,7 +2507,7 @@ export const AdminApprovalsPage: React.FC<AdminApprovalsPageProps> = ({
         {appToEditCargo && (
           <div className="space-y-4 text-xs">
             <div>
-              <label className="block font-semibold text-[#383B42] mb-1">Âmbito Institucional</label>
+              <label className="block font-semibold text-[var(--sigre-ink-secondary)] mb-1">Âmbito Institucional</label>
               <select
                 value={editCargoScope}
                 onChange={(e) => {
@@ -2509,7 +2517,7 @@ export const AdminApprovalsPage: React.FC<AdminApprovalsPageProps> = ({
                     setEditCargoSchoolName(schools[0]?.name || '');
                   }
                 }}
-                className="w-full px-3.5 py-2.5 bg-[#F3F5F8] border-0 rounded-[14px] text-xs font-semibold text-[#232529] focus:outline-none focus:bg-white focus:ring-2 focus:ring-[#E05A4F]/25"
+                className="w-full px-3.5 py-2.5 bg-[var(--sigre-bg)] border-0 rounded-[14px] text-xs font-semibold text-[var(--sigre-ink)] focus:outline-none focus:bg-white focus:ring-2 focus:ring-[var(--sigre-accent)]/25"
               >
                 <option value="administracao">Direcção Municipal da Educação (DME)</option>
                 <option value="escola">Unidade Escolar (Direcção / Docência)</option>
@@ -2519,11 +2527,11 @@ export const AdminApprovalsPage: React.FC<AdminApprovalsPageProps> = ({
             {editCargoScope === 'administracao' ? (
               <>
                 <div>
-                  <label className="block font-semibold text-[#383B42] mb-1">Cargo na DME</label>
+                  <label className="block font-semibold text-[var(--sigre-ink-secondary)] mb-1">Cargo na DME</label>
                   <select
                     value={editCargoAdminRole}
                     onChange={(e) => setEditCargoAdminRole(e.target.value as AdminStaffRole)}
-                    className="w-full px-3.5 py-2.5 bg-[#F3F5F8] border-0 rounded-[14px] text-xs font-semibold text-[#232529] focus:outline-none focus:bg-white focus:ring-2 focus:ring-[#E05A4F]/25"
+                    className="w-full px-3.5 py-2.5 bg-[var(--sigre-bg)] border-0 rounded-[14px] text-xs font-semibold text-[var(--sigre-ink)] focus:outline-none focus:bg-white focus:ring-2 focus:ring-[var(--sigre-accent)]/25"
                   >
                     <option value="chefe_reparticao">Chefe de Repartição / Ensino Geral</option>
                     <option value="inspetor_escolar">Inspector(a) Escolar Municipal</option>
@@ -2531,19 +2539,19 @@ export const AdminApprovalsPage: React.FC<AdminApprovalsPageProps> = ({
                     <option value="tecnico_recursos_humanos">Técnico(a) de Recursos Humanos / Secretaria</option>
                   </select>
                 </div>
-                <div className="p-3.5 rounded-[20px] bg-[#F8F9FA] space-y-1">
-                  <p className="font-semibold text-[#232529]">{ADMIN_CARGO_PROFILES[editCargoAdminRole].department}</p>
-                  <p className="text-[11px] text-[#6E6E73]">{ADMIN_CARGO_PROFILES[editCargoAdminRole].accessScope}</p>
+                <div className="p-3.5 rounded-[20px] bg-[var(--sigre-bg)] space-y-1">
+                  <p className="font-semibold text-[var(--sigre-ink)]">{ADMIN_CARGO_PROFILES[editCargoAdminRole].department}</p>
+                  <p className="text-[11px] text-[var(--sigre-muted)]">{ADMIN_CARGO_PROFILES[editCargoAdminRole].accessScope}</p>
                 </div>
               </>
             ) : (
               <>
                 <div>
-                  <label className="block font-semibold text-[#383B42] mb-1">Cargo na Escola</label>
+                  <label className="block font-semibold text-[var(--sigre-ink-secondary)] mb-1">Cargo na Escola</label>
                   <select
                     value={editCargoSchoolRole}
                     onChange={(e) => setEditCargoSchoolRole(e.target.value as SchoolStaffRole)}
-                    className="w-full px-3.5 py-2.5 bg-[#F3F5F8] border-0 rounded-[14px] text-xs font-semibold text-[#232529] focus:outline-none focus:bg-white focus:ring-2 focus:ring-[#E05A4F]/25"
+                    className="w-full px-3.5 py-2.5 bg-[var(--sigre-bg)] border-0 rounded-[14px] text-xs font-semibold text-[var(--sigre-ink)] focus:outline-none focus:bg-white focus:ring-2 focus:ring-[var(--sigre-accent)]/25"
                   >
                     <option value="diretor_geral">Director(a) Geral da Unidade Escolar</option>
                     <option value="subdiretor_pedagogico">Subdirector(a) Pedagógico(a)</option>
@@ -2554,11 +2562,11 @@ export const AdminApprovalsPage: React.FC<AdminApprovalsPageProps> = ({
                   </select>
                 </div>
                 <div>
-                  <label className="block font-semibold text-[#383B42] mb-1">Escola de Afectação</label>
+                  <label className="block font-semibold text-[var(--sigre-ink-secondary)] mb-1">Escola de Afectação</label>
                   <select
                     value={editCargoSchoolName}
                     onChange={(e) => setEditCargoSchoolName(e.target.value)}
-                    className="w-full px-3.5 py-2.5 bg-[#F3F5F8] border-0 rounded-[14px] text-xs font-semibold text-[#232529] focus:outline-none focus:bg-white focus:ring-2 focus:ring-[#E05A4F]/25"
+                    className="w-full px-3.5 py-2.5 bg-[var(--sigre-bg)] border-0 rounded-[14px] text-xs font-semibold text-[var(--sigre-ink)] focus:outline-none focus:bg-white focus:ring-2 focus:ring-[var(--sigre-accent)]/25"
                   >
                     {schools.map((s) => (
                       <option key={s.id} value={s.name}>
@@ -2567,9 +2575,9 @@ export const AdminApprovalsPage: React.FC<AdminApprovalsPageProps> = ({
                     ))}
                   </select>
                 </div>
-                <div className="p-3.5 rounded-[20px] bg-[#F8F9FA] space-y-1">
-                  <p className="font-semibold text-[#232529]">{SCHOOL_CARGO_PROFILES[editCargoSchoolRole].label}</p>
-                  <p className="text-[11px] text-[#6E6E73]">{SCHOOL_CARGO_PROFILES[editCargoSchoolRole].accessScope}</p>
+                <div className="p-3.5 rounded-[20px] bg-[var(--sigre-bg)] space-y-1">
+                  <p className="font-semibold text-[var(--sigre-ink)]">{SCHOOL_CARGO_PROFILES[editCargoSchoolRole].label}</p>
+                  <p className="text-[11px] text-[var(--sigre-muted)]">{SCHOOL_CARGO_PROFILES[editCargoSchoolRole].accessScope}</p>
                 </div>
               </>
             )}

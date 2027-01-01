@@ -815,3 +815,116 @@ export async function transitionMiniPautaWorkflow(params: {
 
   return { ok: true, workflow: nextWorkflow };
 }
+
+/**
+ * Regista na linha temporal auditável (`wf.historico`) a homologação oficial
+ * ou a reabertura justificada da Pauta Final de uma turma pela Direcção.
+ */
+export async function recordPautaFinalAuditHistory(params: {
+  pautaFinalId: string;
+  schoolId?: string;
+  schoolName: string;
+  classe: string;
+  turma: string;
+  anoLectivo?: string;
+  periodo: 'I' | 'II' | 'III' | 'FINAL';
+  action: 'homologar' | 'reabrir';
+  user: UserAccount | null | undefined;
+  motivo?: string;
+  authenticityCode?: string;
+}): Promise<MiniPautaWorkflowMeta> {
+  const actor = getUserDisplayAndCargo(params.user);
+  const trim: 'I' | 'II' | 'III' = params.periodo === 'FINAL' ? 'III' : params.periodo;
+  const key = buildWorkflowKey({ miniPautaId: `pauta_final::${params.pautaFinalId}`, trimestre: trim });
+  const existing = getAllMiniPautaWorkflows().find((w) => w.id === key) || null;
+  const nowIso = new Date().toISOString();
+  const nowMs = Date.now();
+
+  const estadoAnterior: MiniPautaWorkflowStatus = existing?.estado || 'submetida';
+  const estadoNovo: MiniPautaWorkflowStatus = params.action === 'homologar' ? 'aprovada' : 'devolvida';
+  const nextVersao =
+    params.action === 'reabrir' ? (existing?.versao || 1) + 1 : existing?.versao || 1;
+
+  const cleanMotivo = String(params.motivo || '').trim();
+  const entryMotivo =
+    params.action === 'homologar'
+      ? params.authenticityCode
+        ? `Pauta Final homologada oficialmente (${params.authenticityCode})`
+        : 'Pauta Final homologada oficialmente'
+      : cleanMotivo || 'Reabertura de pauta homologada pela Direcção';
+
+  const historyEntry: MiniPautaHistoryEntry = {
+    autorId: actor.id,
+    autorNome: actor.name,
+    autorCargo: actor.cargo,
+    accao: params.action === 'homologar' ? 'aprovada' : 'reaberta',
+    estadoAnterior,
+    estadoNovo,
+    versao: nextVersao,
+    motivo: entryMotivo,
+    timestamp: nowIso,
+  };
+
+  const nextWorkflow: MiniPautaWorkflowMeta = {
+    id: key,
+    miniPautaId: `pauta_final::${params.pautaFinalId}`,
+    schoolId: params.schoolId || params.user?.schoolId,
+    schoolName: params.schoolName,
+    anoLectivo: params.anoLectivo || '2026/2027',
+    trimestre: trim,
+    classe: normalizeClasseName(params.classe),
+    turma: normalizeTurmaName(params.turma),
+    disciplina: 'Pauta Final (Consolidada)',
+    teacherId: actor.id,
+    teacherName: actor.name,
+    estado: estadoNovo,
+    versao: nextVersao,
+    ultimoMotivoDevolucao:
+      params.action === 'reabrir' ? entryMotivo : existing?.ultimoMotivoDevolucao,
+    devolvidaPor: params.action === 'reabrir' ? actor.name : existing?.devolvidaPor,
+    devolvidaPorCargo: params.action === 'reabrir' ? actor.cargo : existing?.devolvidaPorCargo,
+    devolvidaEm: params.action === 'reabrir' ? nowIso : existing?.devolvidaEm,
+    aprovadaPor: params.action === 'homologar' ? actor.name : existing?.aprovadaPor,
+    aprovadaPorCargo: params.action === 'homologar' ? actor.cargo : existing?.aprovadaPorCargo,
+    aprovadaEm: params.action === 'homologar' ? nowIso : existing?.aprovadaEm,
+    historico: [historyEntry, ...(existing?.historico || [])],
+    updatedAt: nowIso,
+    _updatedAt: nowMs,
+  };
+
+  const all = getAllMiniPautaWorkflows();
+  writeAllWorkflowsLocal([nextWorkflow, ...all.filter((w) => w.id !== key)]);
+
+  if (isSupabaseConfigured()) {
+    const supabasePayload = {
+      id: key,
+      schoolId: nextWorkflow.schoolId || '',
+      schoolName: nextWorkflow.schoolName,
+      turma: nextWorkflow.turma,
+      classe: nextWorkflow.classe,
+      disciplina: nextWorkflow.disciplina,
+      trimestre: `${trim}º Trimestre`,
+      teacherId: nextWorkflow.teacherId,
+      teacherName: nextWorkflow.teacherName,
+      anoLectivo: nextWorkflow.anoLectivo,
+      status: estadoNovo,
+      estado: estadoNovo,
+      versao: nextVersao,
+      ultimoMotivoDevolucao: nextWorkflow.ultimoMotivoDevolucao || null,
+      devolvidaPor: nextWorkflow.devolvidaPor || null,
+      aprovadaPor: nextWorkflow.aprovadaPor || null,
+      historico: nextWorkflow.historico,
+      workflowMeta: nextWorkflow,
+      updatedAt: nowIso,
+      _updatedAt: nowMs,
+    };
+    void supabaseSetDocDetailed('mini_pautas_trimestrais', key, supabasePayload).catch(() => {});
+  }
+
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('sigre-minipauta-workflow-updated', { detail: nextWorkflow }));
+  }
+
+  return nextWorkflow;
+}
+

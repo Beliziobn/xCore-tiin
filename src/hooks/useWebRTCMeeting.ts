@@ -36,6 +36,7 @@ interface UseWebRTCMeetingOptions {
     id: string;
     name: string;
     role: string;
+    schoolId?: string;
     schoolName?: string;
     avatar?: string;
   };
@@ -44,6 +45,8 @@ interface UseWebRTCMeetingOptions {
   enabled?: boolean;
   onKicked?: () => void;
   onMeetingEnded?: () => void;
+  onActionError?: (message: string) => void;
+  onRecordingNotice?: (message: string) => void;
 }
 
 const RTC_CONFIG: RTCConfiguration = {
@@ -66,6 +69,8 @@ export function useWebRTCMeeting({
   enabled = true,
   onKicked,
   onMeetingEnded,
+  onActionError,
+  onRecordingNotice,
 }: UseWebRTCMeetingOptions) {
   const [socketId, setSocketId] = useState<string | null>(null);
   const [isConnected, setIsConnected] = useState<boolean>(false);
@@ -395,7 +400,7 @@ export function useWebRTCMeeting({
     } else if (errName === 'NotReadableError' || errName === 'TrackStartError') {
       friendlyError = 'A câmara ou microfone já está em uso por outro programa (Zoom, Teams, Google Meet). Feche outras aplicações e tente novamente.';
     } else if (errName === 'SecurityError') {
-      friendlyError = 'O contexto do iframe bloqueou o acesso aos dispositivos. Clique no botão "Abrir em Nova Aba" para usar a câmara.';
+      friendlyError = 'O navegador bloqueou o acesso aos dispositivos nesta janela. Clique em "Abrir em Nova Aba" para usar a câmara e o microfone.';
     } else if (errName === 'OverconstrainedError') {
       friendlyError = 'As definições de resolução ou dispositivo não são suportadas pela câmara.';
     }
@@ -531,7 +536,14 @@ export function useWebRTCMeeting({
         signalData,
       });
     } else if (usingFirestoreSignalingRef.current && cleanRoomId && firestorePeerIdRef.current) {
-      sendFirestoreSignal(cleanRoomId, firestorePeerIdRef.current, targetSocketId, signalData).catch(
+      sendFirestoreSignal(
+        cleanRoomId,
+        firestorePeerIdRef.current,
+        targetSocketId,
+        signalData,
+        user.id,
+        user.schoolId
+      ).catch(
         () => {}
       );
     } else if (cleanRoomId && isExpressApiAvailable()) {
@@ -680,8 +692,12 @@ export function useWebRTCMeeting({
       let prevChatCount = 0;
 
       setSocketId(myPeerId);
-      setIsConnected(true);
-      setConnectionError(null);
+      setIsConnected(false);
+      setConnectionError(
+        typeof navigator !== 'undefined' && navigator.onLine === false
+          ? 'Sem ligação à internet. Aguardando rede para ligar à sala.'
+          : null
+      );
 
       // Register room & local participant presence in Cloud Firestore
       ensureFirestoreMeetingRoom(
@@ -689,30 +705,39 @@ export function useWebRTCMeeting({
         roomTitle || `Sala ${cleanRoomId.toUpperCase()}`,
         user.name,
         user.schoolName || 'Rede Municipal de Quêssua',
-        user.id
+        user.id,
+        user.schoolId
       ).catch(() => {});
 
-      joinFirestoreMeetingParticipant(cleanRoomId, myPeerId, {
-        id: user.id,
-        socketId: myPeerId,
-        name: user.name,
-        role: user.role,
-        schoolName: user.schoolName,
-        avatar: user.avatar,
-        joinedAt: new Date().toISOString(),
-        audioMuted: isAudioMuted,
-        videoOff: isVideoOff,
-        handRaised: isHandRaised,
-        isScreenSharing,
-      })
+      joinFirestoreMeetingParticipant(
+        cleanRoomId,
+        myPeerId,
+        {
+          id: user.id,
+          socketId: myPeerId,
+          name: user.name,
+          role: user.role,
+          schoolId: user.schoolId,
+          schoolName: user.schoolName,
+          avatar: user.avatar,
+          joinedAt: new Date().toISOString(),
+          audioMuted: isAudioMuted,
+          videoOff: isVideoOff,
+          handRaised: isHandRaised,
+          isScreenSharing,
+        },
+        user.schoolId
+      )
         .then(() => {
           if (active) playJoinSound();
         })
         .catch(() => {});
 
-      const unsubParticipants = subscribeFirestoreParticipants(cleanRoomId, (allParticipants) => {
-        if (!active) return;
-        updateFirestoreRoomParticipantCount(cleanRoomId, allParticipants.length).catch(() => {});
+      const unsubParticipants = subscribeFirestoreParticipants(
+        cleanRoomId,
+        (allParticipants) => {
+          if (!active) return;
+          updateFirestoreRoomParticipantCount(cleanRoomId, allParticipants.length).catch(() => {});
         const others = allParticipants.filter((p) => p.socketId !== myPeerId);
         const currentIds = new Set(others.map((p) => p.socketId));
 
@@ -744,7 +769,22 @@ export function useWebRTCMeeting({
 
         prevPeerIds = currentIds;
         setParticipants(others);
-      });
+        },
+        (status) => {
+          if (!active) return;
+          if (status === 'SUBSCRIBED') {
+            setIsConnected(true);
+            setConnectionError(null);
+          } else {
+            setIsConnected(false);
+            setConnectionError(
+              typeof navigator !== 'undefined' && navigator.onLine === false
+                ? 'Sem ligação à internet. A tentar reconectar...'
+                : 'Ligação em tempo real instável. A tentar reconectar...'
+            );
+          }
+        }
+      );
 
       const unsubSignals = subscribeFirestoreSignals(cleanRoomId, myPeerId, (fromPeerId, signalData) => {
         if (!active || fromPeerId === myPeerId) return;
@@ -1430,38 +1470,67 @@ export function useWebRTCMeeting({
       timestamp: new Date().toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit' }),
     };
 
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      onActionError?.('Sem ligação à internet. Não foi possível enviar a mensagem.');
+      return;
+    }
+
     if (socketRef.current?.connected) {
       socketRef.current.emit('meeting-chat-send', {
         roomId: cleanRoomId,
         message: msg,
       });
     } else if (usingFirestoreSignalingRef.current && cleanRoomId) {
-      sendFirestoreMeetingChat(cleanRoomId, msg).catch(() => {});
+      sendFirestoreMeetingChat(cleanRoomId, msg, user.schoolId).catch(() => {
+        onActionError?.('Não foi possível enviar a mensagem na reunião. Tente novamente.');
+      });
+    } else {
+      onActionError?.('Ligação à sala ainda não estabelecida. Aguarde um instante.');
     }
   };
 
   // Host Action: Mute All
   const hostMuteAll = () => {
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      onActionError?.('Sem ligação à internet. Não foi possível silenciar os participantes.');
+      return;
+    }
     if (socketRef.current?.connected) {
       socketRef.current.emit('host-action', {
         action: 'mute-all',
         roomId: cleanRoomId,
       });
     } else if (usingFirestoreSignalingRef.current && cleanRoomId) {
-      triggerFirestoreHostAction(cleanRoomId, 'mute-all').catch(() => {});
+      triggerFirestoreHostAction(cleanRoomId, 'mute-all').catch(() => {
+        onActionError?.('Não foi possível silenciar os participantes. Verifique se é o anfitrião.');
+      });
     }
   };
 
   // Host Action: End Meeting for Everyone
-  const hostEndMeeting = () => {
+  const hostEndMeeting = async (): Promise<boolean> => {
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      onActionError?.('Sem ligação à internet. Não foi possível encerrar a reunião para todos.');
+      return false;
+    }
     if (socketRef.current?.connected) {
       socketRef.current.emit('host-action', {
         action: 'end-meeting',
         roomId: cleanRoomId,
       });
-    } else if (usingFirestoreSignalingRef.current && cleanRoomId) {
-      triggerFirestoreHostAction(cleanRoomId, 'end-meeting').catch(() => {});
+      return true;
     }
+    if (usingFirestoreSignalingRef.current && cleanRoomId) {
+      try {
+        await triggerFirestoreHostAction(cleanRoomId, 'end-meeting');
+        return true;
+      } catch {
+        onActionError?.('Não foi possível encerrar a reunião para todos. Verifique se é o anfitrião.');
+        return false;
+      }
+    }
+    onActionError?.('Ligação à sala ainda não estabelecida. Aguarde um instante.');
+    return false;
   };
 
   // Local Meeting Video Recording via native MediaRecorder
@@ -1471,10 +1540,18 @@ export function useWebRTCMeeting({
         mediaRecorderRef.current.stop();
       }
       setIsRecording(false);
+      onRecordingNotice?.('Gravação local terminada. Ficheiro transferido para o seu dispositivo.');
     } else {
       try {
-        if (!localStreamRef.current) return;
+        if (!localStreamRef.current) {
+          onActionError?.('Ligue o microfone ou a câmara antes de iniciar a gravação local.');
+          return;
+        }
         const tracks = [...localStreamRef.current.getTracks()];
+        if (tracks.length === 0) {
+          onActionError?.('Sem áudio ou vídeo local disponível para gravar.');
+          return;
+        }
         const streamToRecord = new MediaStream(tracks);
 
         const options = MediaRecorder.isTypeSupported('video/webm;codecs=vp9,opus')
@@ -1498,7 +1575,7 @@ export function useWebRTCMeeting({
           const a = document.createElement('a');
           a.style.display = 'none';
           a.href = url;
-          a.download = `Gravacao_Reuniao_${cleanRoomId}_${new Date().toISOString().slice(0, 10)}.webm`;
+          a.download = `Gravacao_Local_SIGRE_${cleanRoomId}_${new Date().toISOString().slice(0, 10)}.webm`;
           document.body.appendChild(a);
           a.click();
           setTimeout(() => {
@@ -1510,8 +1587,9 @@ export function useWebRTCMeeting({
         recorder.start(1000);
         mediaRecorderRef.current = recorder;
         setIsRecording(true);
-      } catch (recErr) {
-        console.warn('[WebRTC] Recording start failed:', recErr);
+        onRecordingNotice?.('Gravação local do seu áudio/vídeo iniciada (não grava outros participantes).');
+      } catch {
+        onActionError?.('Não foi possível iniciar a gravação local neste dispositivo.');
       }
     }
   };

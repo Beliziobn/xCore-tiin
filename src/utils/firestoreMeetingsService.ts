@@ -1,6 +1,12 @@
 import { isSupabaseConfigured } from '../supabase';
 import {
   listActiveSupabaseMeetingRooms,
+  readCachedMeetingRooms,
+  writeCachedMeetingRooms,
+  scheduleSupabaseMeetingRoom,
+  cancelSupabaseScheduledMeeting,
+  restoreSupabaseScheduledMeeting,
+  startScheduledSupabaseMeeting,
   ensureSupabaseMeetingRoom,
   updateSupabaseRoomParticipantCount,
   joinSupabaseMeetingParticipant,
@@ -13,12 +19,16 @@ import {
   subscribeSupabaseMeetingChat,
   subscribeSupabaseRoomMeta,
   triggerSupabaseHostAction,
+  type ScheduleMeetingParams,
 } from './supabaseMeetingsService';
 import type {
   MeetingChatMessage,
   MeetingParticipant,
   MeetingRoomSummary,
 } from '../types/meeting';
+
+export type { ScheduleMeetingParams };
+export { readCachedMeetingRooms, writeCachedMeetingRooms };
 
 export function sanitizeMeetingId(raw: string): string {
   const cleaned = String(raw || '')
@@ -33,6 +43,7 @@ export interface FirestoreRoomMeta {
   title: string;
   hostName: string;
   hostId?: string;
+  schoolId?: string;
   schoolName: string;
   status: 'active' | 'ended';
   createdAt: string;
@@ -47,20 +58,49 @@ export async function listActiveFirestoreMeetingRooms(): Promise<MeetingRoomSumm
   return listActiveSupabaseMeetingRooms();
 }
 
+export async function scheduleFirestoreMeetingRoom(
+  params: ScheduleMeetingParams
+): Promise<MeetingRoomSummary> {
+  if (!isSupabaseConfigured()) {
+    throw new Error('Ligação ao servidor indisponível.');
+  }
+  return scheduleSupabaseMeetingRoom(params);
+}
+
+export async function cancelFirestoreScheduledMeeting(roomId: string): Promise<void> {
+  if (!isSupabaseConfigured()) {
+    throw new Error('Ligação ao servidor indisponível.');
+  }
+  return cancelSupabaseScheduledMeeting(roomId);
+}
+
+export async function restoreFirestoreScheduledMeeting(room: MeetingRoomSummary): Promise<void> {
+  if (!isSupabaseConfigured()) {
+    throw new Error('Ligação ao servidor indisponível.');
+  }
+  return restoreSupabaseScheduledMeeting(room);
+}
+
+export async function startScheduledFirestoreMeeting(roomId: string): Promise<void> {
+  if (!isSupabaseConfigured()) return;
+  return startScheduledSupabaseMeeting(roomId);
+}
+
 export async function ensureFirestoreMeetingRoom(
   roomId: string,
   title: string,
   hostName: string,
   schoolName: string,
-  hostId?: string
+  hostId?: string,
+  schoolId?: string
 ): Promise<void> {
   if (!isSupabaseConfigured()) return;
-  return ensureSupabaseMeetingRoom(roomId, title, hostName, schoolName, hostId);
+  return ensureSupabaseMeetingRoom(roomId, title, hostName, schoolName, hostId, schoolId);
 }
 
 export async function updateFirestoreRoomParticipantCount(
   roomId: string,
-  count: number
+  count?: number
 ): Promise<void> {
   if (!isSupabaseConfigured()) return;
   return updateSupabaseRoomParticipantCount(roomId, count);
@@ -69,10 +109,11 @@ export async function updateFirestoreRoomParticipantCount(
 export async function joinFirestoreMeetingParticipant(
   roomId: string,
   peerId: string,
-  participant: MeetingParticipant
+  participant: MeetingParticipant,
+  schoolId?: string
 ): Promise<void> {
   if (!isSupabaseConfigured()) return;
-  return joinSupabaseMeetingParticipant(roomId, peerId, participant);
+  return joinSupabaseMeetingParticipant(roomId, peerId, participant, schoolId);
 }
 
 export async function updateFirestoreMeetingParticipant(
@@ -96,18 +137,24 @@ export async function sendFirestoreSignal(
   roomId: string,
   fromPeerId: string,
   toPeerId: string,
-  signalData: unknown
+  signalData: unknown,
+  senderId?: string,
+  schoolId?: string
 ): Promise<void> {
   if (!isSupabaseConfigured()) return;
-  return sendSupabaseSignal(roomId, fromPeerId, toPeerId, signalData);
+  return sendSupabaseSignal(roomId, fromPeerId, toPeerId, signalData, senderId, schoolId);
 }
 
 export function subscribeFirestoreParticipants(
   roomId: string,
-  onChange: (participants: MeetingParticipant[]) => void
+  onChange: (participants: MeetingParticipant[]) => void,
+  onStatus?: (status: 'SUBSCRIBED' | 'CHANNEL_ERROR' | 'TIMED_OUT' | 'CLOSED') => void
 ): () => void {
-  if (!isSupabaseConfigured()) return () => {};
-  return subscribeSupabaseParticipants(roomId, onChange);
+  if (!isSupabaseConfigured()) {
+    onStatus?.('CHANNEL_ERROR');
+    return () => {};
+  }
+  return subscribeSupabaseParticipants(roomId, onChange, onStatus);
 }
 
 export function subscribeFirestoreSignals(
@@ -121,10 +168,11 @@ export function subscribeFirestoreSignals(
 
 export async function sendFirestoreMeetingChat(
   roomId: string,
-  message: MeetingChatMessage
+  message: MeetingChatMessage,
+  schoolId?: string
 ): Promise<void> {
   if (!isSupabaseConfigured()) return;
-  return sendSupabaseMeetingChat(roomId, message);
+  return sendSupabaseMeetingChat(roomId, message, schoolId);
 }
 
 export function subscribeFirestoreMeetingChat(

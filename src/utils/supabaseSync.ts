@@ -1,4 +1,4 @@
-import { getSupabaseClient, isSupabaseConfigured } from '../supabase';
+import { getSupabaseClient, hasActiveSupabaseAuthSession, isSupabaseConfigured } from '../supabase';
 import { sanitizeOversizedBase64InRecord, stripHeavyFieldsForList } from './imageCompressor';
 import {
   buildSwrKey,
@@ -41,6 +41,7 @@ import {
   recordSyncReceipt,
 } from './syncReceiptStore';
 import {
+  clearShortLivedReadCaches,
   filterChangedBatchEntries,
   getCachedDocRead,
   getCachedEmailLookup,
@@ -50,10 +51,17 @@ import {
   setCachedDocRead,
   setCachedEmailLookup,
 } from './dbCommunicationShield';
+import {
+  startActionProgress,
+  updateActionProgress,
+  finishActionProgress,
+  failActionProgress,
+} from './actionProgress';
+import { getActiveCacheUid, GUEST_CACHE_UID } from './cacheScope';
 
-const SUPABASE_READ_TIMEOUT_MS = 12_000;
-const SUPABASE_WRITE_TIMEOUT_MS = 12_000;
-const SUPABASE_BATCH_TIMEOUT_MS = 18_000;
+const SUPABASE_READ_TIMEOUT_MS = 20_000;
+const SUPABASE_WRITE_TIMEOUT_MS = 20_000;
+const SUPABASE_BATCH_TIMEOUT_MS = 28_000;
 
 export { isSupabaseConfigured };
 
@@ -1272,12 +1280,23 @@ export async function supabaseGetDocDetailed<T = any>(
   options?: { bypassCache?: boolean }
 ): Promise<{ ok: boolean; data: T | null; error?: any }> {
   const client = getSupabaseClient();
-  if (!client || !docId) return { ok: false, data: null, error: { message: 'Cliente Supabase indisponível.' } };
+  if (!client || !docId) {
+    return {
+      ok: false,
+      data: null,
+      error: { message: 'Ligação ao servidor central temporariamente indisponível.' },
+    };
+  }
   const table = resolveSupabaseTable(colName);
   if (!options?.bypassCache) {
     const cached = getCachedDocRead<T>(table, docId);
     if (cached.hit) {
       return { ok: true, data: cached.data };
+    }
+    const l1Record = findSwrRecordById<Record<string, any>>(table, docId, 120_000);
+    if (l1Record) {
+      setCachedDocRead(table, docId, l1Record as T);
+      return { ok: true, data: l1Record as T };
     }
   }
   const dedupeKey = `doc::${table}::${docId}`;
@@ -1351,6 +1370,7 @@ export interface SigreOutboxEntry {
   op: 'upsert' | 'update' | 'delete';
   table: string;
   docId: string;
+  ownerUid?: string;
   payload?: Record<string, any>;
   merge?: boolean;
   recordTombstone?: boolean;
@@ -1359,6 +1379,32 @@ export interface SigreOutboxEntry {
   lastError?: string;
   failed?: boolean;
   transientFailure?: boolean;
+}
+
+export function getActiveOutboxOwnerUid(): string {
+  const uid = getActiveCacheUid();
+  return uid && uid !== GUEST_CACHE_UID ? uid : GUEST_CACHE_UID;
+}
+
+export function partitionOutboxEntriesByOwner(
+  entries: SigreOutboxEntry[],
+  currentUid: string
+): { owned: SigreOutboxEntry[]; foreign: SigreOutboxEntry[] } {
+  const normalizedUid = String(currentUid || '').trim().toLowerCase();
+  if (!normalizedUid || normalizedUid === GUEST_CACHE_UID) {
+    return { owned: [], foreign: entries.slice() };
+  }
+  const owned: SigreOutboxEntry[] = [];
+  const foreign: SigreOutboxEntry[] = [];
+  for (const item of entries) {
+    const itemOwner = String(item.ownerUid || '').trim().toLowerCase();
+    if (itemOwner && itemOwner === normalizedUid) {
+      owned.push(item);
+    } else {
+      foreign.push(item);
+    }
+  }
+  return { owned, foreign };
 }
 
 let isFlushingOutbox = false;
@@ -1376,22 +1422,25 @@ export function formatSupabaseError(
   formatted: string;
 } {
   const code = error?.code ? String(error.code).trim() : undefined;
-  const rawMessage = String(error?.message || error || 'Erro desconhecido no Supabase.').trim();
+  const rawMessage = String(error?.message || error || 'Não foi possível concluir a sincronização com o servidor central agora.').trim();
+  if (error) {
+    console.warn('[SIGRE Sync] Detalhe técnico de sincronização:', { table, code, rawMessage });
+  }
   const details = error?.details ? String(error.details).trim() : undefined;
   const hint = error?.hint ? String(error.hint).trim() : undefined;
   const lower = `${code || ''} ${rawMessage} ${details || ''}`.toLowerCase();
 
   let message = rawMessage;
   if (code === '53100' || code === '507' || lower.includes('insufficient_storage') || lower.includes('disk full') || lower.includes('out of disk') || lower.includes('storage quota')) {
-    message = `Capacidade de armazenamento do plano Supabase atingida (${rawMessage}). É necessário aumentar o plano no painel do Supabase ou libertar espaço.`;
+    message = 'O servidor central atingiu o limite de armazenamento temporário. Os seus registos locais continuam protegidos.';
   } else if (lower.includes('egress') || (lower.includes('exceed') && lower.includes('quota'))) {
-    message = `Limite de tráfego/cota do plano Supabase excedido (${rawMessage}). Aguarde a renovação ou actualize o plano no Supabase.`;
+    message = 'O tráfego do servidor central atingiu o limite temporário. Os seus registos locais continuam protegidos.';
   } else if (code === '413' || lower.includes('payload too large') || lower.includes('request entity too large')) {
-    message = `O registo ou lote enviado excede o tamanho máximo aceite pelo servidor (${rawMessage}).`;
+    message = 'O volume de dados deste envio excede o limite de uma única remessa. Tente guardar por partes.';
   } else if (code === '429' || lower.includes('too many requests') || lower.includes('rate limit')) {
-    message = `Muitos pedidos em simultâneo no Supabase. O sistema tentará novamente em instantes (${rawMessage}).`;
+    message = 'Muitos acessos em simultâneo no servidor escolar. O sistema tentará novamente em instantes.';
   } else if (code === '53300' || lower.includes('too many connections')) {
-    message = `Pico de ligações simultâneas no PostgreSQL/Supabase. Tente novamente em poucos segundos (${rawMessage}).`;
+    message = 'Pico de ligações simultâneas no servidor escolar. Tente novamente em poucos segundos.';
   }
 
   const parts: string[] = [];
@@ -1494,15 +1543,26 @@ function writeOutbox(entries: SigreOutboxEntry[]): boolean {
     if (entries.length === 0) {
       localStorage.removeItem(OFFLINE_OUTBOX_STORAGE_KEY);
     } else {
-      // Sem corte silencioso: mantém todos os registos pendentes até confirmação do Supabase
+      // Sem corte silencioso: mantém todos os registos pendentes até confirmação do servidor central
       localStorage.setItem(OFFLINE_OUTBOX_STORAGE_KEY, JSON.stringify(entries));
     }
+    try {
+      window.dispatchEvent(
+        new CustomEvent('sigre-outbox-changed', {
+          detail: {
+            count: entries.length,
+            failedCount: entries.filter((e) => Boolean(e.failed)).length,
+          },
+        })
+      );
+    } catch {}
     return true;
   } catch (err: any) {
+    console.warn('[SIGRE Outbox] Quota local excedida ao guardar fila offline:', err);
     emitOutboxEvent({
       status: 'error',
       count: entries.length,
-      message: `Aviso crítico: espaço local do navegador esgotado ao proteger a fila de envio (${err?.message || 'QuotaExceeded'}). Mantenha o separador aberto com internet até sincronizar.`,
+      message: 'Espaço local do dispositivo quase cheio ao proteger a Caderneta Offline. Mantenha a aplicação aberta com internet até concluir a sincronização.',
     });
     return false;
   }
@@ -1512,8 +1572,26 @@ export function getSigrePendingOutboxCount(): number {
   return readOutbox().length;
 }
 
+export function getSigrePendingOutboxCountForUser(uid?: string): number {
+  const owner = String(uid || getActiveOutboxOwnerUid()).trim().toLowerCase();
+  if (!owner || owner === GUEST_CACHE_UID) return readOutbox().length;
+  return partitionOutboxEntriesByOwner(readOutbox(), owner).owned.length;
+}
+
 export function getSigreFailedOutboxCount(): number {
-  return readOutbox().filter((e) => Boolean(e.failed)).length;
+  const owner = getActiveOutboxOwnerUid();
+  const list = readOutbox();
+  if (owner === GUEST_CACHE_UID) return 0;
+  return partitionOutboxEntriesByOwner(list, owner).owned.filter((e) => Boolean(e.failed)).length;
+}
+
+export function clearSigrePendingOutbox(): void {
+  if (outboxRetryTimer) {
+    clearTimeout(outboxRetryTimer);
+    outboxRetryTimer = null;
+  }
+  outboxRetryDelayMs = 1_000;
+  writeOutbox([]);
 }
 
 function emitOutboxEvent(detail: {
@@ -1530,7 +1608,9 @@ function emitOutboxEvent(detail: {
 
 function scheduleOutboxRetry(): void {
   if (typeof window === 'undefined') return;
-  const hasRetryable = readOutbox().some((e) => !e.failed && e.attempts < MAX_OUTBOX_AUTO_ATTEMPTS);
+  const currentUid = getActiveOutboxOwnerUid();
+  const { owned } = partitionOutboxEntriesByOwner(readOutbox(), currentUid);
+  const hasRetryable = owned.some((e) => !e.failed && e.attempts < MAX_OUTBOX_AUTO_ATTEMPTS);
   if (!hasRetryable) {
     outboxRetryDelayMs = 1_000;
     if (outboxRetryTimer) {
@@ -1550,29 +1630,73 @@ function scheduleOutboxRetry(): void {
   }, waitMs);
 }
 
-function enqueueOutbox(entry: Omit<SigreOutboxEntry, 'id' | 'queuedAt' | 'attempts'>): void {
+export function mergeOutboxEntrySmart(
+  list: SigreOutboxEntry[],
+  entry: Omit<SigreOutboxEntry, 'id' | 'queuedAt' | 'attempts'>
+): { next: SigreOutboxEntry[]; cancelledPendingUpsert: boolean } {
   const cleanDocId = sanitizeCleanDocId(entry.docId);
-  if (!cleanDocId || !entry.table) return;
-  const list = readOutbox();
-  const key = `${entry.op}::${entry.table}::${cleanDocId}`;
-  const filtered = list.filter((item) => item.id !== key);
-  filtered.push({
+  if (!cleanDocId || !entry.table) {
+    return { next: list, cancelledPendingUpsert: false };
+  }
+  const entryOwner = String(entry.ownerUid || getActiveOutboxOwnerUid()).trim().toLowerCase();
+  const entityKey = `${entry.table}::${cleanDocId}`;
+  const isSameEntity = (item: SigreOutboxEntry) => {
+    const itemOwner = String(item.ownerUid || '').trim().toLowerCase();
+    if (entryOwner && itemOwner && itemOwner !== entryOwner) return false;
+    return (
+      item.id === entityKey ||
+      (item.table === entry.table && sanitizeCleanDocId(item.docId) === cleanDocId)
+    );
+  };
+
+  const existingForEntity = list.filter(isSameEntity);
+  const remaining = list.filter((item) => !isSameEntity(item));
+
+  // Se o registo ainda estava apenas como `upsert` local na outbox (nunca subiu ao servidor)
+  // e recebeu um `delete` (ex.: Desfazer offline), cancela a operação sem acumular upsert + delete.
+  if (entry.op === 'delete' && existingForEntity.some((item) => item.op === 'upsert')) {
+    return { next: remaining, cancelledPendingUpsert: true };
+  }
+
+  remaining.push({
     ...entry,
-    id: key,
+    id: entityKey,
     docId: cleanDocId,
+    ownerUid: entryOwner && entryOwner !== GUEST_CACHE_UID ? entryOwner : entry.ownerUid,
     payload: entry.payload ? sanitizeJsonRootObject(entry.payload) : undefined,
     queuedAt: Date.now(),
     attempts: 0,
     failed: false,
   });
+  return { next: remaining, cancelledPendingUpsert: false };
+}
+
+function enqueueOutbox(entry: Omit<SigreOutboxEntry, 'id' | 'queuedAt' | 'attempts'>): void {
+  const cleanDocId = sanitizeCleanDocId(entry.docId);
+  if (!cleanDocId || !entry.table) return;
+  const ownerUid = entry.ownerUid || getActiveOutboxOwnerUid();
+  const list = readOutbox();
+  const { next: filtered, cancelledPendingUpsert } = mergeOutboxEntrySmart(list, {
+    ...entry,
+    ownerUid,
+  });
   writeOutbox(filtered);
+  if (cancelledPendingUpsert) {
+    emitOutboxEvent({
+      status: 'flushed',
+      count: filtered.length,
+      table: entry.table,
+      message: 'Alteração pendente removida da Caderneta Offline.',
+    });
+    return;
+  }
   emitOutboxEvent({
     status: 'queued',
     count: filtered.length,
     table: entry.table,
     message: isBrowserOffline()
-      ? 'Sem internet — registo protegido na fila para envio automático ao Supabase'
-      : 'Ligação lenta — envio automático para o Supabase em segundo plano',
+      ? 'Guardado na Caderneta Offline — será enviado automaticamente assim que a ligação voltar.'
+      : 'Ligação instável — alteração protegida na Caderneta Offline para envio em segundo plano.',
   });
   scheduleOutboxRetry();
 }
@@ -1582,9 +1706,16 @@ export async function retrySigreFailedOutbox(): Promise<{
   remaining: number;
   errors: string[];
 }> {
+  const currentUid = getActiveOutboxOwnerUid();
   const items = readOutbox();
   if (items.length === 0) return { flushed: 0, remaining: 0, errors: [] };
-  const reset = items.map((item) => ({ ...item, failed: false }));
+  if (currentUid === GUEST_CACHE_UID) {
+    return { flushed: 0, remaining: items.length, errors: [] };
+  }
+  const reset = items.map((item) => {
+    const itemOwner = String(item.ownerUid || '').trim().toLowerCase();
+    return itemOwner && itemOwner === currentUid ? { ...item, failed: false } : item;
+  });
   writeOutbox(reset);
   outboxRetryDelayMs = 1_000;
   return await flushSigrePendingOutbox();
@@ -1728,15 +1859,71 @@ export async function flushSigrePendingOutbox(): Promise<{
   if (!client) {
     return { flushed: 0, remaining: readOutbox().length, errors: [] };
   }
-  const items = readOutbox();
-  if (items.length === 0) {
+  const allItems = readOutbox();
+  if (allItems.length === 0) {
     return { flushed: 0, remaining: 0, errors: [] };
+  }
+
+  const currentUid = getActiveOutboxOwnerUid();
+  if (currentUid === GUEST_CACHE_UID) {
+    return { flushed: 0, remaining: allItems.length, errors: [] };
+  }
+
+  // Isolamento estrito por utilizador: nunca drena mutações enfileiradas por outro utilizador
+  const { owned: items, foreign: foreignItems } = partitionOutboxEntriesByOwner(allItems, currentUid);
+  if (items.length === 0) {
+    return { flushed: 0, remaining: foreignItems.length, errors: [] };
+  }
+
+  const totalToSync = items.filter((e) => !e.failed).length;
+  const progressTaskId =
+    totalToSync > 0
+      ? startActionProgress({
+          id: 'sigre-offline-vault-drain',
+          category: 'sync',
+          label: 'Caderneta Offline',
+          detail: `A sincronizar Caderneta Offline... (0/${totalToSync})`,
+          initialProgress: 12,
+          autoAdvance: false,
+        })
+      : null;
+
+  const emitSyncProgress = (syncing: boolean, syncedCount: number, totalCount: number) => {
+    if (typeof window === 'undefined') return;
+    try {
+      window.dispatchEvent(
+        new CustomEvent('sigre-outbox-progress', {
+          detail: {
+            syncing,
+            synced: syncedCount,
+            total: totalCount,
+          },
+        })
+      );
+    } catch {}
+  };
+
+  if (totalToSync > 0) {
+    emitSyncProgress(true, 0, totalToSync);
   }
 
   isFlushingOutbox = true;
   let flushed = 0;
-  const remaining: SigreOutboxEntry[] = [];
+  const remaining: SigreOutboxEntry[] = [...foreignItems];
   const errors: string[] = [];
+
+  const reportItemFlushed = () => {
+    flushed++;
+    if (progressTaskId && totalToSync > 0) {
+      const pct = Math.min(96, Math.round(12 + (flushed / totalToSync) * 84));
+      updateActionProgress(
+        progressTaskId,
+        pct,
+        `A sincronizar Caderneta Offline... (${flushed}/${totalToSync})`
+      );
+      emitSyncProgress(true, flushed, totalToSync);
+    }
+  };
 
   try {
     // Separa itens já marcados como falhados (preservados intactos) e agrupa os pendentes por `table::docId`
@@ -1768,7 +1955,7 @@ export async function flushSigrePendingOutbox(): Promise<{
             clearConfirmedDocHash(item.table, item.docId);
             invalidateCachedDocRead(item.table, item.docId);
             deleteSwrRecord(item.table, item.docId);
-            flushed++;
+            reportItemFlushed();
           } else {
             const payloadWithId = { ...(item.payload || {}), id: item.docId };
             if (
@@ -1776,7 +1963,7 @@ export async function flushSigrePendingOutbox(): Promise<{
               !isOfficialActWrite(item.table, payloadWithId) &&
               isNoOpWrite(item.table, item.docId, payloadWithId)
             ) {
-              flushed++;
+              reportItemFlushed();
               continue;
             }
             const row = buildSupabaseRow(item.table, item.docId, item.payload || {});
@@ -1797,10 +1984,15 @@ export async function flushSigrePendingOutbox(): Promise<{
             setCachedDocRead(item.table, item.docId, confirmed);
             if (!AUXILIARY_TELEMETRY_TABLES.has(item.table)) {
               upsertSwrRecord(item.table, confirmed);
+              markSyncReceiptAfterWrite(item.table, {
+                updatedAtIso:
+                  typeof res.data?.updated_at === 'string' ? res.data.updated_at : undefined,
+                docId: item.docId,
+              });
             } else {
               invalidateSwrTable(item.table);
             }
-            flushed++;
+            reportItemFlushed();
           }
         } catch (err: any) {
           const formatted = formatSupabaseError(err, item.table);
@@ -1818,9 +2010,10 @@ export async function flushSigrePendingOutbox(): Promise<{
               transientFailure: isTransient,
             });
             errors.push(`${item.table}/${item.docId}: ${formatted.formatted}`);
-            logSyncWarn(`[Supabase Outbox] Registo retido para revisão (${item.table}/${item.docId}):`, {
+            console.warn(`[SIGRE Outbox] Registo retido para revisão (${item.table}/${item.docId}):`, {
               code: formatted.code,
               message: formatted.message,
+              details: formatted.details,
             });
           }
           // Se falhou uma operação nesta cadeia, mantém as restantes da mesma entidade em ordem
@@ -1833,24 +2026,41 @@ export async function flushSigrePendingOutbox(): Promise<{
     });
     writeOutbox(remaining);
     if (errors.length > 0) {
+      if (progressTaskId) {
+        failActionProgress(
+          progressTaskId,
+          `${errors.length} alteração(ões) continuam protegidas no cofre local.`
+        );
+      }
       emitOutboxEvent({
         status: 'error',
         count: remaining.length,
-        message: `${errors.length} registo(s) ficaram retidos na fila com erro e NÃO foram perdidos. Clique em "Reenviar pendentes" após verificar: ${errors[0]}`,
+        message: `${errors.length} alteração(ões) continuam protegidas na Caderneta Offline e não foram perdidas. Clique em "Reenviar pendentes" quando a ligação estabilizar.`,
       });
     } else if (flushed > 0) {
       outboxRetryDelayMs = 1_000;
+      const hora = new Date().toLocaleTimeString('pt-PT', {
+        hour: '2-digit',
+        minute: '2-digit',
+      });
+      const doneMessage =
+        remaining.length === 0
+          ? `Caderneta 100% sincronizada com a escola às ${hora}!`
+          : `${flushed} alteração(ões) sincronizada(s); ${remaining.length} ainda protegida(s) na Caderneta Offline.`;
+      if (progressTaskId) {
+        finishActionProgress(progressTaskId, doneMessage);
+      }
       emitOutboxEvent({
         status: 'flushed',
         count: remaining.length,
-        message:
-          remaining.length === 0
-            ? `${flushed} registo(s) pendente(s) sincronizado(s) com sucesso no Supabase.`
-            : `${flushed} registo(s) sincronizado(s); ${remaining.length} ainda em fila.`,
+        message: doneMessage,
       });
+    } else if (progressTaskId) {
+      finishActionProgress(progressTaskId, 'Caderneta Offline verificada.');
     }
   } finally {
     isFlushingOutbox = false;
+    emitSyncProgress(false, flushed, totalToSync);
     scheduleOutboxRetry();
   }
 
@@ -1904,6 +2114,8 @@ if (typeof window !== 'undefined') {
     window.addEventListener('sigre-firebase-auth-changed', (evt: Event) => {
       const uid = (evt as CustomEvent)?.detail?.uid;
       if (!uid) return;
+      clearReadErrorBackoff();
+      clearShortLivedReadCaches();
       const items = readOutbox();
       let reopened = 0;
       const next = items.map((item) => {
@@ -1958,6 +2170,86 @@ export function wasEntityRecentlyCloudSynced(
   return Date.now() - ts <= withinMs;
 }
 
+function applyPendingOutboxOverlayToList<T = any>(
+  table: string,
+  items: T[],
+  filters?: SupabaseFilter[]
+): T[] {
+  if (!table || !Array.isArray(items)) return items;
+  const allQueued = readOutbox();
+  if (allQueued.length === 0) return items;
+  const currentUid = getActiveOutboxOwnerUid();
+  const { owned } = partitionOutboxEntriesByOwner(allQueued, currentUid);
+  const relevant = owned.filter((entry) => entry.table === table);
+  if (relevant.length === 0) return items;
+
+  const next = [...items];
+  const byId = new Map<string, number>();
+  const addedMap = new Map<string, T>();
+  next.forEach((it: any, idx) => {
+    const id = String(it?.id || '').trim();
+    if (id) byId.set(id, idx);
+  });
+  for (const entry of relevant) {
+    const id = String(entry.docId || '').trim();
+    if (!id) continue;
+    const existingIdx = byId.get(id);
+    if (entry.op === 'delete') {
+      if (existingIdx !== undefined) next[existingIdx] = null as any;
+      addedMap.delete(id);
+      continue;
+    }
+    const basePayload =
+      entry.payload && typeof entry.payload === 'object' ? entry.payload : {};
+    const prevBase =
+      existingIdx !== undefined && next[existingIdx] && typeof next[existingIdx] === 'object'
+        ? (next[existingIdx] as any)
+        : (addedMap.get(id) as any) || {};
+    const mergedRecord = { ...prevBase, ...basePayload, id } as T;
+    if (!matchesLocalFilters(mergedRecord, filters)) {
+      if (existingIdx !== undefined) next[existingIdx] = null as any;
+      addedMap.delete(id);
+      continue;
+    }
+    if (existingIdx !== undefined) {
+      next[existingIdx] = mergedRecord;
+    } else {
+      addedMap.set(id, mergedRecord);
+    }
+  }
+  const prepended = Array.from(addedMap.values()).reverse();
+  return [...prepended, ...next.filter(Boolean)];
+}
+
+function persistQueuedUpsertLocally(
+  table: string,
+  cleanId: string,
+  record: Record<string, any>
+): void {
+  if (!table || !cleanId || AUXILIARY_TELEMETRY_TABLES.has(table)) return;
+  const localRecord = { ...record, id: cleanId };
+  markEntityCloudSynced(table, cleanId);
+  setCachedDocRead(table, cleanId, localRecord);
+  upsertSwrRecord(table, localRecord);
+  publishSigreRealtimeDelta({
+    table,
+    eventType: 'UPSERT',
+    row: localRecord,
+  });
+}
+
+function persistQueuedDeleteLocally(table: string, cleanId: string): void {
+  if (!table || !cleanId || table === 'tombstones') return;
+  markEntityCloudSynced(table, cleanId);
+  invalidateCachedDocRead(table, cleanId);
+  deleteSwrRecord(table, cleanId);
+  publishSigreRealtimeDelta({
+    table,
+    eventType: 'DELETE',
+    oldRow: { id: cleanId },
+  });
+}
+
 export async function supabaseSetDocDetailed(
   colName: string,
   docId: string,
@@ -1968,16 +2260,29 @@ export async function supabaseSetDocDetailed(
   const cleanId = sanitizeCleanDocId(docId);
   const table = resolveSupabaseTable(colName);
   if (!cleanId) {
-    const errMsg = `ID do registo inválido para a tabela "${table}".`;
-    console.error(`[Supabase] ${errMsg}`, { rawId: docId });
-    return { ok: false, error: errMsg, code: 'INVALID_ID' };
+    console.warn(`[SIGRE Sync] ID de registo inválido para "${table}".`, { rawId: docId });
+    return {
+      ok: false,
+      error: 'Não foi possível validar a identificação deste registo, mas os seus dados locais continuam seguros.',
+      code: 'INVALID_ID',
+    };
   }
   const client = getSupabaseClient();
   if (!client) {
-    return { ok: false, error: 'Cliente Supabase não inicializado (verifique VITE_SUPABASE_URL e VITE_SUPABASE_ANON_KEY).', code: 'NO_CLIENT' };
+    console.warn('[SIGRE Sync] Ligação ao servidor central ainda não inicializada.');
+    return {
+      ok: false,
+      error: 'Não foi possível confirmar o envio para o servidor central agora, mas os seus dados locais continuam protegidos neste dispositivo.',
+      code: 'NO_CLIENT',
+    };
   }
   if (AUXILIARY_TELEMETRY_TABLES.has(table) && TRIGGER_SCHEMA_MISMATCH_TABLES.has(table)) {
-    return { ok: false, error: 'trigger_updated_at_ms_pending_sql', code: '42703' };
+    console.warn('[SIGRE Sync] Tabela auxiliar aguarda migração de trigger de timestamp:', { table });
+    return {
+      ok: false,
+      error: 'Registo auxiliar adiado temporariamente — sem impacto nos seus dados principais.',
+      code: '42703',
+    };
   }
 
   const rawSafeInput = payload && typeof payload === 'object' && !Array.isArray(payload) ? payload : {};
@@ -1985,13 +2290,15 @@ export async function supabaseSetDocDetailed(
   // Offline imediato: envia para a fila persistente `sigre_pending_outbox` sem perder dados
   if (isBrowserOffline() && !options?.skipOutbox && !AUXILIARY_TELEMETRY_TABLES.has(table)) {
     const safePayload = sanitizeJsonRootObject(rawSafeInput);
+    const queuedRecord = { ...safePayload, id: cleanId };
     enqueueOutbox({ op: 'upsert', table, docId: cleanId, payload: safePayload, merge });
-    markEntityCloudSynced(table, cleanId);
+    persistQueuedUpsertLocally(table, cleanId, queuedRecord);
     return {
       ok: true,
       queued: true,
       offline: true,
-      error: 'Sem internet — guardando assim que a ligação voltar',
+      data: queuedRecord,
+      error: 'Guardado na Caderneta Offline — será enviado automaticamente assim que a ligação voltar.',
     };
   }
 
@@ -2046,11 +2353,13 @@ export async function supabaseSetDocDetailed(
         setCachedDocRead(table, cleanId, confirmedRecord);
         invalidateEmailLookupCache(table);
         clearDirtyEntry(table, cleanId);
-        invalidateBadgeCountsCache();
+        if (BADGE_COUNT_TABLES.has(table)) {
+          invalidateBadgeCountsCache();
+        }
         if (!AUXILIARY_TELEMETRY_TABLES.has(table)) {
           upsertSwrRecord(table, confirmedRecord);
           markSyncReceiptAfterWrite(table, {
-            updatedAtIso: typeof confirmedRecord.updatedAt === 'string' ? confirmedRecord.updatedAt : undefined,
+            updatedAtIso: typeof res.data?.updated_at === 'string' ? res.data.updated_at : undefined,
             docId: cleanId,
           });
           publishSigreRealtimeDelta({
@@ -2089,7 +2398,7 @@ export async function supabaseSetDocDetailed(
   }
 
   const fmt = formatSupabaseError(lastError, table);
-  console.error(`[Supabase] Falha ao gravar em ${table}/${cleanId}:`, {
+  console.warn(`[SIGRE Sync] Falha ao gravar em ${table}/${cleanId}:`, {
     code: fmt.code,
     message: fmt.message,
     details: fmt.details,
@@ -2097,18 +2406,27 @@ export async function supabaseSetDocDetailed(
   });
 
   if (isTransientNetworkError(lastError) && !options?.skipOutbox && !AUXILIARY_TELEMETRY_TABLES.has(table)) {
+    const queuedRecord = { ...finalPayload, id: cleanId };
     enqueueOutbox({ op: 'upsert', table, docId: cleanId, payload: finalPayload, merge });
+    persistQueuedUpsertLocally(table, cleanId, queuedRecord);
     return {
       ok: true,
       queued: true,
       offline: true,
+      data: queuedRecord,
       code: fmt.code,
       details: fmt.details,
-      error: 'Sem internet — guardando assim que a ligação voltar',
+      error: 'Guardado na Caderneta Offline — será enviado automaticamente assim que a ligação voltar.',
     };
   }
 
-  return { ok: false, error: fmt.formatted, code: fmt.code, details: fmt.details, hint: fmt.hint };
+  return {
+    ok: false,
+    error: 'Não foi possível confirmar o envio para o servidor central agora, mas os seus dados locais permanecem protegidos neste dispositivo.',
+    code: fmt.code,
+    details: fmt.details,
+    hint: fmt.hint,
+  };
 }
 
 export async function supabaseSetDoc(
@@ -2130,21 +2448,29 @@ export async function supabaseUpdateDoc<T = any>(
   const cleanId = sanitizeCleanDocId(docId);
   const table = resolveSupabaseTable(colName);
   if (!cleanId) {
-    return { ok: false, error: `ID inválido para atualização em "${table}".`, code: 'INVALID_ID' };
+    console.warn(`[SIGRE Sync] ID inválido para atualização em "${table}".`, { rawId: docId });
+    return { ok: false, error: 'Não foi possível identificar o registo para actualização.', code: 'INVALID_ID' };
   }
   const client = getSupabaseClient();
   if (!client) {
-    return { ok: false, error: 'Cliente Supabase não inicializado.', code: 'NO_CLIENT' };
+    console.warn('[SIGRE Sync] Cliente de sincronização remota ainda não inicializado.');
+    return {
+      ok: false,
+      error: 'Não foi possível confirmar o envio para o servidor central agora, mas os seus dados locais continuam protegidos.',
+      code: 'NO_CLIENT',
+    };
   }
 
   const safePatch = sanitizeJsonRootObject(patch);
   if (isBrowserOffline() && !AUXILIARY_TELEMETRY_TABLES.has(table)) {
+    const queuedRecord = { ...(options?.existingRecord || {}), ...safePatch, id: cleanId };
     enqueueOutbox({ op: 'update', table, docId: cleanId, payload: safePatch, merge: true });
+    persistQueuedUpsertLocally(table, cleanId, queuedRecord);
     return {
       ok: true,
       queued: true,
       offline: true,
-      data: safePatch as T,
+      data: queuedRecord as T,
       error: 'Sem internet — guardando assim que a ligação voltar',
     };
   }
@@ -2166,12 +2492,14 @@ export async function supabaseUpdateDoc<T = any>(
     if (!fetchRes.ok) {
       const fmt = formatSupabaseError(fetchRes.error, table);
       if (isTransientNetworkError(fetchRes.error) && !AUXILIARY_TELEMETRY_TABLES.has(table)) {
+        const queuedRecord = { ...existing, ...safePatch, id: cleanId };
         enqueueOutbox({ op: 'update', table, docId: cleanId, payload: safePatch, merge: true });
+        persistQueuedUpsertLocally(table, cleanId, queuedRecord);
         return {
           ok: true,
           queued: true,
           offline: true,
-          data: safePatch as T,
+          data: queuedRecord as T,
           code: fmt.code,
           details: fmt.details,
           error: 'Sem internet — guardando assim que a ligação voltar',
@@ -2243,13 +2571,15 @@ export async function supabaseUpdateDoc<T = any>(
         setCachedDocRead(table, cleanId, confirmedRecord);
         invalidateEmailLookupCache(table);
         clearDirtyEntry(table, cleanId);
-        invalidateBadgeCountsCache();
+        if (BADGE_COUNT_TABLES.has(table)) {
+          invalidateBadgeCountsCache();
+        }
         if (!AUXILIARY_TELEMETRY_TABLES.has(table)) {
           upsertSwrRecord(table, confirmedRecord as Record<string, any>);
           markSyncReceiptAfterWrite(table, {
             updatedAtIso:
-              typeof (confirmedRecord as any)?.updatedAt === 'string'
-                ? (confirmedRecord as any).updatedAt
+              typeof res.data?.updated_at === 'string'
+                ? res.data.updated_at
                 : undefined,
             docId: cleanId,
           });
@@ -2289,6 +2619,7 @@ export async function supabaseUpdateDoc<T = any>(
 
   if (isTransientNetworkError(lastError) && !AUXILIARY_TELEMETRY_TABLES.has(table)) {
     enqueueOutbox({ op: 'update', table, docId: cleanId, payload: merged, merge: true });
+    persistQueuedUpsertLocally(table, cleanId, merged);
     return {
       ok: true,
       queued: true,
@@ -2315,11 +2646,17 @@ export async function supabaseDeleteConfirmed(
   }
   const client = getSupabaseClient();
   if (!client) {
-    return { ok: false, error: 'Cliente Supabase não inicializado.', code: 'NO_CLIENT' };
+    console.warn('[SIGRE Sync] Cliente de sincronização indisponível para eliminação.');
+    return {
+      ok: false,
+      error: 'Não foi possível confirmar o envio para o servidor central agora, mas os seus dados locais continuam protegidos.',
+      code: 'NO_CLIENT',
+    };
   }
 
   if (isBrowserOffline() && table !== 'tombstones') {
     enqueueOutbox({ op: 'delete', table, docId: cleanId, recordTombstone: options?.recordTombstone });
+    persistQueuedDeleteLocally(table, cleanId);
     return { ok: true, queued: true, offline: true, error: 'Sem internet — guardando assim que a ligação voltar' };
   }
 
@@ -2393,6 +2730,7 @@ export async function supabaseDeleteConfirmed(
 
   if (isTransientNetworkError(lastError) && table !== 'tombstones') {
     enqueueOutbox({ op: 'delete', table, docId: cleanId, recordTombstone: options?.recordTombstone });
+    persistQueuedDeleteLocally(table, cleanId);
     return {
       ok: true,
       queued: true,
@@ -2445,7 +2783,7 @@ export async function supabaseBatchUpsertDetailed(
       batches: 0,
       failedBatches: 1,
       confirmedCount: null,
-      errors: ['Cliente Supabase não inicializado.'],
+      errors: ['Não foi possível confirmar o envio em lote para o servidor central agora — os seus dados locais continuam protegidos.'],
     };
   }
 
@@ -2476,13 +2814,19 @@ export async function supabaseBatchUpsertDetailed(
   }
   const chunkSize = Math.min(Math.max(options?.batchSize ?? 100, 1), 100);
   const totalBatches = Math.ceil(uniqueEntries.length / chunkSize);
+  const chunks: Array<{ batchIndex: number; chunk: typeof uniqueEntries }> = [];
+  for (let i = 0; i < uniqueEntries.length; i += chunkSize) {
+    chunks.push({
+      batchIndex: Math.floor(i / chunkSize) + 1,
+      chunk: uniqueEntries.slice(i, i + chunkSize),
+    });
+  }
   let upsertedCount = noOpSkippedCount;
   let failedBatches = 0;
+  let completedBatches = 0;
   const errors: string[] = [];
 
-  for (let i = 0; i < uniqueEntries.length; i += chunkSize) {
-    const batchIndex = Math.floor(i / chunkSize) + 1;
-    const chunk = uniqueEntries.slice(i, i + chunkSize);
+  await runWithConcurrencyLimit(chunks, 3, async ({ batchIndex, chunk }) => {
     let rows = chunk.map((e) => buildSupabaseRow(table, e.id, e.data, options?.syncMeta));
 
     let batchErrorObj: any = null;
@@ -2537,8 +2881,9 @@ export async function supabaseBatchUpsertDetailed(
       upsertedCount += rows.length;
     }
 
-    options?.onBatchProgress?.(batchIndex, totalBatches, upsertedCount);
-  }
+    completedBatches += 1;
+    options?.onBatchProgress?.(completedBatches, totalBatches, upsertedCount);
+  });
 
   if (upsertedCount > 0 && !AUXILIARY_TELEMETRY_TABLES.has(table)) {
     const maxBatchIso = extractMaxUpdatedAtIso(uniqueEntries.map((e) => e.data));
@@ -2561,7 +2906,9 @@ export async function supabaseBatchUpsertDetailed(
   }
 
   if (upsertedCount > 0) {
-    invalidateBadgeCountsCache();
+    if (BADGE_COUNT_TABLES.has(table)) {
+      invalidateBadgeCountsCache();
+    }
     invalidateEmailLookupCache(table);
     for (const entry of uniqueEntries) {
       const mergedRec = { ...(entry.data || {}), id: entry.id };
@@ -2577,8 +2924,6 @@ export async function supabaseBatchUpsertDetailed(
           row: { ...(entry.data || {}), id: entry.id },
         });
       }
-    } else {
-      notifySyncReceiptRealtimeEvent(table, { appliedLocally: false });
     }
   }
 
@@ -2617,7 +2962,11 @@ export async function supabaseMarkFirestoreQuotaExceeded(meta?: {
 }): Promise<{ ok: boolean; error?: string }> {
   const client = getSupabaseClient();
   if (!client) {
-    return { ok: false, error: 'Cliente Supabase não inicializado.' };
+    console.warn('[SIGRE Sync] Cliente de sincronização indisponível para activar modo remoto.');
+    return {
+      ok: false,
+      error: 'Ligação ao servidor central temporariamente indisponível.',
+    };
   }
   const nowIso = new Date().toISOString();
   const reason = meta?.reason || 'Cota diária de leituras do Firestore esgotada';
@@ -2704,6 +3053,10 @@ export async function supabaseDeleteAllFiltered(
 
 const readErrorBackoffUntil = new Map<string, number>();
 
+export function clearReadErrorBackoff(): void {
+  readErrorBackoffUntil.clear();
+}
+
 function getReadBackoffMs(error: any): number {
   const code = String(error?.code || '').toUpperCase();
   const msg = String(error?.message || '').toLowerCase();
@@ -2723,12 +3076,15 @@ function getReadBackoffMs(error: any): number {
     code === '42501' ||
     code === '401' ||
     code === '403' ||
+    code === 'PGRST301' ||
     msg.includes('permission denied') ||
     msg.includes('row-level security') ||
     msg.includes('unauthorized') ||
-    msg.includes('forbidden')
+    msg.includes('forbidden') ||
+    msg.includes('jwt')
   ) {
-    return 5 * 60_000;
+    // Se a sessão Firebase ainda não assentou no arranque frio, usar backoff curto (2s) em vez de 5 min
+    return hasActiveSupabaseAuthSession() ? 5 * 60_000 : 2_000;
   }
   return 60_000;
 }
@@ -2885,7 +3241,7 @@ export interface FetchAllRowsOptions<T = any> {
   signal?: AbortSignal;
 }
 
-async function fetchAllRowsWithStatus<T = any>(
+export async function fetchAllRowsWithStatus<T = any>(
   colNameOrTable: string,
   options?: FetchAllRowsOptions<T>
 ): Promise<{ ok: boolean; items: T[] }> {
@@ -3010,7 +3366,7 @@ async function fetchAllRowsWithStatus<T = any>(
 
     const elapsed = (typeof performance !== 'undefined' ? performance.now() : Date.now()) - queryStartedPerf;
     trackSupabaseQuery(`fetchAll:${table}`, elapsed, estimateBytes(allItems));
-    const ok = !hadError || allItems.length > 0;
+    const ok = !hadError;
     return { ok, items: allItems };
   };
 
@@ -3580,7 +3936,8 @@ export function supabaseSubscribeCollection<T = any>(
 
       hasAuthoritativeNetworkData = true;
       const normalizedRemote = useLightProjection ? fetchRes.items.map(normalizeForList) : fetchRes.items;
-      currentItems = guardIncomingListWithDirtyBuffer(table, normalizedRemote as any[]) as T[];
+      const dirtyGuarded = guardIncomingListWithDirtyBuffer(table, normalizedRemote as any[]) as T[];
+      currentItems = applyPendingOutboxOverlayToList(table, dirtyGuarded, options?.filters);
       updateMaxUpdatedIso(currentItems as any[]);
       if (pendingRealtimeDeltas.length > 0) {
         const queued = pendingRealtimeDeltas;
@@ -3592,8 +3949,10 @@ export function supabaseSubscribeCollection<T = any>(
       onUpdate(currentItems);
       if (currentItems.length > 0) {
         void setSwrCache(table, swrKey, currentItems);
+        commitReceiptFromCurrent();
+      } else if (hasActiveSupabaseAuthSession()) {
+        commitReceiptFromCurrent();
       }
-      commitReceiptFromCurrent();
     } catch (err) {
       onError?.(err);
     }
@@ -3625,6 +3984,15 @@ export function supabaseSubscribeCollection<T = any>(
     // 1. F5 dentro do TTL e sem invalidação Realtime: 0 requests ao Supabase!
     if (currentItems.length > 0 && isSyncReceiptFresh(table, receiptScopeId)) {
       hasAuthoritativeNetworkData = true;
+      return;
+    }
+
+    // 1b. Tabela legitimamente vazia já confirmada dentro do TTL: evita reconsultar o servidor em cada montagem
+    if (currentItems.length === 0 && initialReceipt?.count === 0 && isSyncReceiptFresh(table, receiptScopeId)) {
+      hasAuthoritativeNetworkData = true;
+      try {
+        onUpdate([]);
+      } catch {}
       return;
     }
 
@@ -3778,15 +4146,75 @@ export function supabaseSubscribeSingleDoc<T = any>(
   let wasDisconnected = false;
   let channel: ReturnType<typeof client.channel> | null = null;
 
+  const docSwrKey = buildSwrKey(table, { doc: docId });
   let isChannelSubscribed = false;
+  let hasLocalDoc = false;
+
+  const persistDocSnapshot = (item: T) => {
+    hasLocalDoc = true;
+    setCachedDocRead(table, docId, item);
+    void setSwrCache(table, docSwrKey, item);
+    if (!AUXILIARY_TELEMETRY_TABLES.has(table)) {
+      const updatedIso =
+        typeof (item as any)?.updatedAt === 'string'
+          ? (item as any).updatedAt
+          : typeof (item as any)?.updated_at === 'string'
+          ? (item as any).updated_at
+          : new Date().toISOString();
+      recordSyncReceipt(table, {
+        scopeId: docId,
+        cursorUpdatedAt: updatedIso,
+        count: 1,
+      });
+    }
+  };
+
   const pull = async () => {
     if (!active) return;
     try {
       const item = await supabaseGetDoc<T>(colName, docId);
-      if (active && item) onUpdate(item);
+      if (active && item) {
+        persistDocSnapshot(item);
+        onUpdate(item);
+      }
     } catch (err) {
       onError?.(err);
     }
+  };
+
+  const bootstrapSingleDoc = async () => {
+    const l1Cached = getCachedDocRead<T>(table, docId);
+    if (l1Cached.hit && l1Cached.data) {
+      hasLocalDoc = true;
+      try {
+        onUpdate(l1Cached.data);
+      } catch {}
+    } else {
+      const swrSyncHit = getSwrSync<T>(docSwrKey);
+      if (swrSyncHit) {
+        hasLocalDoc = true;
+        setCachedDocRead(table, docId, swrSyncHit);
+        try {
+          onUpdate(swrSyncHit);
+        } catch {}
+      } else {
+        const idbHit = await getSwrCache<T>(docSwrKey);
+        if (!active) return;
+        if (idbHit) {
+          hasLocalDoc = true;
+          setCachedDocRead(table, docId, idbHit);
+          try {
+            onUpdate(idbHit);
+          } catch {}
+        }
+      }
+    }
+
+    if (!active) return;
+    if (hasLocalDoc && isSyncReceiptFresh(table, docId)) {
+      return;
+    }
+    await pull();
   };
 
   const scheduleReconnect = () => {
@@ -3834,7 +4262,10 @@ export function supabaseSubscribeSingleDoc<T = any>(
           const eventType = String(payload?.eventType || '').toUpperCase();
           if ((eventType === 'INSERT' || eventType === 'UPDATE') && payload?.new) {
             const item = extractSupabaseRecord<T>(payload.new);
-            if (item) onUpdate(item);
+            if (item) {
+              persistDocSnapshot(item);
+              onUpdate(item);
+            }
           }
         }
       )
@@ -3858,12 +4289,13 @@ export function supabaseSubscribeSingleDoc<T = any>(
     const deltaId = String(delta.row?.id || delta.oldRow?.id || '').trim();
     if (deltaId !== docId) return;
     if ((delta.eventType === 'INSERT' || delta.eventType === 'UPDATE' || delta.eventType === 'UPSERT') && delta.row) {
+      persistDocSnapshot(delta.row as T);
       onUpdate(delta.row as T);
     }
   });
 
   const reuseGlobalChannel = globalRealtimeActiveCount > 0 || isGlobalRealtimeConnected;
-  void pull();
+  void bootstrapSingleDoc();
   if (!reuseGlobalChannel) {
     connectChannel();
   }
@@ -3976,13 +4408,16 @@ export async function supabaseIncrementDashboardStats(deltas: Record<string, num
         }
         if (isRpcMissingError(error)) {
           markRpcUnavailable('sigre_increment_dashboard_stats');
+          shouldFallback = true;
+        } else {
+          // 42501 / ACESSO_NEGADO (não-DME) ou erro transitório: não insistir com escrita directa
+          return;
         }
-        shouldFallback = true;
       }
     }
 
     if (shouldFallback) {
-      // Fallback read-modify-write if RPC isn't present yet
+      // Fallback read-modify-write apenas quando a RPC realmente não existe no schema
       const current = (await supabaseGetDoc<Record<string, any>>('stats', 'dashboard')) || {};
       const next: Record<string, any> = { ...current, updatedAt: new Date().toISOString() };
       for (const [k, v] of Object.entries(cleanDeltas)) {
@@ -4003,6 +4438,16 @@ export interface SigreBadgeCounts {
   homologacoes_pendentes: number;
   servicos_pendentes: number;
 }
+
+const BADGE_COUNT_TABLES = new Set([
+  'schools',
+  'directors',
+  'teachers',
+  'students',
+  'applications',
+  'quick_requests',
+  'homologacoes',
+]);
 
 let cachedBadgeCounts: { value: SigreBadgeCounts; expiresAt: number } | null = null;
 let inFlightBadgeCounts: Promise<SigreBadgeCounts | null> | null = null;
@@ -4045,7 +4490,7 @@ export async function supabaseFetchBadgeCounts(force: boolean = false): Promise<
       };
       const elapsed = (typeof performance !== 'undefined' ? performance.now() : Date.now()) - startedAt;
       trackSupabaseQuery('rpc:get_sigre_badge_counts', elapsed, 256);
-      cachedBadgeCounts = { value: counts, expiresAt: Date.now() + 120_000 };
+      cachedBadgeCounts = { value: counts, expiresAt: Date.now() + 300_000 };
       return counts;
     } catch (err) {
       markReadBackoff('rpc::get_sigre_badge_counts', err);
@@ -4064,6 +4509,7 @@ export async function supabaseLookupByEmail(
   cleanEmail: string
 ): Promise<any[]> {
   const client = getSupabaseClient();
+  if (!hasActiveSupabaseAuthSession()) return [];
   const safeEmail = String(cleanEmail || '')
     .trim()
     .replace(/[,()"'\\;]/g, '');
@@ -4090,6 +4536,40 @@ export async function supabaseLookupByEmail(
       return [];
     }
   });
+}
+
+/**
+ * Consulta pública mínima de escolas (sem PII) via RPC sigre_public_list_schools_for_signup
+ * para o ecrã de registo quando ainda não existe JWT autenticado.
+ */
+export async function supabaseFetchPublicSchoolsForSignup<T = Record<string, any>>(): Promise<T[]> {
+  if (isRpcMarkedUnavailable('sigre_public_list_schools_for_signup') || isBrowserOffline()) return [];
+  const client = getSupabaseClient();
+  if (!client) return [];
+  try {
+    const { data, error } = await withSupabaseWriteTimeout(
+      client.rpc('sigre_public_list_schools_for_signup'),
+      SUPABASE_READ_TIMEOUT_MS
+    );
+    if (error) {
+      if (isRpcMissingError(error)) {
+        markRpcUnavailable('sigre_public_list_schools_for_signup');
+      }
+      return [];
+    }
+    if (!Array.isArray(data)) return [];
+    return data
+      .filter((row: any) => row && row.id && row.name)
+      .map((row: any) => ({
+        id: String(row.id),
+        name: String(row.name),
+        municipality: row.municipality ? String(row.municipality) : 'Quêssua',
+        codigoSige: row.codigo_sige ? String(row.codigo_sige) : undefined,
+        status: 'ativa',
+      })) as T[];
+  } catch {
+    return [];
+  }
 }
 
 export interface SigreRealtimeChangePayload {
@@ -4144,7 +4624,9 @@ export function subscribeSigreGlobalRealtime(
       } else {
         notifySyncReceiptRealtimeEvent(table, { appliedLocally: false });
       }
-      invalidateBadgeCountsCache();
+      if (BADGE_COUNT_TABLES.has(table)) {
+        invalidateBadgeCountsCache();
+      }
     }
 
     const normalized: SigreRealtimeChangePayload = {

@@ -369,7 +369,7 @@ export const EditQuickRequestModal: React.FC<EditQuickRequestModalProps> = ({
             type="submit"
             form="edit-quick-request-form"
             disabled={isSaving}
-            className="px-6 h-10 rounded-full bg-[#E05A4F] hover:brightness-95 text-white text-[13px] font-semibold inline-flex items-center gap-2 cursor-pointer transition-opacity disabled:opacity-60 shadow-[0_4px_14px_rgba(247,81,66,0.22)]"
+            className="px-6 h-10 rounded-full bg-[#E05A4F] hover:brightness-95 text-white text-[13px] font-semibold inline-flex items-center gap-2 cursor-pointer transition-opacity disabled:opacity-60 shadow-[0_4px_14px_rgba(224, 90, 79,0.22)]"
           >
             {isSaving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
             <span>{isSaving ? 'A guardar...' : 'Guardar Alterações'}</span>

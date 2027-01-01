@@ -42,13 +42,15 @@ function formatDate(dateStr?: string): string {
   }
 }
 
+import { loadExcelJsSafe, loadXlsxSafe } from './safeDynamicImport';
+
 async function loadExcelJS() {
-  const mod = await import('exceljs');
+  const mod = await loadExcelJsSafe();
   return mod.default;
 }
 
 async function loadXlsx() {
-  return import('xlsx');
+  return loadXlsxSafe();
 }
 
 /**
@@ -311,7 +313,7 @@ function appendExcelJsSheet(
     cell.fill = {
       type: 'pattern',
       pattern: 'solid',
-      fgColor: { argb: options?.headerBg || 'FF0B3D5C' },
+      fgColor: { argb: options?.headerBg || 'FF1E2024' },
     };
     cell.font = {
       name: 'Segoe UI',
@@ -325,10 +327,10 @@ function appendExcelJsSheet(
       wrapText: false,
     };
     cell.border = {
-      top: { style: 'medium', color: { argb: 'FF0E7490' } },
-      bottom: { style: 'medium', color: { argb: 'FF0E7490' } },
-      left: { style: 'thin', color: { argb: 'FF0B3D5C' } },
-      right: { style: 'thin', color: { argb: 'FF0B3D5C' } },
+      top: { style: 'medium', color: { argb: 'FF383B42' } },
+      bottom: { style: 'medium', color: { argb: 'FF383B42' } },
+      left: { style: 'thin', color: { argb: 'FF1E2024' } },
+      right: { style: 'thin', color: { argb: 'FF1E2024' } },
     };
   });
 
@@ -342,18 +344,18 @@ function appendExcelJsSheet(
       cell.font = {
         name: 'Segoe UI',
         size: 9.5,
-        color: { argb: 'FF1E293B' },
+        color: { argb: 'FF1E2024' },
       };
       cell.border = {
-        top: { style: 'thin', color: { argb: 'FFE2E8F0' } },
-        bottom: { style: 'thin', color: { argb: 'FFE2E8F0' } },
-        left: { style: 'thin', color: { argb: 'FFE2E8F0' } },
-        right: { style: 'thin', color: { argb: 'FFE2E8F0' } },
+        top: { style: 'thin', color: { argb: 'FFE8E8ED' } },
+        bottom: { style: 'thin', color: { argb: 'FFE8E8ED' } },
+        left: { style: 'thin', color: { argb: 'FFE8E8ED' } },
+        right: { style: 'thin', color: { argb: 'FFE8E8ED' } },
       };
       cell.fill = {
         type: 'pattern',
         pattern: 'solid',
-        fgColor: { argb: isEven ? 'FFF8FAFC' : 'FFFFFFFF' },
+        fgColor: { argb: isEven ? 'FFF3F5F8' : 'FFFFFFFF' },
       };
 
       const val = cell.value;
@@ -433,21 +435,21 @@ export async function exportConsolidatedExcel(
 
         report(25, 'A montar folha de Resumo Geral e Professores...');
         const summaryData = buildExecutiveSummarySheet(unified);
-        appendExcelJsSheet(wb, 'Resumo Geral', summaryData, { enableFilter: false, tabColor: 'FF0B3D5C' });
+        appendExcelJsSheet(wb, 'Resumo Geral', summaryData, { enableFilter: false, tabColor: 'FF1E2024' });
 
         const teachersData = buildTeachersSheetData(unified.teachers);
-        appendExcelJsSheet(wb, 'Professores', teachersData, { enableFilter: true, tabColor: 'FF0E7490' });
+        appendExcelJsSheet(wb, 'Professores', teachersData, { enableFilter: true, tabColor: 'FF383B42' });
 
         report(55, 'A montar folhas de Directores e Alunos...');
         const directorsData = buildDirectorsSheetData(unified.directors);
-        appendExcelJsSheet(wb, 'Diretores', directorsData, { enableFilter: true, tabColor: 'FF0E7490' });
+        appendExcelJsSheet(wb, 'Diretores', directorsData, { enableFilter: true, tabColor: 'FF383B42' });
 
         const studentsData = buildStudentsSheetData(unified.students);
-        appendExcelJsSheet(wb, 'Alunos', studentsData, { enableFilter: true, tabColor: 'FF0891B2' });
+        appendExcelJsSheet(wb, 'Alunos', studentsData, { enableFilter: true, tabColor: 'FF383B42' });
 
         report(78, 'A montar folha de Escolas da Rede...');
         const schoolsData = buildSchoolsSheetData(unified.schools);
-        appendExcelJsSheet(wb, 'Escolas da Rede', schoolsData, { enableFilter: true, tabColor: 'FF0B3D5C' });
+        appendExcelJsSheet(wb, 'Escolas da Rede', schoolsData, { enableFilter: true, tabColor: 'FF1E2024' });
 
         report(92, 'A empacotar ficheiro Excel (.xlsx)...');
         await triggerWorkbookDownload(wb, filename);
@@ -515,7 +517,7 @@ export async function exportTeachersExcel(teachers?: AdminTeacher[], customFileN
         wb.creator = 'Sigre';
         wb.created = new Date();
         const teachersData = buildTeachersSheetData(unified.teachers);
-        appendExcelJsSheet(wb, 'Professores Cadastrados', teachersData, { enableFilter: true, tabColor: 'FF0E7490' });
+        appendExcelJsSheet(wb, 'Professores Cadastrados', teachersData, { enableFilter: true, tabColor: 'FF383B42' });
         report(86, 'A gerar ficheiro Excel...');
         await triggerWorkbookDownload(wb, filename);
       } catch (err) {
@@ -556,7 +558,7 @@ export async function exportDirectorsExcel(directors?: AdminDirector[], customFi
         wb.creator = 'Sigre';
         wb.created = new Date();
         const directorsData = buildDirectorsSheetData(unified.directors);
-        appendExcelJsSheet(wb, 'Diretores Homologados', directorsData, { enableFilter: true, tabColor: 'FF0E7490' });
+        appendExcelJsSheet(wb, 'Diretores Homologados', directorsData, { enableFilter: true, tabColor: 'FF383B42' });
         report(86, 'A gerar ficheiro Excel...');
         await triggerWorkbookDownload(wb, filename);
       } catch (err) {
@@ -597,7 +599,7 @@ export async function exportStudentsExcel(students?: AdminStudent[], customFileN
         wb.creator = 'Sigre';
         wb.created = new Date();
         const studentsData = buildStudentsSheetData(unified.students);
-        appendExcelJsSheet(wb, 'Alunos Matriculados', studentsData, { enableFilter: true, tabColor: 'FF0891B2' });
+        appendExcelJsSheet(wb, 'Alunos Matriculados', studentsData, { enableFilter: true, tabColor: 'FF383B42' });
         report(86, 'A gerar ficheiro Excel...');
         await triggerWorkbookDownload(wb, filename);
       } catch (err) {
@@ -638,7 +640,7 @@ export async function exportSchoolsExcel(schools?: AdminSchool[], customFileName
         wb.creator = 'Sigre';
         wb.created = new Date();
         const schoolsData = buildSchoolsSheetData(unified.schools);
-        appendExcelJsSheet(wb, 'Escolas Municipais', schoolsData, { enableFilter: true, tabColor: 'FF0B3D5C' });
+        appendExcelJsSheet(wb, 'Escolas Municipais', schoolsData, { enableFilter: true, tabColor: 'FF1E2024' });
         report(86, 'A gerar ficheiro Excel...');
         await triggerWorkbookDownload(wb, filename);
       } catch (err) {

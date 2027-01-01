@@ -1,5 +1,7 @@
-import React, { useState, useEffect } from 'react';
-import { Mail, Lock, User, Eye, EyeOff, CheckCircle2, AlertCircle, ArrowLeft, ChevronRight, ShieldCheck, Building2, GraduationCap, Loader2, BookOpen, FileText, Landmark, Award, BarChart3, Settings, School, Briefcase, Check, Phone, MapPin, Users, Layers, ArrowRight, ChevronDown, ClipboardList, LayoutGrid, CreditCard, Search, Fingerprint, ScanFace } from 'lucide-react';
+import React, { useState, useEffect, useRef } from 'react';
+import { SigreIcon } from '../ui/SigreIcon';
+import { triggerHaptic } from '../../utils/haptics';
+import { useVisualViewportKeyboard } from '../../hooks/useVisualViewportKeyboard';
 import { verifyPassword, updatePassword, encodePasswordVerifier, hasRegisteredPassword } from '../../utils/passwordService';
 import type { UserAccount, SchoolStaffRole, AdminStaffRole, AdminSchool } from '../../types';
 import { GoogleSignInButton } from '../common/GoogleSignInButton';
@@ -54,7 +56,7 @@ export const SCHOOL_ROLES_CONFIG: {
   id: SchoolStaffRole;
   label: string;
   badge: string;
-  icon: any;
+  icon: string;
   desc: string;
   prefix: string;
   baseRole: 'diretor' | 'professor';
@@ -67,7 +69,7 @@ export const SCHOOL_ROLES_CONFIG: {
     id: 'diretor_geral',
     label: 'Director Geral',
     badge: 'Direção Máxima',
-    icon: Building2,
+    icon: 'apartment',
     desc: 'Liderança executiva, representação institucional e gestão global da unidade escolar',
     prefix: 'Director Geral',
     baseRole: 'diretor',
@@ -80,7 +82,7 @@ export const SCHOOL_ROLES_CONFIG: {
     id: 'subdiretor_pedagogico',
     label: 'Subdirector Pedagógico',
     badge: 'Pedagógico',
-    icon: GraduationCap,
+    icon: 'school',
     desc: 'Supervisão pedagógica, planos de aula, avaliações, turmas e rendimento escolar',
     prefix: 'Subdirector Pedagógico',
     baseRole: 'diretor',
@@ -93,7 +95,7 @@ export const SCHOOL_ROLES_CONFIG: {
     id: 'subdiretor_administrativo',
     label: 'Director Administrativo',
     badge: 'Administração',
-    icon: ShieldCheck,
+    icon: 'verified_user',
     desc: 'Gestão administrativa, recursos humanos locais, secretaria escolar e património',
     prefix: 'Director Adm.',
     baseRole: 'diretor',
@@ -106,7 +108,7 @@ export const SCHOOL_ROLES_CONFIG: {
     id: 'professor',
     label: 'Professor(a) / Docente',
     badge: 'Docência',
-    icon: BookOpen,
+    icon: 'menu_book',
     desc: 'Regência de disciplinas, lançamento de notas contínuas, pautas e assiduidade',
     prefix: 'Prof.',
     baseRole: 'professor',
@@ -119,7 +121,7 @@ export const SCHOOL_ROLES_CONFIG: {
     id: 'secretario_escolar',
     label: 'Secretário(a) Escolar',
     badge: 'Secretaria',
-    icon: FileText,
+    icon: 'description',
     desc: 'Matrículas, arquivos discentes, declarações com notas e processos administrativos',
     prefix: 'Secretário(a)',
     baseRole: 'diretor',
@@ -132,7 +134,7 @@ export const SCHOOL_ROLES_CONFIG: {
     id: 'coordenador_pedagogico',
     label: 'Coordenador(a) Pedagógico(a) / de Turno',
     badge: 'Coordenação',
-    icon: Layers,
+    icon: 'layers',
     desc: 'Coordenação pedagógica de classes, turnos e acompanhamento das mini-pautas',
     prefix: 'Coord. Pedagógico',
     baseRole: 'diretor',
@@ -176,7 +178,7 @@ export const ADMIN_ROLES_CONFIG: {
   id: AdminStaffRole;
   label: string;
   badge: string;
-  icon: any;
+  icon: string;
   desc: string;
   prefix: string;
   baseRole: 'admin';
@@ -189,7 +191,7 @@ export const ADMIN_ROLES_CONFIG: {
     id: 'chefe_reparticao',
     label: 'Chefe de Repartição / Ensino Geral',
     badge: 'Repartição de Ensino',
-    icon: Award,
+    icon: 'workspace_premium',
     desc: 'Supervisão do ensino primário e secundário, distribuição docente e rede curricular na DME',
     prefix: 'Chefe de Repartição',
     baseRole: 'admin',
@@ -202,7 +204,7 @@ export const ADMIN_ROLES_CONFIG: {
     id: 'inspetor_escolar',
     label: 'Inspector(a) Escolar Municipal',
     badge: 'Inspecção & Auditoria',
-    icon: Eye,
+    icon: 'visibility',
     desc: 'Inspecção técnica, auditoria curricular, supervisão pedagógica e conformidade legal na DME',
     prefix: 'Inspector(a) Escolar',
     baseRole: 'admin',
@@ -215,7 +217,7 @@ export const ADMIN_ROLES_CONFIG: {
     id: 'tecnico_estatistica',
     label: 'Técnico(a) de Planeamento & Estatística',
     badge: 'Planeamento & Dados',
-    icon: BarChart3,
+    icon: 'bar_chart',
     desc: 'Consolidação de dados do Censo Escolar, taxas de aprovação, fluxo e infraestrutura na DME',
     prefix: 'Técnico(a) DME',
     baseRole: 'admin',
@@ -228,7 +230,7 @@ export const ADMIN_ROLES_CONFIG: {
     id: 'tecnico_recursos_humanos',
     label: 'Técnico(a) de Recursos Humanos / Secretaria',
     badge: 'Secretaria DME',
-    icon: Briefcase,
+    icon: 'work',
     desc: 'Gestão de processos de pessoal, efectividade municipal e expediente da Direcção Municipal',
     prefix: 'Técnico(a) RH',
     baseRole: 'admin',
@@ -241,7 +243,7 @@ export const ADMIN_ROLES_CONFIG: {
     id: 'diretor_municipal',
     label: 'Director(a) Municipal da Educação',
     badge: 'Titular DME',
-    icon: Landmark,
+    icon: 'account_balance',
     desc: 'Cargo titular exclusivo já provido pela conta oficial dmedoquessua@gmail.com (indisponível para novo cadastro)',
     prefix: 'Director Municipal',
     baseRole: 'admin',
@@ -254,7 +256,7 @@ export const ADMIN_ROLES_CONFIG: {
     id: 'admin_sistema',
     label: 'Administrador(a) Geral do Sistema',
     badge: 'Conta Central',
-    icon: Settings,
+    icon: 'settings',
     desc: 'Administração central vinculada ao perfil titular da Direcção Municipal (dmedoquessua@gmail.com)',
     prefix: 'Admin.',
     baseRole: 'admin',
@@ -426,8 +428,11 @@ export const AuthPage: React.FC<AuthPageProps> = ({
   const [loginPresetTab, setLoginPresetTab] = useState<'escola' | 'administracao'>('escola');
   const [isGoogleLoading, setIsGoogleLoading] = useState(false);
 
-  // 3-Step Registration Wizard State
-  const [regStep, setRegStep] = useState<1 | 2 | 3>(1);
+  // 5-Step Atomic Registration Wizard State
+  const [regStep, setRegStep] = useState<1 | 2 | 3 | 4 | 5>(1);
+  const [regStepDirection, setRegStepDirection] = useState<'forward' | 'back'>('forward');
+  const autoAdvanceTimerRef = useRef<number | null>(null);
+  const { isKeyboardOpen, keyboardInset } = useVisualViewportKeyboard();
   const [hasChosenRole, setHasChosenRole] = useState<boolean>(false);
   const [regMunicipalityValue, setRegMunicipalityValue] = useState<string>('quessua');
   const [schoolSearchQuery, setSchoolSearchQuery] = useState<string>('');
@@ -435,6 +440,14 @@ export const AuthPage: React.FC<AuthPageProps> = ({
   const [fieldErrors, setFieldErrors] = useState<{ [key: string]: string }>({});
   const [registrationSubmitted, setRegistrationSubmitted] = useState<boolean>(false);
   const [submittedUserAccount, setSubmittedUserAccount] = useState<UserAccount | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (autoAdvanceTimerRef.current !== null) {
+        window.clearTimeout(autoAdvanceTimerRef.current);
+      }
+    };
+  }, []);
 
   const filteredRegisteredSchools = React.useMemo(() => {
     const q = schoolSearchQuery
@@ -1077,6 +1090,10 @@ export const AuthPage: React.FC<AuthPageProps> = ({
   }, [initialMode]);
 
   const switchMode = (newMode: 'login' | 'register') => {
+    if (autoAdvanceTimerRef.current !== null) {
+      window.clearTimeout(autoAdvanceTimerRef.current);
+      autoAdvanceTimerRef.current = null;
+    }
     setMode(newMode);
     onModeChange?.(newMode);
     setErrorMsg(null);
@@ -1089,6 +1106,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
     setStepErrors({});
     setFieldErrors({});
     if (newMode === 'register') {
+      setRegStepDirection('forward');
       setRegStep(1);
     }
   };
@@ -1112,72 +1130,84 @@ export const AuthPage: React.FC<AuthPageProps> = ({
     });
   };
 
-  const validateRegistrationStep = (step: 1 | 2 | 3): boolean => {
+  const validateRegistrationStep = (step: 1 | 2 | 3 | 4 | 5): boolean => {
     clearStepValidation(step);
 
     if (step === 1) {
       if (!institutionalScope) {
-        setStepErrors((prev) => ({ ...prev, 1: 'Selecione o âmbito institucional.' }));
-        return false;
-      }
-      if (!hasChosenRole) {
-        setStepErrors((prev) => ({ ...prev, 1: 'Selecione a função que desempenha na instituição.' }));
-        return false;
-      }
-      if (institutionalScope === 'administracao' && occupiedDmeCargos[adminRole]?.occupied) {
-        setStepErrors((prev) => ({
-          ...prev,
-          1: `O cargo selecionado já se encontra ocupado (${occupiedDmeCargos[adminRole]?.holderName}). Selecione uma função disponível.`,
-        }));
+        setStepErrors((prev) => ({ ...prev, 1: 'Selecione onde exerce a sua actividade.' }));
         return false;
       }
       return true;
     }
 
     if (step === 2) {
-      const newFieldErrors: { [key: string]: string } = {};
-      if (!regMunicipalityValue) {
-        newFieldErrors.municipality = 'Selecione o município.';
-        setFieldErrors(newFieldErrors);
-        setStepErrors((prev) => ({ ...prev, 2: 'Informe o município ou repartição.' }));
+      if (!hasChosenRole) {
+        setStepErrors((prev) => ({ ...prev, 2: 'Selecione a função que desempenha na instituição.' }));
         return false;
       }
-      if (institutionalScope === 'escola' && !selectedSchoolId) {
-        newFieldErrors.school = 'Selecione a unidade escolar.';
-        setFieldErrors(newFieldErrors);
-        setStepErrors((prev) => ({ ...prev, 2: 'Selecione a unidade escolar associada à sua conta.' }));
+      if (institutionalScope === 'administracao' && occupiedDmeCargos[adminRole]?.occupied) {
+        setStepErrors((prev) => ({
+          ...prev,
+          2: `O cargo selecionado já se encontra ocupado (${occupiedDmeCargos[adminRole]?.holderName}). Selecione uma função disponível.`,
+        }));
         return false;
       }
       return true;
     }
 
     if (step === 3) {
-      const effectiveEmail = (isGoogleLockedEmail && googleAuthMeta?.email ? googleAuthMeta.email : email).trim();
       const newFieldErrors: { [key: string]: string } = {};
-      const requiredChecks: [string, string, string][] = [
+      if (!regMunicipalityValue) {
+        newFieldErrors.municipality = 'Selecione o município.';
+        setFieldErrors(newFieldErrors);
+        setStepErrors((prev) => ({ ...prev, 3: 'Informe o município ou repartição.' }));
+        return false;
+      }
+      if (institutionalScope === 'escola' && !selectedSchoolId) {
+        newFieldErrors.school = 'Selecione a unidade escolar.';
+        setFieldErrors(newFieldErrors);
+        setStepErrors((prev) => ({ ...prev, 3: 'Selecione a unidade escolar associada à sua conta.' }));
+        return false;
+      }
+      return true;
+    }
+
+    if (step === 4) {
+      const newFieldErrors: { [key: string]: string } = {};
+      const requiredIdentity: [string, string, string][] = [
         ['bi', biNumber, 'Informe o número do Bilhete de Identidade.'],
-        ['phone', phone, 'Informe o seu telefone.'],
         ['firstName', firstName, 'Informe o seu primeiro nome.'],
         ['lastName', lastName, 'Informe o seu sobrenome.'],
-        ['email', effectiveEmail, 'Informe o seu e-mail institucional.'],
-        ['password', password, 'Defina uma palavra-passe.'],
+        ['phone', phone, 'Informe o seu telefone.'],
       ];
-
-      for (const [key, val, msg] of requiredChecks) {
+      for (const [key, val, msg] of requiredIdentity) {
         if (!val.trim()) {
           newFieldErrors[key] = msg;
           setFieldErrors(newFieldErrors);
-          setStepErrors((prev) => ({ ...prev, 3: msg }));
+          setStepErrors((prev) => ({ ...prev, 4: msg }));
           return false;
         }
       }
-
       const phoneCheck = analyzeAngolaPhone(phone, true);
       if (!phoneCheck.isValid) {
         const msg = phoneCheck.error || 'Informe um telefone angolano válido (+244 e 9 dígitos).';
         newFieldErrors.phone = msg;
         setFieldErrors(newFieldErrors);
-        setStepErrors((prev) => ({ ...prev, 3: msg }));
+        setStepErrors((prev) => ({ ...prev, 4: msg }));
+        return false;
+      }
+      return true;
+    }
+
+    if (step === 5) {
+      const effectiveEmail = (isGoogleLockedEmail && googleAuthMeta?.email ? googleAuthMeta.email : email).trim();
+      const newFieldErrors: { [key: string]: string } = {};
+      if (!effectiveEmail) {
+        const msg = 'Informe o seu e-mail institucional.';
+        newFieldErrors.email = msg;
+        setFieldErrors(newFieldErrors);
+        setStepErrors((prev) => ({ ...prev, 5: msg }));
         return false;
       }
 
@@ -1186,35 +1216,47 @@ export const AuthPage: React.FC<AuthPageProps> = ({
         const msg = emailCheck.error || 'Informe um e-mail institucional válido.';
         newFieldErrors.email = msg;
         setFieldErrors(newFieldErrors);
-        setStepErrors((prev) => ({ ...prev, 3: msg }));
+        setStepErrors((prev) => ({ ...prev, 5: msg }));
+        return false;
+      }
+
+      if (!password.trim()) {
+        const msg = 'Defina uma palavra-passe.';
+        newFieldErrors.password = msg;
+        setFieldErrors(newFieldErrors);
+        setStepErrors((prev) => ({ ...prev, 5: msg }));
         return false;
       }
 
       if (password.length < 6) {
-        newFieldErrors.password = 'A palavra-passe deve ter pelo menos 6 caracteres.';
+        const msg = 'A palavra-passe deve ter pelo menos 6 caracteres.';
+        newFieldErrors.password = msg;
         setFieldErrors(newFieldErrors);
-        setStepErrors((prev) => ({ ...prev, 3: 'A palavra-passe deve ter pelo menos 6 caracteres.' }));
+        setStepErrors((prev) => ({ ...prev, 5: msg }));
         return false;
       }
 
       if (!confirmPassword.trim()) {
-        newFieldErrors.passwordConfirm = 'Confirme a sua palavra-passe.';
+        const msg = 'Confirme a sua palavra-passe.';
+        newFieldErrors.passwordConfirm = msg;
         setFieldErrors(newFieldErrors);
-        setStepErrors((prev) => ({ ...prev, 3: 'Confirme a sua palavra-passe.' }));
+        setStepErrors((prev) => ({ ...prev, 5: msg }));
         return false;
       }
 
       if (password !== confirmPassword) {
-        newFieldErrors.passwordConfirm = 'As palavras-passe não coincidem.';
+        const msg = 'As palavras-passe informadas não coincidem.';
+        newFieldErrors.passwordConfirm = msg;
         setFieldErrors(newFieldErrors);
-        setStepErrors((prev) => ({ ...prev, 3: 'As palavras-passe informadas não coincidem.' }));
+        setStepErrors((prev) => ({ ...prev, 5: msg }));
         return false;
       }
 
       if (!agreeTerms) {
-        newFieldErrors.terms = 'Aceite os termos de uso e a política de privacidade.';
+        const msg = 'Aceite os termos de uso e a política de privacidade.';
+        newFieldErrors.terms = msg;
         setFieldErrors(newFieldErrors);
-        setStepErrors((prev) => ({ ...prev, 3: 'Aceite os termos de uso e a política de privacidade.' }));
+        setStepErrors((prev) => ({ ...prev, 5: msg }));
         return false;
       }
 
@@ -1224,10 +1266,30 @@ export const AuthPage: React.FC<AuthPageProps> = ({
     return true;
   };
 
+  const scheduleAutoAdvance = (targetStep: 1 | 2 | 3 | 4 | 5) => {
+    if (autoAdvanceTimerRef.current !== null) {
+      window.clearTimeout(autoAdvanceTimerRef.current);
+    }
+    autoAdvanceTimerRef.current = window.setTimeout(() => {
+      autoAdvanceTimerRef.current = null;
+      setRegStepDirection('forward');
+      setRegStep(targetStep);
+    }, 180);
+  };
+
   const handleNextRegStep = () => {
-    if (!validateRegistrationStep(regStep)) return;
-    if (regStep < 3) {
-      setRegStep((prev) => (prev + 1) as 1 | 2 | 3);
+    if (autoAdvanceTimerRef.current !== null) {
+      window.clearTimeout(autoAdvanceTimerRef.current);
+      autoAdvanceTimerRef.current = null;
+    }
+    if (!validateRegistrationStep(regStep)) {
+      triggerHaptic('warning');
+      return;
+    }
+    if (regStep < 5) {
+      triggerHaptic('selection');
+      setRegStepDirection('forward');
+      setRegStep((prev) => (prev + 1) as 1 | 2 | 3 | 4 | 5);
       if (window.innerWidth < 1000) {
         const panel = document.getElementById('sigre-register-form-panel');
         panel?.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -1236,9 +1298,15 @@ export const AuthPage: React.FC<AuthPageProps> = ({
   };
 
   const handlePrevRegStep = () => {
+    if (autoAdvanceTimerRef.current !== null) {
+      window.clearTimeout(autoAdvanceTimerRef.current);
+      autoAdvanceTimerRef.current = null;
+    }
     if (regStep > 1) {
+      triggerHaptic('selection');
       clearStepValidation(regStep);
-      setRegStep((prev) => (prev - 1) as 1 | 2 | 3);
+      setRegStepDirection('back');
+      setRegStep((prev) => (prev - 1) as 1 | 2 | 3 | 4 | 5);
       if (window.innerWidth < 1000) {
         const panel = document.getElementById('sigre-register-form-panel');
         panel?.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -1704,8 +1772,15 @@ export const AuthPage: React.FC<AuthPageProps> = ({
         setErrorMsg('Erro ao verificar as credenciais na base de dados. Tente novamente.');
       }
     } else {
-      // Register validation (3-step wizard)
-      if (!validateRegistrationStep(3)) {
+      // Register validation (5-step atomic wizard)
+      if (!validateRegistrationStep(5)) {
+        triggerHaptic('warning');
+        return;
+      }
+      if (!validateRegistrationStep(4)) {
+        triggerHaptic('warning');
+        setRegStepDirection('back');
+        setRegStep(4);
         return;
       }
 
@@ -1733,16 +1808,17 @@ export const AuthPage: React.FC<AuthPageProps> = ({
         if (dupCheck.duplicate && !approvedLinkTarget) {
           setLoading(false);
           onAuthLoadingChange?.(false);
+          triggerHaptic('warning');
           if (isTeacherLinkFlow && dupCheck.matchedTeacher) {
             setLinkableTeacher(dupCheck.matchedTeacher);
             const promptMsg = `Encontrámos a ficha docente de ${dupCheck.matchedTeacher.name} (${dupCheck.matchedTeacher.schoolName || 'Escola'}). Volte ao passo anterior e confirme "Sim, é a minha ficha — vincular conta" para enviar o pedido sem duplicação.`;
             setErrorMsg(promptMsg);
-            setStepErrors((prev) => ({ ...prev, 2: promptMsg, 3: promptMsg }));
+            setStepErrors((prev) => ({ ...prev, 4: promptMsg, 5: promptMsg }));
             return;
           }
           const msg = dupCheck.reason || 'Este e-mail ou BI já pertence a outro utilizador registado.';
           setErrorMsg(msg);
-          setStepErrors((prev) => ({ ...prev, 3: msg }));
+          setStepErrors((prev) => ({ ...prev, 5: msg }));
           return;
         }
 
@@ -1753,9 +1829,10 @@ export const AuthPage: React.FC<AuthPageProps> = ({
           if (freshOccupied[adminRole]?.occupied) {
             setLoading(false);
             onAuthLoadingChange?.(false);
+            triggerHaptic('warning');
             const occMsg = `O cargo de "${chosenDmeConfig.label}" na Direcção Municipal da Educação já se encontra ocupado (${freshOccupied[adminRole].holderName}). Através da existência da conta oficial da DME, não é permitido cadastrar outro utilizador com o mesmo cargo.`;
             setErrorMsg(occMsg);
-            setStepErrors((prev) => ({ ...prev, 3: occMsg }));
+            setStepErrors((prev) => ({ ...prev, 5: occMsg }));
             return;
           }
         }
@@ -2101,833 +2178,51 @@ export const AuthPage: React.FC<AuthPageProps> = ({
     }
   };
 
-  return (
-    <div 
-      id="auth-full-page" 
-      className="min-h-screen w-full overflow-x-clip bg-[#FFFFFF] text-[#1F1F1F] flex flex-col selection:bg-[#E05A4F] selection:text-white font-sans"
-    >
-      <style>{`
-        .sigre-register-scope {
-          --coral: #E05A4F;
-          --coral-dark: #C94237;
-          --navy: #1F1F1F;
-          --navy-soft: #383B42;
-          --ink: #1F1F1F;
-          --muted: #5F6368;
-          --line: #E1E3E8;
-          --line-dark: #C4C7C5;
-          --surface: #FFFFFF;
-          --soft: #F8F9FA;
-          --soft-blue: #F3F5F8;
-          --success: #1F1F1F;
-          --warning: #383B42;
-          --danger: #E05A4F;
-          --shadow: none;
-          --radius: 24px;
-          width: min(100% - 32px, 760px);
-          margin: 8px auto 48px;
-          color: var(--ink);
-          line-height: 1.4;
-        }
-        .sigre-register-scope .register-shell {
-          display: block;
-          overflow: visible;
-          border: 1px solid var(--line);
-          border-radius: var(--radius);
-          background: var(--surface);
-        }
-        .sigre-register-scope .visual-panel {
-          display: none;
-        }
-        .sigre-register-scope .visual-image {
-          width: 100%;
-          height: 100%;
-          display: block;
-          object-fit: cover;
-          object-position: center;
-          filter: saturate(0.82);
-        }
-        .sigre-register-scope .visual-cover {
-          position: absolute;
-          inset: 0;
-          background: rgba(35, 37, 41, 0.62);
-        }
-        .sigre-register-scope .visual-copy {
-          position: absolute;
-          right: 42px;
-          bottom: 42px;
-          left: 42px;
-          z-index: 1;
-          max-width: 360px;
-          color: #FFFFFF;
-        }
-        .sigre-register-scope .visual-label {
-          display: inline-flex;
-          margin-bottom: 16px;
-          color: #F3F5F8;
-          font-size: 11px;
-          font-weight: 700;
-          letter-spacing: 0.14em;
-        }
-        .sigre-register-scope .visual-copy h2 {
-          margin: 0;
-          font-size: clamp(28px, 3vw, 42px);
-          font-weight: 700;
-          line-height: 1.08;
-          letter-spacing: 0;
-        }
-        .sigre-register-scope .visual-copy h2 span {
-          color: #E05A4F;
-        }
-        .sigre-register-scope .visual-copy p {
-          max-width: 300px;
-          margin: 17px 0 0;
-          color: #F3F5F8;
-          font-size: 14px;
-        }
-        .sigre-register-scope .form-panel {
-          min-width: 0;
-          padding: 42px clamp(26px, 4vw, 58px) 30px;
-          background: #ffffff;
-        }
-        .sigre-register-scope .form-header {
-          display: flex;
-          align-items: flex-start;
-          justify-content: space-between;
-          gap: 24px;
-        }
-        .sigre-register-scope .eyebrow {
-          display: block;
-          margin-bottom: 9px;
-          color: var(--coral-dark);
-          font-size: 11px;
-          font-weight: 700;
-          letter-spacing: 0.13em;
-        }
-        .sigre-register-scope .form-header h1 {
-          margin: 0;
-          color: var(--navy);
-          font-size: clamp(28px, 3vw, 36px);
-          font-weight: 700;
-          line-height: 1.08;
-          letter-spacing: 0;
-        }
-        .sigre-register-scope .form-subtitle {
-          max-width: 410px;
-          margin: 10px 0 0;
-          color: var(--muted);
-          font-size: 14px;
-        }
-        .sigre-register-scope .step-count {
-          flex: 0 0 auto;
-          padding-top: 7px;
-          color: var(--muted);
-          font-size: 12px;
-          white-space: nowrap;
-        }
-        .sigre-register-scope .step-count strong {
-          color: var(--navy);
-          font-weight: 700;
-        }
-        .sigre-register-scope .progress {
-          margin: 31px 0 38px;
-        }
-        .sigre-register-scope .progress-list {
-          display: grid;
-          grid-template-columns: repeat(3, 1fr);
-          gap: 12px;
-          padding: 0;
-          margin: 0;
-          list-style: none;
-        }
-        .sigre-register-scope .progress-step {
-          position: relative;
-          display: flex;
-          align-items: center;
-          gap: 9px;
-          min-width: 0;
-          padding-bottom: 14px;
-          color: var(--muted);
-        }
-        .sigre-register-scope .progress-step::after {
-          position: absolute;
-          right: 0;
-          bottom: 0;
-          left: 0;
-          height: 3px;
-          border-radius: 20px;
-          background: var(--line);
-          content: "";
-        }
-        .sigre-register-scope .progress-step.is-active,
-        .sigre-register-scope .progress-step.is-complete {
-          color: var(--navy);
-        }
-        .sigre-register-scope .progress-step.is-active::after,
-        .sigre-register-scope .progress-step.is-complete::after {
-          background: var(--coral);
-        }
-        .sigre-register-scope .progress-dot {
-          width: 27px;
-          height: 27px;
-          display: grid;
-          place-items: center;
-          flex: 0 0 auto;
-          border: 1px solid var(--line-dark);
-          border-radius: 50%;
-          background: #ffffff;
-          color: var(--muted);
-          font-size: 12px;
-          font-weight: 700;
-        }
-        .sigre-register-scope .progress-step.is-active .progress-dot,
-        .sigre-register-scope .progress-step.is-complete .progress-dot {
-          border-color: var(--coral);
-          background: var(--coral);
-          color: #ffffff;
-        }
-        .sigre-register-scope .progress-copy {
-          min-width: 0;
-        }
-        .sigre-register-scope .progress-copy strong,
-        .sigre-register-scope .progress-copy small {
-          display: block;
-          overflow: hidden;
-          text-overflow: ellipsis;
-          white-space: nowrap;
-        }
-        .sigre-register-scope .progress-copy strong {
-          font-size: 12px;
-          font-weight: 700;
-        }
-        .sigre-register-scope .progress-copy small {
-          margin-top: 1px;
-          font-size: 11px;
-        }
-        .sigre-register-scope .step-heading {
-          display: flex;
-          align-items: flex-start;
-          gap: 13px;
-          margin-bottom: 25px;
-        }
-        .sigre-register-scope .step-number {
-          width: 32px;
-          height: 32px;
-          display: grid;
-          place-items: center;
-          flex: 0 0 auto;
-          border-radius: 9999px;
-          background: rgba(247, 81, 66, 0.1);
-          color: var(--coral-dark);
-          font-size: 12px;
-          font-weight: 700;
-        }
-        .sigre-register-scope .step-heading h2 {
-          margin: 0;
-          color: var(--navy);
-          font-size: 20px;
-          font-weight: 700;
-          line-height: 1.2;
-        }
-        .sigre-register-scope .step-heading p {
-          margin: 5px 0 0;
-          color: var(--muted);
-          font-size: 13px;
-        }
-        .sigre-register-scope .field-group {
-          min-width: 0;
-          padding: 0;
-          margin: 0;
-          border: 0;
-        }
-        .sigre-register-scope .field-group + .field-group {
-          padding-top: 28px;
-          margin-top: 29px;
-          border-top: 1px solid var(--line);
-        }
-        .sigre-register-scope .field-group legend {
-          display: block;
-          padding: 0;
-          margin-bottom: 12px;
-          color: var(--navy);
-          font-size: 14px;
-          font-weight: 700;
-        }
-        .sigre-register-scope .choice-grid {
-          display: grid;
-          grid-template-columns: repeat(2, minmax(0, 1fr));
-          gap: 12px;
-        }
-        .sigre-register-scope .choice-grid--roles {
-          grid-template-columns: repeat(3, minmax(0, 1fr));
-        }
-        .sigre-register-scope .choice-card {
-          position: relative;
-          min-width: 0;
-          min-height: 73px;
-          display: flex;
-          align-items: center;
-          gap: 11px;
-          padding: 12px;
-          border: 1px solid var(--line);
-          border-radius: 20px;
-          background: #FFFFFF;
-          color: var(--ink);
-          text-align: left;
-          cursor: pointer;
-          transition: border-color 160ms ease, background 160ms ease, transform 160ms ease;
-        }
-        .sigre-register-scope .choice-card:hover:not(:disabled) {
-          border-color: var(--coral);
-          transform: translateY(-1px);
-        }
-        .sigre-register-scope .choice-card.is-selected {
-          border-color: var(--navy);
-          background: var(--navy);
-          color: #FFFFFF;
-        }
-        .sigre-register-scope .choice-card:disabled {
-          opacity: 0.6;
-          cursor: not-allowed;
-        }
-        .sigre-register-scope .choice-icon {
-          width: 34px;
-          height: 34px;
-          display: grid;
-          place-items: center;
-          flex: 0 0 auto;
-          border-radius: 9999px;
-          background: var(--soft-blue);
-          color: var(--navy);
-        }
-        .sigre-register-scope .choice-card.is-selected .choice-icon {
-          background: var(--coral);
-          color: #FFFFFF;
-        }
-        .sigre-register-scope .choice-copy {
-          min-width: 0;
-          flex: 1 1 auto;
-        }
-        .sigre-register-scope .choice-copy strong,
-        .sigre-register-scope .choice-copy small {
-          display: block;
-          overflow-wrap: break-word;
-          white-space: normal;
-        }
-        .sigre-register-scope .choice-copy strong {
-          font-size: 13px;
-          font-weight: 700;
-          line-height: 1.25;
-        }
-        .sigre-register-scope .choice-copy small {
-          margin-top: 3px;
-          color: var(--muted);
-          font-size: 11px;
-          line-height: 1.3;
-        }
-        .sigre-register-scope .choice-card.is-selected .choice-copy small {
-          color: #F3F5F8;
-        }
-        .sigre-register-scope .choice-check {
-          width: 20px;
-          height: 20px;
-          display: grid;
-          place-items: center;
-          margin-left: auto;
-          flex: 0 0 auto;
-          border: 1px solid var(--line);
-          border-radius: 50%;
-          color: transparent;
-        }
-        .sigre-register-scope .choice-card.is-selected .choice-check {
-          border-color: #ffffff;
-          color: #ffffff;
-        }
-        .sigre-register-scope .fields-grid {
-          display: grid;
-          grid-template-columns: repeat(2, minmax(0, 1fr));
-          gap: 18px 12px;
-        }
-        .sigre-register-scope .field--full {
-          grid-column: 1 / -1;
-        }
-        .sigre-register-scope .field-label {
-          display: flex;
-          align-items: center;
-          gap: 5px;
-          margin-bottom: 7px;
-          color: var(--navy);
-          font-size: 12px;
-          font-weight: 700;
-        }
-        .sigre-register-scope .required-mark {
-          color: var(--coral-dark);
-        }
-        .sigre-register-scope .control {
-          position: relative;
-          display: flex;
-          align-items: center;
-        }
-        .sigre-register-scope .control > svg {
-          position: absolute;
-          left: 14px;
-          z-index: 1;
-          width: 18px;
-          height: 18px;
-          color: var(--muted);
-          pointer-events: none;
-        }
-        .sigre-register-scope .control input,
-        .sigre-register-scope .control select {
-          width: 100%;
-          height: 48px;
-          border: 1px solid transparent;
-          border-radius: 14px;
-          outline: 0;
-          background: var(--soft-blue);
-          color: var(--ink);
-          font-size: 13px;
-          transition: border-color 160ms ease, box-shadow 160ms ease, background 160ms ease;
-        }
-        .sigre-register-scope .control input {
-          padding: 0 14px 0 44px;
-        }
-        .sigre-register-scope .control select {
-          padding: 0 42px 0 44px;
-          appearance: none;
-          cursor: pointer;
-        }
-        .sigre-register-scope .control select:disabled {
-          background: var(--soft);
-          color: var(--muted);
-          cursor: not-allowed;
-        }
-        .sigre-register-scope .control input::placeholder {
-          color: var(--muted);
-        }
-        .sigre-register-scope .control input:focus,
-        .sigre-register-scope .control select:focus {
-          background: #FFFFFF;
-          border-color: var(--coral);
-          box-shadow: 0 0 0 3px rgba(247, 81, 66, 0.12);
-        }
-        .sigre-register-scope .control input.is-invalid,
-        .sigre-register-scope .control select.is-invalid {
-          border-color: var(--danger);
-          box-shadow: 0 0 0 3px rgba(247, 81, 66, 0.14);
-        }
-        .sigre-register-scope .select-arrow {
-          right: 14px;
-          left: auto !important;
-          color: var(--muted) !important;
-        }
-        .sigre-register-scope .password-control input {
-          padding-right: 49px;
-        }
-        .sigre-register-scope .password-toggle {
-          position: absolute;
-          right: 7px;
-          width: 34px;
-          height: 34px;
-          display: grid;
-          place-items: center;
-          border: 0;
-          border-radius: 9999px;
-          background: transparent;
-          color: var(--muted);
-          cursor: pointer;
-        }
-        .sigre-register-scope .password-toggle:hover {
-          background: var(--surface);
-          color: var(--navy);
-        }
-        .sigre-register-scope .field-message {
-          display: none;
-          margin: 6px 0 0;
-          color: var(--danger);
-          font-size: 11px;
-        }
-        .sigre-register-scope .field.has-error .field-message {
-          display: block;
-        }
-        .sigre-register-scope .school-summary {
-          padding: 17px;
-          margin-top: 18px;
-          border: 1px solid var(--line);
-          border-radius: 20px;
-          background: var(--soft);
-        }
-        .sigre-register-scope .school-summary__head,
-        .sigre-register-scope .school-summary__meta {
-          display: flex;
-          align-items: center;
-          gap: 8px;
-        }
-        .sigre-register-scope .school-summary__head {
-          justify-content: space-between;
-          gap: 18px;
-        }
-        .sigre-register-scope .summary-code,
-        .sigre-register-scope .summary-tag {
-          display: inline-flex;
-          align-items: center;
-          min-height: 22px;
-          padding: 0 10px;
-          border-radius: 9999px;
-          font-size: 11px;
-          font-weight: 700;
-        }
-        .sigre-register-scope .summary-code {
-          background: var(--navy);
-          color: #FFFFFF;
-        }
-        .sigre-register-scope .summary-tag {
-          margin-left: 4px;
-          background: var(--soft-blue);
-          color: var(--navy);
-        }
-        .sigre-register-scope .summary-status {
-          color: var(--navy);
-          font-size: 11px;
-          font-weight: 700;
-        }
-        .sigre-register-scope .school-summary__name {
-          margin-top: 12px;
-          color: var(--navy);
-          font-size: 14px;
-          font-weight: 700;
-        }
-        .sigre-register-scope .school-summary__meta {
-          flex-wrap: wrap;
-          margin-top: 12px;
-          color: var(--muted);
-          font-size: 11px;
-          gap: 14px;
-        }
-        .sigre-register-scope .school-summary__meta span {
-          display: inline-flex;
-          align-items: center;
-          gap: 5px;
-        }
-        .sigre-register-scope .school-summary__meta svg {
-          width: 14px;
-          height: 14px;
-          color: var(--coral-dark);
-        }
-        .sigre-register-scope .notice {
-          display: flex;
-          align-items: flex-start;
-          gap: 11px;
-          padding: 14px;
-          margin-top: 19px;
-          border: 1px solid var(--line);
-          border-radius: 20px;
-          background: var(--soft);
-        }
-        .sigre-register-scope .notice > svg {
-          width: 18px;
-          height: 18px;
-          flex: 0 0 auto;
-          margin-top: 1px;
-          color: var(--coral);
-        }
-        .sigre-register-scope .notice strong,
-        .sigre-register-scope .notice span {
-          display: block;
-        }
-        .sigre-register-scope .notice strong {
-          color: var(--navy);
-          font-size: 12px;
-          font-weight: 700;
-        }
-        .sigre-register-scope .notice span {
-          margin-top: 3px;
-          color: var(--muted);
-          font-size: 11px;
-        }
-        .sigre-register-scope .terms-row {
-          display: flex;
-          align-items: flex-start;
-          gap: 9px;
-          margin-top: 21px;
-          color: var(--muted);
-          font-size: 12px;
-          cursor: pointer;
-        }
-        .sigre-register-scope .terms-row input {
-          width: 17px;
-          height: 17px;
-          flex: 0 0 auto;
-          margin: 1px 0 0;
-          accent-color: var(--coral);
-          cursor: pointer;
-        }
-        .sigre-register-scope .terms-row a {
-          color: var(--coral-dark);
-          text-decoration: underline;
-          text-underline-offset: 2px;
-        }
-        .sigre-register-scope .terms-row.has-error {
-          color: var(--danger);
-        }
-        .sigre-register-scope .step-error {
-          padding: 12px 14px;
-          margin-top: 20px;
-          border: 1px solid rgba(247, 81, 66, 0.25);
-          border-radius: 14px;
-          background: rgba(247, 81, 66, 0.08);
-          color: var(--danger);
-          font-size: 12px;
-          font-weight: 600;
-        }
-        .sigre-register-scope .form-actions {
-          display: flex;
-          justify-content: flex-end;
-          gap: 10px;
-          padding-top: 25px;
-          margin-top: 30px;
-          border-top: 1px solid var(--line);
-        }
-        .sigre-register-scope .button {
-          min-height: 46px;
-          display: inline-flex;
-          align-items: center;
-          justify-content: center;
-          gap: 8px;
-          padding: 0 22px;
-          border: 1px solid transparent;
-          border-radius: 9999px;
-          font-size: 13px;
-          font-weight: 700;
-          cursor: pointer;
-          transition: transform 160ms ease, background 160ms ease, border-color 160ms ease, filter 160ms ease;
-        }
-        .sigre-register-scope .button svg {
-          width: 18px;
-          height: 18px;
-        }
-        .sigre-register-scope .button:hover:not(:disabled) {
-          transform: translateY(-1px);
-        }
-        .sigre-register-scope .button:disabled {
-          cursor: wait;
-          opacity: 0.7;
-          transform: none;
-        }
-        .sigre-register-scope .button-primary {
-          background: var(--coral);
-          color: #FFFFFF;
-          box-shadow: 0 9px 18px rgba(247, 81, 66, 0.19);
-        }
-        .sigre-register-scope .button-primary:hover:not(:disabled) {
-          filter: brightness(0.95);
-        }
-        .sigre-register-scope .button-secondary {
-          border-color: transparent;
-          background: var(--soft-blue);
-          color: var(--navy);
-        }
-        .sigre-register-scope .button-secondary:hover:not(:disabled) {
-          background: var(--line);
-        }
-        .sigre-register-scope .login-footer {
-          margin: 24px 0 0;
-          color: var(--muted);
-          font-size: 12px;
-          text-align: center;
-        }
-        .sigre-register-scope .login-footer button,
-        .sigre-register-scope .login-footer a {
-          color: var(--coral-dark);
-          font-weight: 700;
-          background: none;
-          border: 0;
-          padding: 0 4px;
-          margin-left: 4px;
-          min-height: 44px;
-          display: inline-flex;
-          align-items: center;
-          cursor: pointer;
-        }
-        .sigre-register-scope .success-state {
-          padding: 48px 10px 24px;
-          text-align: center;
-        }
-        .sigre-register-scope .success-icon {
-          width: 62px;
-          height: 62px;
-          display: grid;
-          place-items: center;
-          margin: 0 auto 20px;
-          border-radius: 50%;
-          background: rgba(247, 81, 66, 0.1);
-          color: var(--coral);
-        }
-        .sigre-register-scope .success-icon svg {
-          width: 29px;
-          height: 29px;
-        }
-        .sigre-register-scope .success-state h2 {
-          margin: 0;
-          color: var(--navy);
-          font-size: 25px;
-          font-weight: 700;
-        }
-        .sigre-register-scope .success-state p {
-          max-width: 390px;
-          margin: 10px auto 24px;
-          color: var(--muted);
-          font-size: 14px;
-        }
-        @media (max-width: 1000px) {
-          .sigre-register-scope .register-shell {
-            grid-template-columns: 1fr;
-          }
-          .sigre-register-scope .visual-panel {
-            min-height: 300px;
-            max-height: 360px;
-          }
-          .sigre-register-scope .visual-copy {
-            right: 28px;
-            bottom: 28px;
-            left: 28px;
-          }
-          .sigre-register-scope .visual-copy h2 {
-            font-size: 32px;
-          }
-          .sigre-register-scope .form-panel {
-            padding: 38px clamp(24px, 5vw, 54px) 30px;
-          }
-        }
-        @media (max-width: 767px) {
-          .sigre-register-scope {
-            width: 100%;
-            margin-top: 0;
-            margin-bottom: 24px;
-          }
-          .sigre-register-scope .register-shell {
-            border: 0;
-            border-radius: 0;
-            box-shadow: none;
-            background: #FFFFFF;
-          }
-          .sigre-register-scope .visual-panel {
-            display: none;
-          }
-          .sigre-register-scope .visual-copy {
-            right: 21px;
-            bottom: 22px;
-            left: 21px;
-          }
-          .sigre-register-scope .visual-label {
-            margin-bottom: 10px;
-            font-size: 11px;
-          }
-          .sigre-register-scope .visual-copy h2 {
-            font-size: 28px;
-          }
-          .sigre-register-scope .visual-copy p {
-            display: none;
-          }
-          .sigre-register-scope .form-panel {
-            padding: 20px 16px 28px;
-            background: #FFFFFF;
-          }
-          .sigre-register-scope .form-header {
-            display: block;
-          }
-          .sigre-register-scope .step-count {
-            padding-top: 10px;
-          }
-          .sigre-register-scope .progress {
-            margin: 22px 0 26px;
-          }
-          .sigre-register-scope .progress-list {
-            gap: 7px;
-          }
-          .sigre-register-scope .progress-step {
-            justify-content: center;
-          }
-          .sigre-register-scope .progress-copy small {
-            display: none;
-          }
-          .sigre-register-scope .progress-copy strong {
-            font-size: 11px;
-            white-space: normal;
-            line-height: 1.2;
-            text-align: left;
-          }
-          .sigre-register-scope .choice-grid,
-          .sigre-register-scope .choice-grid--roles,
-          .sigre-register-scope .fields-grid {
-            grid-template-columns: 1fr;
-          }
-          .sigre-register-scope .field--full {
-            grid-column: auto;
-          }
-          .sigre-register-scope .choice-card {
-            min-height: 68px;
-            border-radius: 16px;
-            border-color: #E1E3E8;
-          }
-          .sigre-register-scope .control input,
-          .sigre-register-scope .control select {
-            min-height: 52px;
-            height: auto;
-            font-size: 16px;
-            background: #FFFFFF;
-            border: 1px solid #C4C7C5;
-            border-radius: 10px;
-            color: #1F1F1F;
-          }
-          .sigre-register-scope .control input:focus,
-          .sigre-register-scope .control select:focus {
-            background: #FFFFFF;
-            border-color: #E05A4F;
-            border-width: 2px;
-            box-shadow: none;
-          }
-          .sigre-register-scope .password-toggle {
-            width: 44px;
-            height: 44px;
-          }
-          .sigre-register-scope .form-actions {
-            flex-direction: column-reverse;
-          }
-          .sigre-register-scope .form-actions .button {
-            width: 100%;
-            min-height: 48px;
-          }
-          .sigre-register-scope .school-summary__head {
-            align-items: flex-start;
-            flex-direction: column;
-            gap: 9px;
-          }
-        }
-      `}</style>
+  const handleFocusCaptureScroll = (e: React.FocusEvent<HTMLElement>) => {
+    const el = e.target as HTMLElement | null;
+    if (el && (el.tagName === 'INPUT' || el.tagName === 'SELECT')) {
+      window.setTimeout(() => {
+        el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      }, 90);
+    }
+  };
 
-      {/* Minimal Native Top Navigation Strip (Back + Mode Switcher, zero web navbar) */}
-      <div className="w-full max-w-4xl mx-auto px-4 pt-4 pb-2 flex items-center justify-between gap-3">
+  return (
+    <div
+      id="auth-full-page"
+      onFocusCapture={handleFocusCaptureScroll}
+      className={`min-h-screen w-full overflow-x-clip bg-[#F3F5F8] text-[#1E2024] flex flex-col selection:bg-[#E05A4F] selection:text-white font-sans ${
+        isKeyboardOpen ? 'pb-24' : 'pb-8'
+      }`}
+    >
+      {/* Minimal Native Top Navigation Strip */}
+      <div className="w-full max-w-2xl mx-auto px-4 pt-4 pb-2 flex items-center justify-between gap-3">
         <button
           id="auth-back-home-btn"
           type="button"
-          onClick={onBackToHome}
+          onClick={() => {
+            triggerHaptic('selection');
+            onBackToHome();
+          }}
           aria-label="Voltar"
-          className="inline-flex items-center gap-1.5 text-[13.5px] font-medium text-[#5F6368] hover:text-[#1F1F1F] transition-colors cursor-pointer px-2.5 py-2 min-h-[40px] -ml-2 rounded-full hover:bg-[#F3F5F8]"
+          className="inline-flex items-center gap-1.5 text-[13.5px] font-medium text-[#6E6E73] hover:text-[#1E2024] transition-colors cursor-pointer px-3 py-2 min-h-[40px] -ml-2 rounded-full hover:bg-[#FFFFFF]"
         >
-          <ArrowLeft className="w-4 h-4 shrink-0" />
+          <SigreIcon name="arrow_back" size={16} />
           <span>Voltar</span>
         </button>
 
-        <div className="inline-flex items-center rounded-full bg-[#F3F5F8] p-1">
+        <div className="inline-flex items-center rounded-full bg-[#E8E8ED]/80 p-1">
           <button
             id="tab-login-btn"
             type="button"
-            onClick={() => switchMode('login')}
+            onClick={() => {
+              triggerHaptic('selection');
+              switchMode('login');
+            }}
             className={`text-[13px] font-semibold px-4 py-1.5 min-h-[34px] rounded-full transition-colors cursor-pointer whitespace-nowrap ${
               mode === 'login'
-                ? 'bg-white text-[#1F1F1F] shadow-sm'
-                : 'text-[#5F6368] hover:text-[#1F1F1F]'
+                ? 'bg-[#FFFFFF] text-[#1E2024] shadow-[var(--shadow-soft-card)]'
+                : 'text-[#6E6E73] hover:text-[#1E2024]'
             }`}
           >
             Entrar
@@ -2935,11 +2230,14 @@ export const AuthPage: React.FC<AuthPageProps> = ({
           <button
             id="tab-register-btn"
             type="button"
-            onClick={() => switchMode('register')}
+            onClick={() => {
+              triggerHaptic('selection');
+              switchMode('register');
+            }}
             className={`text-[13px] font-semibold px-4 py-1.5 min-h-[34px] rounded-full transition-colors cursor-pointer whitespace-nowrap ${
               mode === 'register'
-                ? 'bg-white text-[#1F1F1F] shadow-sm'
-                : 'text-[#5F6368] hover:text-[#1F1F1F]'
+                ? 'bg-[#FFFFFF] text-[#1E2024] shadow-[var(--shadow-soft-card)]'
+                : 'text-[#6E6E73] hover:text-[#1E2024]'
             }`}
           >
             Criar conta
@@ -2948,70 +2246,50 @@ export const AuthPage: React.FC<AuthPageProps> = ({
       </div>
 
       {mode === 'register' ? (
-        /* NATIVE SINGLE-COLUMN 3-STEP REGISTRATION VIEW */
-        <main className="sigre-register-scope" id="auth-card-container">
-          <div className="flex flex-col items-center text-center pt-2 pb-5">
-            <BrandFlameIcon size={40} flameColor="#E05A4F" />
-            <span className="mt-2 text-[22px] font-semibold tracking-[-0.02em] text-[#1F1F1F]">
+        <main
+          key="auth-view-register"
+          className="flex-1 w-full max-w-[540px] mx-auto px-4 pt-2 pb-10 sigre-step-enter"
+          id="auth-card-container"
+        >
+          <div className="flex flex-col items-center text-center pt-1 pb-5">
+            <div className="w-12 h-12 rounded-[16px] bg-[#FDECEB] flex items-center justify-center mb-2.5">
+              <BrandFlameIcon size={28} flameColor="#E05A4F" />
+            </div>
+            <span className="text-[21px] font-semibold tracking-[-0.02em] text-[#1E2024]">
               SIGRE
             </span>
           </div>
 
-          <section className="register-shell" aria-label="Criação de conta SIGRE">
-            <section className="form-panel" id="sigre-register-form-panel">
-              <div className="form-header">
-                <div>
-                  <span className="eyebrow">REGISTO INSTITUCIONAL</span>
-                  <h1>Crie a sua conta</h1>
-                </div>
+          <section
+            id="sigre-register-form-panel"
+            aria-label="Criação de conta SIGRE"
+            className="bg-[#FFFFFF] rounded-[24px] border border-[#E8E8ED] shadow-[var(--shadow-soft-card)] overflow-hidden"
+          >
+            {/* Continuous Top Progress Bar */}
+            <div className="h-1 w-full bg-[#E8E8ED] overflow-hidden">
+              <div
+                className="h-full bg-[#E05A4F] transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
+                style={{ transform: `scaleX(${regStep / 5})`, transformOrigin: 'left' }}
+              />
+            </div>
 
-                <div className="step-count">
-                  Passo <strong id="currentStep">{regStep}</strong> de 3
+            <div className="p-6 sm:p-8">
+              <div className="flex items-start justify-between gap-4 mb-6">
+                <div>
+                  <span className="block text-[11px] font-bold tracking-[0.13em] uppercase text-[#C94237] mb-1.5">
+                    REGISTO INSTITUCIONAL
+                  </span>
+                  <h1 className="text-[24px] sm:text-[28px] font-bold tracking-[-0.02em] text-[#1E2024] leading-tight">
+                    Crie a sua conta
+                  </h1>
+                </div>
+                <div className="shrink-0 pt-1 text-[12px] font-medium text-[#6E6E73] whitespace-nowrap">
+                  Passo <strong id="currentStep" className="text-[#1E2024] font-bold">{regStep}</strong> de 5
                 </div>
               </div>
 
-              <nav className="progress" aria-label="Progresso do registo">
-                <ol className="progress-list">
-                  <li
-                    className={`progress-step ${regStep === 1 ? 'is-active' : ''} ${regStep > 1 ? 'is-complete' : ''}`}
-                    data-progress="1"
-                    aria-current={regStep === 1 ? 'step' : undefined}
-                  >
-                    <span className="progress-dot">1</span>
-                    <span className="progress-copy">
-                      <strong>Perfil</strong>
-                      <small>Função</small>
-                    </span>
-                  </li>
-
-                  <li
-                    className={`progress-step ${regStep === 2 ? 'is-active' : ''} ${regStep > 2 ? 'is-complete' : ''}`}
-                    data-progress="2"
-                    aria-current={regStep === 2 ? 'step' : undefined}
-                  >
-                    <span className="progress-dot">2</span>
-                    <span className="progress-copy">
-                      <strong>Instituição</strong>
-                      <small>Escola</small>
-                    </span>
-                  </li>
-
-                  <li
-                    className={`progress-step ${regStep === 3 ? 'is-active' : ''}`}
-                    data-progress="3"
-                    aria-current={regStep === 3 ? 'step' : undefined}
-                  >
-                    <span className="progress-dot">3</span>
-                    <span className="progress-copy">
-                      <strong>Conta</strong>
-                      <small>Dados pessoais</small>
-                    </span>
-                  </li>
-                </ol>
-              </nav>
-
-              {!isGoogleLockedEmail && !registrationSubmitted && (
-                <div className="mb-5 flex flex-col gap-2">
+              {!isGoogleLockedEmail && !registrationSubmitted && regStep === 1 && (
+                <div className="mb-6">
                   <GoogleSignInButton
                     onClick={handleGoogleSignInFlow}
                     isLoading={isGoogleLoading}
@@ -3022,170 +2300,273 @@ export const AuthPage: React.FC<AuthPageProps> = ({
               )}
 
               {googleNotice && !registrationSubmitted && (
-                <div className="notice" style={{ marginBottom: 20, marginTop: 0 }}>
-                  <ShieldCheck />
-                  <div>
-                    <strong>Conta Google verificada ({isGoogleLockedEmail && googleAuthMeta?.email ? googleAuthMeta.email : email})</strong>
-                    <span>{googleNotice}</span>
+                <div className="mb-6 p-3.5 rounded-[16px] border border-[#E8E8ED] bg-[#F3F5F8] flex items-start gap-2.5">
+                  <SigreIcon name="verified_user" size={18} className="text-[#E05A4F] shrink-0 mt-0.5" />
+                  <div className="min-w-0">
+                    <strong className="block text-[12px] font-bold text-[#1E2024]">
+                      Conta Google verificada ({isGoogleLockedEmail && googleAuthMeta?.email ? googleAuthMeta.email : email})
+                    </strong>
+                    <span className="block mt-0.5 text-[11.5px] text-[#6E6E73] leading-relaxed">
+                      {googleNotice}
+                    </span>
                   </div>
                 </div>
               )}
 
               {!registrationSubmitted ? (
                 <form id="signupForm" onSubmit={handleSubmit} noValidate>
-                  {/* ETAPA 1 */}
-                  {regStep === 1 && (
-                    <section className="form-step" data-step="1" aria-labelledby="step1-title">
-                      <div className="step-heading">
-                        <span className="step-number">01</span>
+                  <div
+                    key={`reg-step-${regStep}`}
+                    className={regStepDirection === 'back' ? 'sigre-step-enter-back' : 'sigre-step-enter'}
+                  >
+                    {/* PASSO 1: ÂMBITO INSTITUCIONAL */}
+                    {regStep === 1 && (
+                      <section data-step="1" aria-labelledby="step1-title" className="space-y-4">
                         <div>
-                          <h2 id="step1-title">Defina o seu perfil</h2>
+                          <h2 id="step1-title" className="text-[18px] font-bold text-[#1E2024]">
+                            Onde exerce a sua actividade?
+                          </h2>
                         </div>
-                      </div>
 
-                      <fieldset className="field-group">
-                        <legend>Âmbito institucional</legend>
-
-                        <div className="choice-grid">
+                        <div className="grid grid-cols-1 gap-3">
                           <button
                             type="button"
-                            className={`choice-card ${institutionalScope === 'escola' ? 'is-selected' : ''}`}
+                            className={`flex items-center gap-3.5 p-4 rounded-[18px] border text-left transition-all cursor-pointer active:scale-[0.98] ${
+                              institutionalScope === 'escola'
+                                ? 'bg-[#1E2024] border-[#1E2024] text-[#FFFFFF]'
+                                : 'bg-[#FFFFFF] border-[#E8E8ED] text-[#1E2024] hover:border-[#E05A4F]'
+                            }`}
                             data-choice-group="scope"
                             data-value="escolar"
                             aria-pressed={institutionalScope === 'escola'}
                             onClick={() => {
+                              if (institutionalScope !== 'escola') {
+                                setHasChosenRole(false);
+                              }
                               setInstitutionalScope('escola');
                               clearStepValidation(1);
+                              triggerHaptic('selection');
+                              scheduleAutoAdvance(2);
                             }}
                           >
-                            <span className="choice-icon">
-                              <School className="w-[18px] h-[18px]" />
+                            <span
+                              className={`w-10 h-10 rounded-full flex items-center justify-center shrink-0 ${
+                                institutionalScope === 'escola'
+                                  ? 'bg-[#E05A4F] text-[#FFFFFF]'
+                                  : 'bg-[#F3F5F8] text-[#1E2024]'
+                              }`}
+                            >
+                              <SigreIcon name="school" size={20} />
                             </span>
-
-                            <span className="choice-copy">
-                              <strong>Âmbito escolar</strong>
-                              <small>Direção, coordenação e docência</small>
+                            <span className="min-w-0 flex-1">
+                              <strong className="block text-[14px] font-bold leading-snug">
+                                Unidade Escolar
+                              </strong>
+                              <small
+                                className={`block mt-0.5 text-[12px] ${
+                                  institutionalScope === 'escola' ? 'text-[#E8E8ED]' : 'text-[#6E6E73]'
+                                }`}
+                              >
+                                Direcção, coordenação, secretaria e docência
+                              </small>
                             </span>
-
-                            <span className="choice-check">
-                              <Check className="w-[13px] h-[13px]" />
+                            <span
+                              className={`w-5 h-5 rounded-full border flex items-center justify-center shrink-0 ${
+                                institutionalScope === 'escola'
+                                  ? 'border-[#FFFFFF] text-[#FFFFFF]'
+                                  : 'border-[#E8E8ED] text-transparent'
+                              }`}
+                            >
+                              <SigreIcon name="check" size={14} />
                             </span>
                           </button>
 
                           <button
                             type="button"
-                            className={`choice-card ${institutionalScope === 'administracao' ? 'is-selected' : ''}`}
+                            className={`flex items-center gap-3.5 p-4 rounded-[18px] border text-left transition-all cursor-pointer active:scale-[0.98] ${
+                              institutionalScope === 'administracao'
+                                ? 'bg-[#1E2024] border-[#1E2024] text-[#FFFFFF]'
+                                : 'bg-[#FFFFFF] border-[#E8E8ED] text-[#1E2024] hover:border-[#E05A4F]'
+                            }`}
                             data-choice-group="scope"
                             data-value="administracao"
                             aria-pressed={institutionalScope === 'administracao'}
                             onClick={() => {
+                              if (institutionalScope !== 'administracao') {
+                                setHasChosenRole(false);
+                              }
                               setInstitutionalScope('administracao');
                               clearStepValidation(1);
+                              triggerHaptic('selection');
+                              scheduleAutoAdvance(2);
                             }}
                           >
-                            <span className="choice-icon">
-                              <Landmark className="w-[18px] h-[18px]" />
+                            <span
+                              className={`w-10 h-10 rounded-full flex items-center justify-center shrink-0 ${
+                                institutionalScope === 'administracao'
+                                  ? 'bg-[#E05A4F] text-[#FFFFFF]'
+                                  : 'bg-[#F3F5F8] text-[#1E2024]'
+                              }`}
+                            >
+                              <SigreIcon name="account_balance" size={20} />
                             </span>
-
-                            <span className="choice-copy">
-                              <strong>Administração</strong>
-                              <small>Gestão municipal e inspeção</small>
+                            <span className="min-w-0 flex-1">
+                              <strong className="block text-[14px] font-bold leading-snug">
+                                Direcção Municipal (DME)
+                              </strong>
+                              <small
+                                className={`block mt-0.5 text-[12px] ${
+                                  institutionalScope === 'administracao' ? 'text-[#E8E8ED]' : 'text-[#6E6E73]'
+                                }`}
+                              >
+                                Gestão municipal, estatística e inspecção
+                              </small>
                             </span>
-
-                            <span className="choice-check">
-                              <Check className="w-[13px] h-[13px]" />
+                            <span
+                              className={`w-5 h-5 rounded-full border flex items-center justify-center shrink-0 ${
+                                institutionalScope === 'administracao'
+                                  ? 'border-[#FFFFFF] text-[#FFFFFF]'
+                                  : 'border-[#E8E8ED] text-transparent'
+                              }`}
+                            >
+                              <SigreIcon name="check" size={14} />
                             </span>
                           </button>
                         </div>
-                      </fieldset>
 
-                      <fieldset className="field-group">
-                        <legend>Função na instituição</legend>
+                        {stepErrors[1] && (
+                          <p
+                            className="p-3 rounded-[14px] border border-[#E05A4F]/25 bg-[#FDECEB] text-[#C94237] text-xs font-semibold"
+                            data-step-error="1"
+                            role="alert"
+                          >
+                            {stepErrors[1]}
+                          </p>
+                        )}
+                      </section>
+                    )}
+
+                    {/* PASSO 2: FUNÇÃO / CARGO */}
+                    {regStep === 2 && (
+                      <section data-step="2" aria-labelledby="step2-title" className="space-y-4">
+                        <div>
+                          <h2 id="step2-title" className="text-[18px] font-bold text-[#1E2024]">
+                            Qual é a sua função?
+                          </h2>
+                        </div>
 
                         {institutionalScope === 'escola' ? (
-                          <div className="choice-grid choice-grid--roles">
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                             {[
                               {
                                 id: 'diretor_geral' as SchoolStaffRole,
                                 dataValue: 'direcao',
-                                title: 'Director geral',
+                                title: 'Director Geral',
                                 subtitle: 'Gestão executiva da escola',
-                                Icon: Briefcase,
+                                iconName: 'apartment',
                               },
                               {
                                 id: 'subdiretor_pedagogico' as SchoolStaffRole,
                                 dataValue: 'pedagogico',
                                 title: 'Subdirector Pedagógico',
-                                subtitle: 'Coordenação e área pedagógica',
-                                Icon: GraduationCap,
+                                subtitle: 'Coordenação pedagógica',
+                                iconName: 'school',
                               },
                               {
                                 id: 'subdiretor_administrativo' as SchoolStaffRole,
                                 dataValue: 'administracao',
                                 title: 'Director Administrativo',
-                                subtitle: 'Gestão administrativa e apoio',
-                                Icon: ShieldCheck,
+                                subtitle: 'Gestão administrativa',
+                                iconName: 'verified_user',
                               },
                               {
                                 id: 'professor' as SchoolStaffRole,
                                 dataValue: 'docencia',
                                 title: 'Docência',
                                 subtitle: 'Professor ou professora',
-                                Icon: BookOpen,
+                                iconName: 'menu_book',
                               },
                               {
                                 id: 'secretario_escolar' as SchoolStaffRole,
                                 dataValue: 'secretaria',
                                 title: 'Secretaria',
                                 subtitle: 'Atendimento escolar',
-                                Icon: ClipboardList,
+                                iconName: 'description',
                               },
                             ].map((item) => {
                               const isSelected = hasChosenRole && schoolRole === item.id;
-                              const RoleIcon = item.Icon;
                               return (
                                 <button
                                   key={item.id}
                                   type="button"
-                                  className={`choice-card ${isSelected ? 'is-selected' : ''}`}
+                                  className={`flex items-center gap-3 p-3.5 rounded-[16px] border text-left transition-all cursor-pointer active:scale-[0.98] ${
+                                    isSelected
+                                      ? 'bg-[#1E2024] border-[#1E2024] text-[#FFFFFF]'
+                                      : 'bg-[#FFFFFF] border-[#E8E8ED] text-[#1E2024] hover:border-[#E05A4F]'
+                                  }`}
                                   data-choice-group="role"
                                   data-value={item.dataValue}
                                   aria-pressed={isSelected}
                                   onClick={() => {
                                     setSchoolRole(item.id);
                                     setHasChosenRole(true);
-                                    clearStepValidation(1);
+                                    clearStepValidation(2);
+                                    triggerHaptic('selection');
+                                    scheduleAutoAdvance(3);
                                   }}
                                 >
-                                  <span className="choice-icon">
-                                    <RoleIcon className="w-[18px] h-[18px]" />
+                                  <span
+                                    className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 ${
+                                      isSelected
+                                        ? 'bg-[#E05A4F] text-[#FFFFFF]'
+                                        : 'bg-[#F3F5F8] text-[#1E2024]'
+                                    }`}
+                                  >
+                                    <SigreIcon name={item.iconName} size={18} />
                                   </span>
-
-                                  <span className="choice-copy">
-                                    <strong>{item.title}</strong>
-                                    <small>{item.subtitle}</small>
+                                  <span className="min-w-0 flex-1">
+                                    <strong className="block text-[13px] font-bold leading-snug">
+                                      {item.title}
+                                    </strong>
+                                    <small
+                                      className={`block mt-0.5 text-[11px] leading-tight ${
+                                        isSelected ? 'text-[#E8E8ED]' : 'text-[#6E6E73]'
+                                      }`}
+                                    >
+                                      {item.subtitle}
+                                    </small>
                                   </span>
-
-                                  <span className="choice-check">
-                                    <Check className="w-[13px] h-[13px]" />
+                                  <span
+                                    className={`w-5 h-5 rounded-full border flex items-center justify-center shrink-0 ${
+                                      isSelected
+                                        ? 'border-[#FFFFFF] text-[#FFFFFF]'
+                                        : 'border-[#E8E8ED] text-transparent'
+                                    }`}
+                                  >
+                                    <SigreIcon name="check" size={13} />
                                   </span>
                                 </button>
                               );
                             })}
                           </div>
                         ) : (
-                          <div className="choice-grid choice-grid--roles">
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                             {ADMIN_ROLES_CONFIG.map((roleItem) => {
                               const occInfo = occupiedDmeCargos[roleItem.id];
                               const isOccupied = Boolean(occInfo?.occupied);
                               const isSelected = hasChosenRole && adminRole === roleItem.id && !isOccupied;
-                              const RoleIcon = roleItem.icon;
                               return (
                                 <button
                                   key={roleItem.id}
                                   type="button"
                                   disabled={isOccupied}
-                                  className={`choice-card ${isSelected ? 'is-selected' : ''}`}
+                                  className={`flex items-center gap-3 p-3.5 rounded-[16px] border text-left transition-all ${
+                                    isOccupied
+                                      ? 'opacity-55 cursor-not-allowed bg-[#F3F5F8] border-[#E8E8ED] text-[#6E6E73]'
+                                      : isSelected
+                                      ? 'bg-[#1E2024] border-[#1E2024] text-[#FFFFFF] cursor-pointer active:scale-[0.98]'
+                                      : 'bg-[#FFFFFF] border-[#E8E8ED] text-[#1E2024] hover:border-[#E05A4F] cursor-pointer active:scale-[0.98]'
+                                  }`}
                                   data-choice-group="role"
                                   data-value={roleItem.id}
                                   aria-pressed={isSelected}
@@ -3193,67 +2574,76 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                                     if (isOccupied) return;
                                     setAdminRole(roleItem.id);
                                     setHasChosenRole(true);
-                                    clearStepValidation(1);
+                                    clearStepValidation(2);
+                                    triggerHaptic('selection');
+                                    scheduleAutoAdvance(3);
                                   }}
                                 >
-                                  <span className="choice-icon">
-                                    <RoleIcon className="w-[18px] h-[18px]" />
+                                  <span
+                                    className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 ${
+                                      isSelected
+                                        ? 'bg-[#E05A4F] text-[#FFFFFF]'
+                                        : 'bg-[#F3F5F8] text-[#1E2024]'
+                                    }`}
+                                  >
+                                    <SigreIcon name={roleItem.icon} size={18} />
                                   </span>
-
-                                  <span className="choice-copy">
-                                    <strong>{roleItem.badge}</strong>
-                                    <small>{isOccupied ? 'Cargo ocupado' : roleItem.label}</small>
+                                  <span className="min-w-0 flex-1">
+                                    <strong className="block text-[13px] font-bold leading-snug">
+                                      {roleItem.badge}
+                                    </strong>
+                                    <small
+                                      className={`block mt-0.5 text-[11px] leading-tight ${
+                                        isSelected ? 'text-[#E8E8ED]' : 'text-[#6E6E73]'
+                                      }`}
+                                    >
+                                      {isOccupied ? 'Cargo ocupado' : roleItem.label}
+                                    </small>
                                   </span>
-
-                                  <span className="choice-check">
-                                    <Check className="w-[13px] h-[13px]" />
+                                  <span
+                                    className={`w-5 h-5 rounded-full border flex items-center justify-center shrink-0 ${
+                                      isSelected
+                                        ? 'border-[#FFFFFF] text-[#FFFFFF]'
+                                        : 'border-[#E8E8ED] text-transparent'
+                                    }`}
+                                  >
+                                    <SigreIcon name="check" size={13} />
                                   </span>
                                 </button>
                               );
                             })}
                           </div>
                         )}
-                      </fieldset>
 
-                      {stepErrors[1] && (
-                        <p className="step-error" data-step-error="1" role="alert">
-                          {stepErrors[1]}
-                        </p>
-                      )}
+                        {stepErrors[2] && (
+                          <p
+                            className="p-3 rounded-[14px] border border-[#E05A4F]/25 bg-[#FDECEB] text-[#C94237] text-xs font-semibold"
+                            data-step-error="2"
+                            role="alert"
+                          >
+                            {stepErrors[2]}
+                          </p>
+                        )}
+                      </section>
+                    )}
 
-                      <div className="form-actions">
-                        <button
-                          className="button button-primary"
-                          type="button"
-                          data-next
-                          onClick={handleNextRegStep}
-                        >
-                          Continuar
-                          <ArrowRight />
-                        </button>
-                      </div>
-                    </section>
-                  )}
-
-                  {/* ETAPA 2 */}
-                  {regStep === 2 && (
-                    <section className="form-step" data-step="2" aria-labelledby="step2-title">
-                      <div className="step-heading">
-                        <span className="step-number">02</span>
+                    {/* PASSO 3: ESCOLA & VÍNCULO */}
+                    {regStep === 3 && (
+                      <section data-step="3" aria-labelledby="step3-title" className="space-y-4">
                         <div>
-                          <h2 id="step2-title">Associe a sua instituição</h2>
+                          <h2 id="step3-title" className="text-[18px] font-bold text-[#1E2024]">
+                            Escola & vínculo
+                          </h2>
                         </div>
-                      </div>
 
-                      <div className="fields-grid">
-                        <div className="field field--full">
+                        <div className="space-y-3.5">
                           <NativeOutlinedSelect
                             id="municipality"
                             name="municipality"
                             label="Município / repartição"
                             value={regMunicipalityValue}
                             error={fieldErrors.municipality}
-                            leftIcon={<MapPin className="w-4 h-4 text-[#5F6368]" />}
+                            leftIcon={<SigreIcon name="location_on" size={16} className="text-[#6E6E73]" />}
                             options={[
                               { value: '', label: 'Selecione o município' },
                               { value: 'quessua', label: 'Quêssua (Malanje)' },
@@ -3270,22 +2660,20 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                               }
                             }}
                           />
-                        </div>
 
-                        <div className="field field--full space-y-2.5">
                           {institutionalScope === 'escola' && regMunicipalityValue && (
                             <NativeOutlinedInput
                               id="school-search"
                               type="text"
                               label="Procurar escola ou código SIGE"
                               value={schoolSearchQuery}
-                              leftIcon={<Search className="w-4 h-4 text-[#5F6368]" />}
+                              leftIcon={<SigreIcon name="search" size={16} className="text-[#6E6E73]" />}
                               rightIcon={
                                 schoolSearchQuery ? (
                                   <button
                                     type="button"
                                     onClick={() => setSchoolSearchQuery('')}
-                                    className="px-2.5 py-1 rounded-full bg-[#F3F5F8] text-[#1F1F1F] text-[12px] font-semibold cursor-pointer hover:bg-[#E8E8ED]"
+                                    className="px-2.5 py-1 rounded-full bg-[#F3F5F8] text-[#1E2024] text-[12px] font-semibold cursor-pointer hover:bg-[#E8E8ED]"
                                   >
                                     Limpar
                                   </button>
@@ -3325,7 +2713,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                               label="Unidade escolar"
                               disabled={!regMunicipalityValue}
                               error={fieldErrors.school}
-                              leftIcon={<Building2 className="w-4 h-4 text-[#5F6368]" />}
+                              leftIcon={<SigreIcon name="apartment" size={16} className="text-[#6E6E73]" />}
                               value={regMunicipalityValue ? selectedSchoolId : ''}
                               onChange={(e) => {
                                 const nextId = e.target.value;
@@ -3372,7 +2760,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                               label="Unidade institucional"
                               disabled={!regMunicipalityValue}
                               error={fieldErrors.school}
-                              leftIcon={<Building2 className="w-4 h-4 text-[#5F6368]" />}
+                              leftIcon={<SigreIcon name="apartment" size={16} className="text-[#6E6E73]" />}
                               value={regMunicipalityValue ? 'dme-quessua' : ''}
                               onChange={() => clearSingleFieldError('school')}
                               options={
@@ -3388,445 +2776,492 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                             />
                           )}
                         </div>
-                      </div>
 
-                      {institutionalScope === 'escola' && regMunicipalityValue && selectedSchoolId && (() => {
-                        const currentSc = registeredSchools.find((s) => s.id === selectedSchoolId);
-                        const regData = currentSc ? getSchoolRegistrationData(currentSc) : null;
-                        const code = regData?.codigoSIGE || currentSc?.codigoSIGE || 'SIGE-ND';
-                        const typeLabel = (regData?.natureza || currentSc?.natureza || 'PÚBLICA').toUpperCase();
-                        const nameLabel = currentSc?.name || 'Unidade Escolar Municipal';
-                        const locationLabel = `${regData?.endereco?.municipio || 'Quêssua'}, ${regData?.endereco?.provincia || 'Malanje'}`;
-                        const stageLabel = currentSc?.category || 'Ensino primário';
-                        const totalRooms = currentSc?.roomsCount || regData?.infraestrutura?.totalSalas || 10;
-                        const totalStaff = currentSc?.teachersCount || regData?.pessoal?.totalDocentesProfessores || 32;
+                        {institutionalScope === 'escola' && regMunicipalityValue && selectedSchoolId && (() => {
+                          const currentSc = registeredSchools.find((s) => s.id === selectedSchoolId);
+                          const regData = currentSc ? getSchoolRegistrationData(currentSc) : null;
+                          const code = regData?.codigoSIGE || currentSc?.codigoSIGE || 'SIGE-ND';
+                          const typeLabel = (regData?.natureza || currentSc?.natureza || 'PÚBLICA').toUpperCase();
+                          const nameLabel = currentSc?.name || 'Unidade Escolar Municipal';
+                          const locationLabel = `${regData?.endereco?.municipio || 'Quêssua'}, ${regData?.endereco?.provincia || 'Malanje'}`;
+                          const stageLabel = currentSc?.category || 'Ensino primário';
+                          const totalRooms = currentSc?.roomsCount || regData?.infraestrutura?.totalSalas || 10;
+                          const totalStaff = currentSc?.teachersCount || regData?.pessoal?.totalDocentesProfessores || 32;
 
-                        return (
-                          <div className="school-summary" id="schoolSummary">
-                            <div className="school-summary__head">
-                              <div>
-                                <span className="summary-code" id="summaryCode">
-                                  {code}
-                                </span>
-                                <span className="summary-tag" id="summaryType">
-                                  {typeLabel}
+                          return (
+                            <div
+                              className="p-4 rounded-[18px] border border-[#E8E8ED] bg-[#F3F5F8] space-y-2.5"
+                              id="schoolSummary"
+                            >
+                              <div className="flex items-center justify-between gap-2 flex-wrap">
+                                <div className="flex items-center gap-1.5">
+                                  <span
+                                    id="summaryCode"
+                                    className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-[#1E2024] text-[#FFFFFF] text-[11px] font-bold"
+                                  >
+                                    {code}
+                                  </span>
+                                  <span
+                                    id="summaryType"
+                                    className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-[#FFFFFF] border border-[#E8E8ED] text-[#1E2024] text-[11px] font-bold"
+                                  >
+                                    {typeLabel}
+                                  </span>
+                                </div>
+                                <span className="text-[11px] font-bold text-[#1E2024]">
+                                  Dados encontrados
                                 </span>
                               </div>
 
-                              <span className="summary-status">Dados encontrados</span>
+                              <div id="summaryName" className="text-[14px] font-bold text-[#1E2024]">
+                                {nameLabel}
+                              </div>
+
+                              <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[11.5px] text-[#6E6E73]">
+                                <span className="inline-flex items-center gap-1">
+                                  <SigreIcon name="location_on" size={14} className="text-[#C94237]" />
+                                  <span id="summaryLocation">{locationLabel}</span>
+                                </span>
+                                <span className="inline-flex items-center gap-1">
+                                  <SigreIcon name="school" size={14} className="text-[#C94237]" />
+                                  <span id="summaryStage">{stageLabel}</span>
+                                </span>
+                                <span className="inline-flex items-center gap-1">
+                                  <SigreIcon name="grid_view" size={14} className="text-[#C94237]" />
+                                  <span id="summaryRooms">{totalRooms} salas</span>
+                                </span>
+                                <span className="inline-flex items-center gap-1">
+                                  <SigreIcon name="groups" size={14} className="text-[#C94237]" />
+                                  <span id="summaryStaff">{totalStaff} docentes</span>
+                                </span>
+                              </div>
                             </div>
+                          );
+                        })()}
 
-                            <div className="school-summary__name" id="summaryName">
-                              {nameLabel}
-                            </div>
-
-                            <div className="school-summary__meta">
-                              <span>
-                                <MapPin />
-                                <span id="summaryLocation">{locationLabel}</span>
-                              </span>
-
-                              <span>
-                                <GraduationCap />
-                                <span id="summaryStage">{stageLabel}</span>
-                              </span>
-
-                              <span>
-                                <LayoutGrid />
-                                <span id="summaryRooms">{totalRooms} salas</span>
-                              </span>
-
-                              <span>
-                                <Users />
-                                <span id="summaryStaff">{totalStaff} docentes</span>
-                              </span>
-                            </div>
+                        <div className="p-3.5 rounded-[16px] border border-[#E8E8ED] bg-[#FFFFFF] flex items-start gap-2.5">
+                          <SigreIcon name="verified_user" size={18} className="text-[#E05A4F] shrink-0 mt-0.5" />
+                          <div>
+                            <strong className="block text-[12px] font-bold text-[#1E2024]">
+                              {institutionalScope === 'escola' && schoolRole !== 'diretor_geral'
+                                ? 'Aprovação pela Direção da Escola'
+                                : 'Aprovação pela Direcção Municipal'}
+                            </strong>
+                            <span className="block mt-0.5 text-[11.5px] text-[#6E6E73]">
+                              {institutionalScope === 'escola' && schoolRole !== 'diretor_geral'
+                                ? 'Validado pela Direção da escola antes do primeiro acesso.'
+                                : 'Validado pela Direcção Municipal antes do primeiro acesso.'}
+                            </span>
                           </div>
-                        );
-                      })()}
-
-                      <div className="notice">
-                        <ShieldCheck />
-                        <div>
-                          <strong>
-                            {institutionalScope === 'escola' && schoolRole !== 'diretor_geral'
-                              ? 'Aprovação pela Direção da Escola'
-                              : 'Aprovação pela Direcção Municipal'}
-                          </strong>
-                          <span>
-                            {institutionalScope === 'escola' && schoolRole !== 'diretor_geral'
-                              ? 'Validado pela Direção da escola antes do primeiro acesso.'
-                              : 'Validado pela Direcção Municipal antes do primeiro acesso.'}
-                          </span>
-                        </div>
-                      </div>
-
-                      {stepErrors[2] && (
-                        <p className="step-error" data-step-error="2" role="alert">
-                          {stepErrors[2]}
-                        </p>
-                      )}
-
-                      <div className="form-actions">
-                        <button
-                          className="button button-secondary"
-                          type="button"
-                          data-prev
-                          onClick={handlePrevRegStep}
-                        >
-                          <ArrowLeft />
-                          Voltar
-                        </button>
-
-                        <button
-                          className="button button-primary"
-                          type="button"
-                          data-next
-                          onClick={handleNextRegStep}
-                        >
-                          Continuar
-                          <ArrowRight />
-                        </button>
-                      </div>
-                    </section>
-                  )}
-
-                  {/* ETAPA 3 */}
-                  {regStep === 3 && (
-                    <section className="form-step" data-step="3" aria-labelledby="step3-title">
-                      <div className="step-heading">
-                        <span className="step-number">03</span>
-                        <div>
-                          <h2 id="step3-title">Dados pessoais e acesso</h2>
-                        </div>
-                      </div>
-
-                      <div className="fields-grid">
-                        <div className="field">
-                          <NativeOutlinedInput
-                            id="bi"
-                            name="bi"
-                            type="text"
-                            label="N.º do Bilhete de Identidade"
-                            maxLength={20}
-                            autoComplete="off"
-                            placeholder="Ex.: 008892144AL012"
-                            leftIcon={<CreditCard className="w-4 h-4 text-[#5F6368]" />}
-                            error={fieldErrors.bi}
-                            value={biNumber}
-                            onChange={(e) => {
-                              setBiNumber(e.target.value);
-                              clearSingleFieldError('bi');
-                            }}
-                          />
                         </div>
 
-                        {institutionalScope === 'escola' && schoolRole === 'professor' && linkableTeacher && (
-                          <div className="col-span-full rounded-[16px] border border-[#E1E3E8] bg-[#F8F9FA] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                            <div className="min-w-0 space-y-1">
-                              <p className="text-xs font-semibold text-[#E05A4F]">
-                                Ficha docente encontrada (sem conta de acesso)
-                              </p>
-                              <p className="text-sm font-semibold text-[#1F1F1F]">
-                                {linkableTeacher.name}
-                                {linkableTeacher.schoolName ? ` — ${linkableTeacher.schoolName}` : ''}
-                              </p>
-                              <p className="text-xs text-[#5F6368]">
-                                Este BI já foi registado pela escola sem login. Confirme abaixo para vincular a sua nova conta à mesma ficha (sem duplicar dados), sujeito a aprovação da Direcção.
-                              </p>
-                            </div>
-                            <button
-                              type="button"
-                              onClick={() => setRequestTeacherLink((prev) => !prev)}
-                              className={`shrink-0 px-4 py-2 min-h-[44px] rounded-[12px] text-xs font-semibold transition-all cursor-pointer inline-flex items-center justify-center gap-1.5 ${
-                                requestTeacherLink
-                                  ? 'bg-[#E05A4F] text-white hover:brightness-95 active:scale-[0.97]'
-                                  : 'bg-[#FFFFFF] text-[#1F1F1F] border border-[#E1E3E8] hover:bg-[#F3F5F8]'
-                              }`}
-                            >
-                              {requestTeacherLink ? (
-                                <>
-                                  <Check className="w-3.5 h-3.5" />
-                                  Vínculo solicitado
-                                </>
-                              ) : (
-                                'Sim, é a minha ficha — vincular conta'
-                              )}
-                            </button>
-                          </div>
+                        {stepErrors[3] && (
+                          <p
+                            className="p-3 rounded-[14px] border border-[#E05A4F]/25 bg-[#FDECEB] text-[#C94237] text-xs font-semibold"
+                            data-step-error="3"
+                            role="alert"
+                          >
+                            {stepErrors[3]}
+                          </p>
                         )}
+                      </section>
+                    )}
 
-                        <div className="field">
-                          <NativeOutlinedInput
-                            id="phone"
-                            name="phone"
-                            type="tel"
-                            inputMode="tel"
-                            autoComplete="tel"
-                            label="Telefone / telemóvel"
-                            placeholder="+244 9XX XXX XXX"
-                            leftIcon={<Phone className="w-4 h-4 text-[#5F6368]" />}
-                            error={fieldErrors.phone}
-                            value={phone}
-                            onChange={(e) => {
-                              setPhone(autoStandardizeAngolaPhoneOnChange(e.target.value, phone));
-                              clearSingleFieldError('phone');
-                            }}
-                            onBlur={() => setPhone((prev) => normalizeAngolaPhoneInput(prev))}
-                          />
-                          {!fieldErrors.phone && (
-                            <AngolaPhoneLiveGuide
+                    {/* PASSO 4: IDENTIDADE */}
+                    {regStep === 4 && (
+                      <section data-step="4" aria-labelledby="step4-title" className="space-y-4">
+                        <div>
+                          <h2 id="step4-title" className="text-[18px] font-bold text-[#1E2024]">
+                            Identidade institucional
+                          </h2>
+                        </div>
+
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                          <div className="sm:col-span-2">
+                            <NativeOutlinedInput
+                              id="bi"
+                              name="bi"
+                              type="text"
+                              label="N.º do Bilhete de Identidade"
+                              maxLength={20}
+                              autoComplete="off"
+                              placeholder="Ex.: 008892144AL012"
+                              leftIcon={<SigreIcon name="badge" size={16} className="text-[#6E6E73]" />}
+                              error={fieldErrors.bi}
+                              value={biNumber}
+                              onChange={(e) => {
+                                setBiNumber(e.target.value);
+                                clearSingleFieldError('bi');
+                              }}
+                            />
+                          </div>
+
+                          {institutionalScope === 'escola' && schoolRole === 'professor' && linkableTeacher && (
+                            <div className="sm:col-span-2 rounded-[16px] border border-[#E8E8ED] bg-[#F3F5F8] p-4 flex flex-col gap-3">
+                              <div className="min-w-0 space-y-1">
+                                <p className="text-xs font-semibold text-[#C94237]">
+                                  Ficha docente encontrada (sem conta de acesso)
+                                </p>
+                                <p className="text-sm font-semibold text-[#1E2024]">
+                                  {linkableTeacher.name}
+                                  {linkableTeacher.schoolName ? ` — ${linkableTeacher.schoolName}` : ''}
+                                </p>
+                                <p className="text-xs text-[#6E6E73]">
+                                  Este BI já foi registado pela escola sem login. Confirme abaixo para vincular a sua nova conta à mesma ficha (sem duplicar dados), sujeito a aprovação da Direcção.
+                                </p>
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  triggerHaptic('selection');
+                                  setRequestTeacherLink((prev) => !prev);
+                                }}
+                                className={`shrink-0 px-4 py-2 min-h-[44px] rounded-[14px] text-xs font-semibold transition-all cursor-pointer inline-flex items-center justify-center gap-1.5 ${
+                                  requestTeacherLink
+                                    ? 'bg-[#E05A4F] text-[#FFFFFF] hover:bg-[#C94237] active:scale-[0.97]'
+                                    : 'bg-[#FFFFFF] text-[#1E2024] border border-[#E8E8ED] hover:bg-[#F3F5F8]'
+                                }`}
+                              >
+                                {requestTeacherLink ? (
+                                  <>
+                                    <SigreIcon name="check" size={15} />
+                                    <span>Vínculo solicitado</span>
+                                  </>
+                                ) : (
+                                  'Sim, é a minha ficha — vincular conta'
+                                )}
+                              </button>
+                            </div>
+                          )}
+
+                          <div>
+                            <NativeOutlinedInput
+                              id="firstName"
+                              name="firstName"
+                              type="text"
+                              autoComplete="given-name"
+                              label="Primeiro nome"
+                              placeholder="Ex.: Carlos"
+                              leftIcon={<SigreIcon name="person" size={16} className="text-[#6E6E73]" />}
+                              error={fieldErrors.firstName}
+                              value={firstName}
+                              onChange={(e) => {
+                                setFirstName(e.target.value);
+                                clearSingleFieldError('firstName');
+                              }}
+                            />
+                          </div>
+
+                          <div>
+                            <NativeOutlinedInput
+                              id="lastName"
+                              name="lastName"
+                              type="text"
+                              autoComplete="family-name"
+                              label="Sobrenome"
+                              placeholder="Ex.: Silva"
+                              leftIcon={<SigreIcon name="person" size={16} className="text-[#6E6E73]" />}
+                              error={fieldErrors.lastName}
+                              value={lastName}
+                              onChange={(e) => {
+                                setLastName(e.target.value);
+                                clearSingleFieldError('lastName');
+                              }}
+                            />
+                          </div>
+
+                          <div className="sm:col-span-2">
+                            <NativeOutlinedInput
+                              id="phone"
+                              name="phone"
+                              type="tel"
+                              inputMode="tel"
+                              autoComplete="tel"
+                              label="Telefone / telemóvel"
+                              placeholder="+244 9XX XXX XXX"
+                              leftIcon={<SigreIcon name="phone" size={16} className="text-[#6E6E73]" />}
+                              error={fieldErrors.phone}
                               value={phone}
-                              required
-                              onApplyFormatted={(formatted) => {
-                                setPhone(formatted);
+                              onChange={(e) => {
+                                setPhone(autoStandardizeAngolaPhoneOnChange(e.target.value, phone));
                                 clearSingleFieldError('phone');
                               }}
+                              onBlur={() => setPhone((prev) => normalizeAngolaPhoneInput(prev))}
                             />
-                          )}
+                            {!fieldErrors.phone && (
+                              <AngolaPhoneLiveGuide
+                                value={phone}
+                                required
+                                onApplyFormatted={(formatted) => {
+                                  setPhone(formatted);
+                                  clearSingleFieldError('phone');
+                                }}
+                              />
+                            )}
+                          </div>
                         </div>
 
-                        <div className="field">
-                          <NativeOutlinedInput
-                            id="firstName"
-                            name="firstName"
-                            type="text"
-                            autoComplete="given-name"
-                            label="Primeiro nome"
-                            placeholder="Ex.: Carlos"
-                            leftIcon={<User className="w-4 h-4 text-[#5F6368]" />}
-                            error={fieldErrors.firstName}
-                            value={firstName}
-                            onChange={(e) => {
-                              setFirstName(e.target.value);
-                              clearSingleFieldError('firstName');
-                            }}
-                          />
+                        {stepErrors[4] && (
+                          <p
+                            className="p-3 rounded-[14px] border border-[#E05A4F]/25 bg-[#FDECEB] text-[#C94237] text-xs font-semibold"
+                            data-step-error="4"
+                            role="alert"
+                          >
+                            {stepErrors[4]}
+                          </p>
+                        )}
+                      </section>
+                    )}
+
+                    {/* PASSO 5: SEGURANÇA & CONCLUSÃO */}
+                    {regStep === 5 && (
+                      <section data-step="5" aria-labelledby="step5-title" className="space-y-4">
+                        <div>
+                          <h2 id="step5-title" className="text-[18px] font-bold text-[#1E2024]">
+                            Segurança e conclusão
+                          </h2>
                         </div>
 
-                        <div className="field">
-                          <NativeOutlinedInput
-                            id="lastName"
-                            name="lastName"
-                            type="text"
-                            autoComplete="family-name"
-                            label="Sobrenome"
-                            placeholder="Ex.: Silva"
-                            leftIcon={<User className="w-4 h-4 text-[#5F6368]" />}
-                            error={fieldErrors.lastName}
-                            value={lastName}
-                            onChange={(e) => {
-                              setLastName(e.target.value);
-                              clearSingleFieldError('lastName');
-                            }}
-                          />
-                        </div>
-
-                        <div className="field field--full">
-                          <NativeOutlinedInput
-                            id="email"
-                            name="email"
-                            type="email"
-                            autoComplete="email"
-                            label="E-mail institucional"
-                            placeholder="seu.nome@sigre.edu.ao"
-                            readOnly={isGoogleLockedEmail}
-                            aria-readonly={isGoogleLockedEmail}
-                            leftIcon={<Mail className="w-4 h-4 text-[#5F6368]" />}
-                            rightIcon={
-                              isGoogleLockedEmail ? (
-                                <Lock className="w-4 h-4 text-[#5F6368]" />
-                              ) : undefined
-                            }
-                            error={fieldErrors.email}
-                            helperText={
-                              !fieldErrors.email && isGoogleLockedEmail
-                                ? 'Este endereço de e-mail foi autenticado pela sua conta Google e está bloqueado para esta inscrição.'
-                                : undefined
-                            }
-                            value={email}
-                            onChange={(e) => {
-                              if (isGoogleLockedEmail) return;
-                              setEmail(e.target.value);
-                              clearSingleFieldError('email');
-                            }}
-                            onBlur={() => {
-                              if (isGoogleLockedEmail) return;
-                              setEmail((prev) => normalizeEmailInput(prev));
-                            }}
-                          />
-                          {!isGoogleLockedEmail && (
-                            <EmailLiveGuide
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                          <div className="sm:col-span-2">
+                            <NativeOutlinedInput
+                              id="email"
+                              name="email"
+                              type="email"
+                              autoComplete="email"
+                              label="E-mail institucional"
+                              placeholder="seu.nome@sigre.edu.ao"
+                              readOnly={isGoogleLockedEmail}
+                              aria-readonly={isGoogleLockedEmail}
+                              leftIcon={<SigreIcon name="mail" size={16} className="text-[#6E6E73]" />}
+                              rightIcon={
+                                isGoogleLockedEmail ? (
+                                  <SigreIcon name="lock" size={16} className="text-[#6E6E73]" />
+                                ) : undefined
+                              }
+                              error={fieldErrors.email}
+                              helperText={
+                                !fieldErrors.email && isGoogleLockedEmail
+                                  ? 'Este endereço de e-mail foi autenticado pela sua conta Google e está bloqueado para esta inscrição.'
+                                  : undefined
+                              }
                               value={email}
-                              required
-                              onApplySuggestion={(nextEmail) => {
-                                setEmail(nextEmail);
+                              onChange={(e) => {
+                                if (isGoogleLockedEmail) return;
+                                setEmail(e.target.value);
                                 clearSingleFieldError('email');
                               }}
+                              onBlur={() => {
+                                if (isGoogleLockedEmail) return;
+                                setEmail((prev) => normalizeEmailInput(prev));
+                              }}
                             />
-                          )}
+                            {!isGoogleLockedEmail && (
+                              <EmailLiveGuide
+                                value={email}
+                                required
+                                onApplySuggestion={(nextEmail) => {
+                                  setEmail(nextEmail);
+                                  clearSingleFieldError('email');
+                                }}
+                              />
+                            )}
+                          </div>
+
+                          <div>
+                            <NativeOutlinedInput
+                              id="password"
+                              name="password"
+                              type={showPassword ? 'text' : 'password'}
+                              minLength={6}
+                              autoComplete="new-password"
+                              label="Palavra-passe"
+                              placeholder="Mínimo de 6 caracteres"
+                              leftIcon={<SigreIcon name="lock" size={16} className="text-[#6E6E73]" />}
+                              rightIcon={
+                                <button
+                                  type="button"
+                                  aria-label={showPassword ? 'Ocultar palavra-passe' : 'Mostrar palavra-passe'}
+                                  title={showPassword ? 'Ocultar palavra-passe' : 'Mostrar palavra-passe'}
+                                  onClick={() => setShowPassword((prev) => !prev)}
+                                  className="min-w-[40px] min-h-[40px] flex items-center justify-center text-[#6E6E73] hover:text-[#1E2024] cursor-pointer"
+                                >
+                                  <SigreIcon name={showPassword ? 'visibility_off' : 'visibility'} size={17} />
+                                </button>
+                              }
+                              error={fieldErrors.password}
+                              value={password}
+                              onChange={(e) => {
+                                setPassword(e.target.value);
+                                clearSingleFieldError('password');
+                              }}
+                            />
+                          </div>
+
+                          <div>
+                            <NativeOutlinedInput
+                              id="passwordConfirm"
+                              name="passwordConfirm"
+                              type={showConfirmPassword ? 'text' : 'password'}
+                              minLength={6}
+                              autoComplete="new-password"
+                              label="Confirmar palavra-passe"
+                              placeholder="Repita a palavra-passe"
+                              leftIcon={<SigreIcon name="lock" size={16} className="text-[#6E6E73]" />}
+                              rightIcon={
+                                <button
+                                  type="button"
+                                  aria-label={showConfirmPassword ? 'Ocultar palavra-passe' : 'Mostrar palavra-passe'}
+                                  title={showConfirmPassword ? 'Ocultar palavra-passe' : 'Mostrar palavra-passe'}
+                                  onClick={() => setShowConfirmPassword((prev) => !prev)}
+                                  className="min-w-[40px] min-h-[40px] flex items-center justify-center text-[#6E6E73] hover:text-[#1E2024] cursor-pointer"
+                                >
+                                  <SigreIcon name={showConfirmPassword ? 'visibility_off' : 'visibility'} size={17} />
+                                </button>
+                              }
+                              error={fieldErrors.passwordConfirm}
+                              value={confirmPassword}
+                              onChange={(e) => {
+                                setConfirmPassword(e.target.value);
+                                clearSingleFieldError('passwordConfirm');
+                              }}
+                            />
+                          </div>
                         </div>
 
-                        <div className="field">
-                          <NativeOutlinedInput
-                            id="password"
-                            name="password"
-                            type={showPassword ? 'text' : 'password'}
-                            minLength={6}
-                            autoComplete="new-password"
-                            label="Palavra-passe"
-                            placeholder="Mínimo de 6 caracteres"
-                            leftIcon={<Lock className="w-4 h-4 text-[#5F6368]" />}
-                            rightIcon={
-                              <button
-                                type="button"
-                                aria-label={showPassword ? 'Ocultar palavra-passe' : 'Mostrar palavra-passe'}
-                                title={showPassword ? 'Ocultar palavra-passe' : 'Mostrar palavra-passe'}
-                                onClick={() => setShowPassword((prev) => !prev)}
-                                className="min-w-[40px] min-h-[40px] flex items-center justify-center text-[#5F6368] hover:text-[#1F1F1F] cursor-pointer"
-                              >
-                                {showPassword ? <EyeOff className="w-[17px] h-[17px]" /> : <Eye className="w-[17px] h-[17px]" />}
-                              </button>
-                            }
-                            error={fieldErrors.password}
-                            value={password}
-                            onChange={(e) => {
-                              setPassword(e.target.value);
-                              clearSingleFieldError('password');
+                        <label
+                          className={`flex items-start gap-2.5 pt-1 text-[12px] cursor-pointer ${
+                            fieldErrors.terms ? 'text-[#C94237]' : 'text-[#6E6E73]'
+                          }`}
+                          id="termsRow"
+                        >
+                          <SigreCheckbox
+                            variant="box-only"
+                            id="terms"
+                            name="terms"
+                            checked={agreeTerms}
+                            onChange={(checked) => {
+                              setAgreeTerms(checked);
+                              clearSingleFieldError('terms');
                             }}
                           />
-                        </div>
+                          <span className="leading-relaxed">
+                            Li e aceito os{' '}
+                            <a
+                              href="#/termos"
+                              className="text-[#C94237] underline underline-offset-2 font-semibold"
+                              onClick={(e) => {
+                                e.preventDefault();
+                                window.dispatchEvent(new CustomEvent('sigre-navigate-view', { detail: { view: 'termos' } }));
+                              }}
+                            >
+                              Termos de Uso
+                            </a>{' '}
+                            e a{' '}
+                            <a
+                              href="#/privacidade"
+                              className="text-[#C94237] underline underline-offset-2 font-semibold"
+                              onClick={(e) => {
+                                e.preventDefault();
+                                window.dispatchEvent(new CustomEvent('sigre-navigate-view', { detail: { view: 'privacidade' } }));
+                              }}
+                            >
+                              Política de Privacidade
+                            </a>
+                            .
+                          </span>
+                        </label>
 
-                        <div className="field">
-                          <NativeOutlinedInput
-                            id="passwordConfirm"
-                            name="passwordConfirm"
-                            type={showConfirmPassword ? 'text' : 'password'}
-                            minLength={6}
-                            autoComplete="new-password"
-                            label="Confirmar palavra-passe"
-                            placeholder="Repita a palavra-passe"
-                            leftIcon={<Lock className="w-4 h-4 text-[#5F6368]" />}
-                            rightIcon={
-                              <button
-                                type="button"
-                                aria-label={showConfirmPassword ? 'Ocultar palavra-passe' : 'Mostrar palavra-passe'}
-                                title={showConfirmPassword ? 'Ocultar palavra-passe' : 'Mostrar palavra-passe'}
-                                onClick={() => setShowConfirmPassword((prev) => !prev)}
-                                className="min-w-[40px] min-h-[40px] flex items-center justify-center text-[#5F6368] hover:text-[#1F1F1F] cursor-pointer"
-                              >
-                                {showConfirmPassword ? <EyeOff className="w-[17px] h-[17px]" /> : <Eye className="w-[17px] h-[17px]" />}
-                              </button>
-                            }
-                            error={fieldErrors.passwordConfirm}
-                            value={confirmPassword}
-                            onChange={(e) => {
-                              setConfirmPassword(e.target.value);
-                              clearSingleFieldError('passwordConfirm');
-                            }}
-                          />
-                        </div>
-                      </div>
-
-                      <label
-                        className={`terms-row ${fieldErrors.terms ? 'has-error' : ''}`}
-                        id="termsRow"
-                      >
-                        <SigreCheckbox
-                          variant="box-only"
-                          id="terms"
-                          name="terms"
-                          checked={agreeTerms}
-                          onChange={(checked) => {
-                            setAgreeTerms(checked);
-                            clearSingleFieldError('terms');
-                          }}
-                        />
-
-                        <span>
-                          Li e aceito os{' '}
-                          <a
-                            href="#/termos"
-                            onClick={(e) => {
-                              e.preventDefault();
-                              window.dispatchEvent(new CustomEvent('sigre-navigate-view', { detail: { view: 'termos' } }));
-                            }}
+                        {(stepErrors[5] || errorMsg) && (
+                          <p
+                            className="p-3 rounded-[14px] border border-[#E05A4F]/25 bg-[#FDECEB] text-[#C94237] text-xs font-semibold"
+                            data-step-error="5"
+                            role="alert"
                           >
-                            Termos de Uso
-                          </a>{' '}
-                          e a{' '}
-                          <a
-                            href="#/privacidade"
-                            onClick={(e) => {
-                              e.preventDefault();
-                              window.dispatchEvent(new CustomEvent('sigre-navigate-view', { detail: { view: 'privacidade' } }));
-                            }}
-                          >
-                            Política de Privacidade
-                          </a>
-                          .
-                        </span>
-                      </label>
-
-                      {(stepErrors[3] || errorMsg) && (
-                        <p className="step-error" data-step-error="3" role="alert">
-                          {stepErrors[3] || errorMsg}
-                        </p>
-                      )}
-
-                      <div className="form-actions">
-                        <button
-                          className="button button-secondary"
-                          type="button"
-                          data-prev
-                          onClick={handlePrevRegStep}
-                        >
-                          <ArrowLeft />
-                          Voltar
-                        </button>
-
-                        <button
-                          className="button button-primary"
-                          type="submit"
-                          id="submitButton"
-                          disabled={loading}
-                        >
-                          {loading ? (
-                            <>
-                              <Loader2 className="animate-spin" />
-                              A enviar...
-                            </>
-                          ) : (
-                            <>
-                              Criar minha conta
-                              <ArrowRight />
-                            </>
-                          )}
-                        </button>
-                      </div>
-                    </section>
-                  )}
-                </form>
-              ) : (
-                <div className="success-state" id="successState" role="status" aria-live="polite">
-                  <div className="success-icon">
-                    <Check />
+                            {stepErrors[5] || errorMsg}
+                          </p>
+                        )}
+                      </section>
+                    )}
                   </div>
 
-                  <h2>Pedido enviado</h2>
+                  {/* Action Footer — Pinned above keyboard when Virtual Keyboard is active */}
+                  <div
+                    style={isKeyboardOpen ? { bottom: `${keyboardInset}px` } : undefined}
+                    className={
+                      isKeyboardOpen
+                        ? 'fixed left-0 right-0 z-40 bg-[#FFFFFF]/95 backdrop-blur-md border-t border-[#E8E8ED] px-4 py-2.5 flex items-center justify-between gap-2.5'
+                        : 'mt-7 pt-5 border-t border-[#E8E8ED] flex flex-col-reverse sm:flex-row sm:items-center sm:justify-between gap-2.5'
+                    }
+                  >
+                    {regStep > 1 ? (
+                      <button
+                        type="button"
+                        data-prev
+                        onClick={handlePrevRegStep}
+                        className="min-h-[46px] px-5 rounded-full bg-[#F3F5F8] hover:bg-[#E8E8ED] text-[#1E2024] text-[13px] font-bold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer active:scale-[0.98]"
+                      >
+                        <SigreIcon name="arrow_back" size={16} />
+                        <span>Voltar</span>
+                      </button>
+                    ) : (
+                      <span className="hidden sm:inline" />
+                    )}
 
-                  <p>
+                    {regStep < 5 ? (
+                      <button
+                        type="button"
+                        data-next
+                        onClick={handleNextRegStep}
+                        className="min-h-[46px] px-6 rounded-full bg-[#E05A4F] hover:bg-[#C94237] text-[#FFFFFF] text-[13px] font-bold shadow-[0_6px_20px_rgba(224,90,79,0.25)] inline-flex items-center justify-center gap-1.5 transition-all cursor-pointer active:scale-[0.98]"
+                      >
+                        <span>Continuar</span>
+                        <SigreIcon name="arrow_forward" size={16} />
+                      </button>
+                    ) : (
+                      <button
+                        type="submit"
+                        id="submitButton"
+                        disabled={loading}
+                        className="min-h-[46px] px-6 rounded-full bg-[#E05A4F] hover:bg-[#C94237] disabled:opacity-70 text-[#FFFFFF] text-[13px] font-bold shadow-[0_6px_20px_rgba(224,90,79,0.25)] inline-flex items-center justify-center gap-2 transition-all cursor-pointer active:scale-[0.98]"
+                      >
+                        {loading ? (
+                          <>
+                            <SigreIcon name="progress_activity" size={16} spinning />
+                            <span>A enviar...</span>
+                          </>
+                        ) : (
+                          <>
+                            <span>Criar conta</span>
+                            <SigreIcon name="arrow_forward" size={16} />
+                          </>
+                        )}
+                      </button>
+                    )}
+                  </div>
+                </form>
+              ) : (
+                <div className="py-10 px-2 text-center" id="successState" role="status" aria-live="polite">
+                  <div className="w-14 h-14 mx-auto mb-5 rounded-full bg-[#FDECEB] text-[#E05A4F] flex items-center justify-center">
+                    <SigreIcon name="check" size={26} />
+                  </div>
+
+                  <h2 className="text-[22px] font-bold text-[#1E2024]">Pedido enviado</h2>
+
+                  <p className="max-w-[380px] mx-auto mt-2.5 mb-6 text-[13.5px] text-[#6E6E73]">
                     {`Registo enviado à Direcção Municipal (${OFFICIAL_DME_ADMIN_EMAIL}) para validação.`}
                   </p>
 
-                  <div style={{ display: 'flex', justifyContent: 'center', gap: 10, flexWrap: 'wrap' }}>
+                  <div className="flex justify-center gap-2.5 flex-wrap">
                     <button
-                      className="button button-secondary"
+                      className="min-h-[44px] px-5 rounded-full bg-[#F3F5F8] hover:bg-[#E8E8ED] text-[#1E2024] text-[13px] font-bold transition-colors cursor-pointer"
                       type="button"
                       id="editRegistration"
                       onClick={() => {
+                        triggerHaptic('selection');
                         setRegistrationSubmitted(false);
-                        setRegStep(3);
+                        setRegStepDirection('back');
+                        setRegStep(5);
                       }}
                     >
                       Voltar ao formulário
@@ -3834,499 +3269,558 @@ export const AuthPage: React.FC<AuthPageProps> = ({
 
                     {submittedUserAccount && (
                       <button
-                        className="button button-primary"
+                        className="min-h-[44px] px-5 rounded-full bg-[#E05A4F] hover:bg-[#C94237] text-[#FFFFFF] text-[13px] font-bold shadow-[0_6px_20px_rgba(224,90,79,0.25)] inline-flex items-center gap-1.5 transition-all cursor-pointer"
                         type="button"
-                        onClick={() => onLoginSuccess(submittedUserAccount)}
+                        onClick={() => {
+                          triggerHaptic('success');
+                          onLoginSuccess(submittedUserAccount);
+                        }}
                       >
-                        Acompanhar pedido
-                        <ArrowRight />
+                        <span>Acompanhar pedido</span>
+                        <SigreIcon name="arrow_forward" size={16} />
                       </button>
                     )}
                   </div>
                 </div>
               )}
 
-              <p className="login-footer">
-                Já possui cadastro?
+              <p className="mt-6 text-center text-[12px] text-[#6E6E73]">
+                Já possui cadastro?{' '}
                 <button
                   type="button"
                   id="switch-to-login-btn"
-                  onClick={() => switchMode('login')}
+                  onClick={() => {
+                    triggerHaptic('selection');
+                    switchMode('login');
+                  }}
+                  className="font-bold text-[#C94237] hover:underline px-1 min-h-[40px] inline-flex items-center cursor-pointer"
                 >
                   Entrar na Central
                 </button>
               </p>
-            </section>
+            </div>
           </section>
         </main>
       ) : (
-        /* Pure Native Centered Login & Forgot Password View (Mobile & Desktop) */
-        <main className="flex-1 w-full bg-[#FFFFFF] px-5 sm:px-6 pt-4 pb-12 flex items-center justify-center">
+        /* Unified Centered Login & Forgot Password View */
+        <main
+          key={forgotPasswordOpen ? 'auth-view-forgot' : 'auth-view-login'}
+          className="flex-1 w-full px-4 sm:px-6 pt-3 pb-12 flex items-center justify-center sigre-step-enter"
+        >
           <div
             id="auth-card-container"
-            className="w-full max-w-[420px] mx-auto flex flex-col justify-center bg-[#FFFFFF]"
+            className="w-full max-w-[440px] mx-auto bg-[#FFFFFF] rounded-[24px] border border-[#E8E8ED] shadow-[var(--shadow-soft-card)] p-6 sm:p-8 flex flex-col justify-center"
           >
-            {/* Centered Brand Flame Emblem (Both Mobile & Desktop) */}
-            <div className="flex flex-col items-center text-center mb-7">
-              <div className="w-16 h-16 rounded-[20px] bg-[#FDECEB]/60 flex items-center justify-center mb-3">
-                <BrandFlameIcon size={40} flameColor="#E05A4F" />
+            <div className="flex flex-col items-center text-center mb-6">
+              <div className="w-14 h-14 rounded-[18px] bg-[#FDECEB] flex items-center justify-center mb-3">
+                <BrandFlameIcon size={34} flameColor="#E05A4F" />
               </div>
-              <span className="text-[24px] font-semibold tracking-[-0.025em] text-[#1F1F1F] leading-tight">
+              <span className="text-[22px] font-semibold tracking-[-0.025em] text-[#1E2024] leading-tight">
                 SIGRE
               </span>
-              <span className="text-[13px] font-medium text-[#5F6368] mt-1">
+              <span className="text-[12.5px] font-medium text-[#6E6E73] mt-1">
                 Sistema Integrado de Gestão Escolar
               </span>
             </div>
 
-            <div>
-              {/* Forgot Password Sub-view (BI-Verified Cloud Reset) */}
-              {forgotPasswordOpen ? (
-                <div className="max-w-[420px] mx-auto w-full space-y-5">
-                  <div>
-                    <h2 className="text-2xl sm:text-3xl font-bold text-[#232529] tracking-tight">
-                      Redefinir palavra-passe
-                    </h2>
-                    <p className="text-xs text-[#6E6E73] mt-1">
-                      Confirme o seu e-mail e número de B.I.
+            {forgotPasswordOpen ? (
+              <div className="w-full space-y-5 sigre-step-enter">
+                <div>
+                  <h2 className="text-xl sm:text-2xl font-bold text-[#1E2024] tracking-tight">
+                    Redefinir palavra-passe
+                  </h2>
+                  <p className="text-xs text-[#6E6E73] mt-1">
+                    Confirme o seu e-mail e número de B.I.
+                  </p>
+                </div>
+
+                {forgotError && (
+                  <div className="p-3.5 rounded-[14px] bg-[#FDECEB] border border-[#E05A4F]/25 text-[#C94237] text-xs font-semibold flex items-start gap-2.5">
+                    <SigreIcon name="error" size={16} className="text-[#E05A4F] shrink-0 mt-0.5" />
+                    <span>{forgotError}</span>
+                  </div>
+                )}
+
+                {forgotSuccess ? (
+                  <div className="p-4 rounded-[18px] bg-[#F3F5F8] border border-[#E8E8ED] text-[#1E2024] flex items-center gap-3">
+                    <SigreIcon name="check_circle" size={20} className="text-[#1E2024] shrink-0" />
+                    <p className="text-xs font-semibold">
+                      Palavra-passe actualizada com sucesso para <span className="font-bold">{forgotEmail}</span>. A redirecionar...
                     </p>
                   </div>
-
-                  {forgotError && (
-                    <div className="p-3.5 rounded-[14px] bg-[#E05A4F]/10 border border-[#E05A4F]/20 text-[#E05A4F] text-xs font-semibold flex items-start gap-2.5">
-                      <AlertCircle className="w-4 h-4 text-[#E05A4F] shrink-0 mt-0.5" />
-                      <span>{forgotError}</span>
-                    </div>
-                  )}
-
-                  {forgotSuccess ? (
-                    <div className="p-4 rounded-[20px] bg-[#F8F9FA] border border-[#E8E8ED] text-[#232529] flex items-center gap-3">
-                      <CheckCircle2 className="w-5 h-5 text-[#232529] shrink-0" />
-                      <p className="text-xs font-semibold">
-                        Palavra-passe actualizada com sucesso para <span className="font-bold">{forgotEmail}</span>. A redirecionar...
-                      </p>
-                    </div>
-                  ) : (
-                    <form onSubmit={handleForgotPassword} className="space-y-3.5">
-                      <div>
-                        <label className="block text-[12px] font-semibold text-[#383B42] mb-1.5">
-                          E-mail da conta
-                        </label>
-                        <div className="relative">
-                          <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-[#6E6E73]">
-                            <Mail className="w-4 h-4" />
-                          </div>
-                          <input
-                            type="email"
-                            required
-                            value={forgotEmail}
-                            onChange={(e) => setForgotEmail(e.target.value)}
-                            onBlur={() => setForgotEmail((prev) => normalizeEmailInput(prev))}
-                            placeholder="seu.email@gmail.com"
-                            className="w-full h-[52px] pl-10 pr-4 rounded-[12px] bg-[#FFFFFF] border border-[#C4C7C5] focus:border-2 focus:border-[#E05A4F] text-[16px] md:text-[15px] text-[#1F1F1F] placeholder:text-[#5F6368] outline-none transition-colors"
-                          />
-                        </div>
-                        <EmailLiveGuide
-                          value={forgotEmail}
-                          required
-                          onApplySuggestion={(nextEmail) => setForgotEmail(nextEmail)}
-                        />
-                      </div>
-
-                      <div>
-                        <label className="block text-[12px] font-semibold text-[#383B42] mb-1.5">
-                          Número do Bilhete de Identidade (B.I.)
-                        </label>
-                        <input
-                          type="text"
-                          required
-                          value={forgotBi}
-                          onChange={(e) => setForgotBi(e.target.value.toUpperCase())}
-                          placeholder="Ex: 001234567LA042"
-                          className="w-full min-h-[52px] md:min-h-0 md:h-[46px] px-4 rounded-[10px] md:rounded-[14px] bg-[#FFFFFF] md:bg-[#F3F5F8] border border-[#C4C7C5] md:border-0 focus:bg-[#FFFFFF] focus:border-2 focus:border-[#E05A4F] md:focus:border-0 md:focus:ring-2 md:focus:ring-[#E05A4F]/30 text-[16px] md:text-sm font-mono uppercase text-[#1F1F1F] md:text-[#232529] placeholder:text-[#6E6E73] outline-none transition-all"
-                        />
-                      </div>
-
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                        <div>
-                          <label className="block text-[12px] font-semibold text-[#383B42] mb-1.5">
-                            Nova palavra-passe
-                          </label>
-                          <input
-                            type="password"
-                            required
-                            minLength={6}
-                            value={forgotNewPassword}
-                            onChange={(e) => setForgotNewPassword(e.target.value)}
-                            placeholder="Mín. 6 caracteres"
-                            className="w-full min-h-[52px] md:min-h-0 md:h-[46px] px-3.5 rounded-[10px] md:rounded-[14px] bg-[#FFFFFF] md:bg-[#F3F5F8] border border-[#C4C7C5] md:border-0 focus:bg-[#FFFFFF] focus:border-2 focus:border-[#E05A4F] md:focus:border-0 md:focus:ring-2 md:focus:ring-[#E05A4F]/30 text-[16px] md:text-sm text-[#1F1F1F] md:text-[#232529] placeholder:text-[#6E6E73] outline-none transition-all"
-                          />
-                        </div>
-                        <div>
-                          <label className="block text-[12px] font-semibold text-[#383B42] mb-1.5">
-                            Confirmar palavra-passe
-                          </label>
-                          <input
-                            type="password"
-                            required
-                            minLength={6}
-                            value={forgotConfirmPassword}
-                            onChange={(e) => setForgotConfirmPassword(e.target.value)}
-                            placeholder="Repita a palavra-passe"
-                            className="w-full min-h-[52px] md:min-h-0 md:h-[46px] px-3.5 rounded-[10px] md:rounded-[14px] bg-[#FFFFFF] md:bg-[#F3F5F8] border border-[#C4C7C5] md:border-0 focus:bg-[#FFFFFF] focus:border-2 focus:border-[#E05A4F] md:focus:border-0 md:focus:ring-2 md:focus:ring-[#E05A4F]/30 text-[16px] md:text-sm text-[#1F1F1F] md:text-[#232529] placeholder:text-[#6E6E73] outline-none transition-all"
-                          />
-                        </div>
-                      </div>
-
-                      <button
-                        type="submit"
-                        disabled={forgotLoading}
-                        className="w-full min-h-[48px] h-[48px] rounded-full bg-[#E05A4F] hover:brightness-95 disabled:opacity-60 text-white font-bold text-sm tracking-wide transition-all cursor-pointer flex items-center justify-center gap-2"
-                      >
-                        <span>{forgotLoading ? 'A validar...' : 'Redefinir palavra-passe'}</span>
-                        {!forgotLoading && <ChevronRight className="w-4 h-4" />}
-                      </button>
-
-                      <div className="text-center pt-1">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setForgotPasswordOpen(false);
-                            setForgotError(null);
-                          }}
-                          className="min-h-[44px] md:min-h-0 px-3 text-xs font-semibold text-[#6E6E73] hover:text-[#E05A4F] transition-colors cursor-pointer"
-                        >
-                          ← Voltar ao login
-                        </button>
-                      </div>
-                    </form>
-                  )}
-                </div>
-              ) : (
-                /* LOGIN VIEW */
-                <div className="max-w-[420px] mx-auto w-full space-y-5">
-                  
-                  {/* Minimal Heading */}
-                  <div className="text-center">
-                    <h1 className="text-[20px] font-semibold text-[#1F1F1F] tracking-[-0.015em]">
-                      Iniciar sessão
-                    </h1>
-                  </div>
-
-                  {/* Feedback Alerts */}
-                  {errorMsg && (
-                    <div className="p-3.5 rounded-[14px] bg-[#E05A4F]/10 border border-[#E05A4F]/20 text-[#E05A4F] text-xs font-medium flex items-center gap-2.5 animate-in fade-in">
-                      <AlertCircle className="w-4 h-4 text-[#E05A4F] shrink-0" />
-                      <span>{errorMsg}</span>
-                    </div>
-                  )}
-                  {successMsg && (
-                    <div className="p-3.5 rounded-[14px] bg-[#F8F9FA] border border-[#E8E8ED] text-[#232529] text-xs font-medium flex items-center gap-2.5 animate-in fade-in">
-                      <CheckCircle2 className="w-4 h-4 text-[#383B42] shrink-0" />
-                      <span>{successMsg}</span>
-                    </div>
-                  )}
-
-                  {/* Login Form */}
-                  <form onSubmit={handleSubmit} className="space-y-4">
-                    
-                    {/* Email Input: Comfortable 48-52px height */}
+                ) : (
+                  <form onSubmit={handleForgotPassword} className="space-y-3.5">
                     <div>
                       <label className="block text-[12px] font-semibold text-[#383B42] mb-1.5">
-                        E-mail Institucional
+                        E-mail da conta
                       </label>
                       <div className="relative">
                         <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-[#6E6E73]">
-                          <Mail className="w-4 h-4" />
+                          <SigreIcon name="mail" size={16} />
                         </div>
                         <input
-                          id="login-email-input"
                           type="email"
                           required
-                          value={email}
-                          onChange={(e) => setEmail(e.target.value)}
-                          onBlur={() => setEmail((prev) => normalizeEmailInput(prev))}
+                          value={forgotEmail}
+                          onChange={(e) => setForgotEmail(e.target.value)}
+                          onBlur={() => setForgotEmail((prev) => normalizeEmailInput(prev))}
                           placeholder="seu.email@gmail.com"
-                          className="w-full h-[52px] pl-10 pr-4 rounded-[12px] bg-[#FFFFFF] border border-[#C4C7C5] focus:border-2 focus:border-[#E05A4F] text-[16px] md:text-[15px] text-[#1F1F1F] placeholder:text-[#5F6368] outline-none transition-colors"
+                          className="w-full h-[48px] pl-10 pr-4 rounded-[14px] bg-[#FFFFFF] border border-[#E8E8ED] focus:border-2 focus:border-[#E05A4F] text-[15px] text-[#1E2024] placeholder:text-[#6E6E73] outline-none transition-colors"
                         />
                       </div>
                       <EmailLiveGuide
-                        value={email}
+                        value={forgotEmail}
                         required
-                        onApplySuggestion={(nextEmail) => setEmail(nextEmail)}
+                        onApplySuggestion={(nextEmail) => setForgotEmail(nextEmail)}
                       />
                     </div>
 
-                    {/* Password Input: Comfortable 48-52px height */}
                     <div>
-                      <div className="flex items-center justify-between mb-1.5">
-                        <label className="block text-[12px] font-semibold text-[#383B42]">
-                          Palavra-passe
-                        </label>
-                        <button
-                          type="button"
-                          onClick={() => setForgotPasswordOpen(true)}
-                          className="min-h-[44px] md:min-h-0 inline-flex items-center text-xs font-semibold text-[#E05A4F] hover:underline cursor-pointer"
-                        >
-                          Esqueceu a palavra-passe?
-                        </button>
-                      </div>
-                      <div className="relative">
-                        <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-[#6E6E73]">
-                          <Lock className="w-4 h-4" />
-                        </div>
-                        <input
-                          id="login-password-input"
-                          type={showPassword ? 'text' : 'password'}
-                          required
-                          value={password}
-                          onChange={(e) => setPassword(e.target.value)}
-                          placeholder=""
-                          className="w-full h-[52px] pl-10 pr-12 rounded-[12px] bg-[#FFFFFF] border border-[#C4C7C5] focus:border-2 focus:border-[#E05A4F] text-[16px] md:text-[15px] text-[#1F1F1F] placeholder:text-[#5F6368] outline-none transition-colors"
-                        />
-                        <button
-                          type="button"
-                          onClick={() => setShowPassword((prev) => !prev)}
-                          aria-label={showPassword ? 'Ocultar palavra-passe' : 'Mostrar palavra-passe'}
-                          className="absolute inset-y-0 right-0 pr-3.5 min-w-[44px] flex items-center justify-center text-[#6E6E73] hover:text-[#232529] cursor-pointer focus:outline-none"
-                        >
-                          {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4 text-[#6E6E73]" />}
-                        </button>
-                      </div>
-                    </div>
-
-                    {/* Remember me Checkbox */}
-                    <div className="flex items-center pt-0.5">
-                      <SigreCheckbox
-                        variant="inline"
-                        boxSize="sm"
-                        checked={rememberMe}
-                        onChange={setRememberMe}
-                        label={
-                          <span className="text-xs text-[#6E6E73] font-normal">
-                            Manter sessão iniciada neste dispositivo
-                          </span>
-                        }
+                      <label className="block text-[12px] font-semibold text-[#383B42] mb-1.5">
+                        Número do Bilhete de Identidade (B.I.)
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        value={forgotBi}
+                        onChange={(e) => setForgotBi(e.target.value.toUpperCase())}
+                        placeholder="Ex: 001234567LA042"
+                        className="w-full h-[48px] px-4 rounded-[14px] bg-[#FFFFFF] border border-[#E8E8ED] focus:border-2 focus:border-[#E05A4F] text-[15px] font-mono uppercase text-[#1E2024] placeholder:text-[#6E6E73] outline-none transition-all"
                       />
                     </div>
 
-                    {/* Primary Submit Button: High contrast, coral Sigre, prominent focus */}
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div>
+                        <label className="block text-[12px] font-semibold text-[#383B42] mb-1.5">
+                          Nova palavra-passe
+                        </label>
+                        <input
+                          type="password"
+                          required
+                          minLength={6}
+                          value={forgotNewPassword}
+                          onChange={(e) => setForgotNewPassword(e.target.value)}
+                          placeholder="Mín. 6 caracteres"
+                          className="w-full h-[48px] px-3.5 rounded-[14px] bg-[#FFFFFF] border border-[#E8E8ED] focus:border-2 focus:border-[#E05A4F] text-[15px] text-[#1E2024] placeholder:text-[#6E6E73] outline-none transition-all"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[12px] font-semibold text-[#383B42] mb-1.5">
+                          Confirmar palavra-passe
+                        </label>
+                        <input
+                          type="password"
+                          required
+                          minLength={6}
+                          value={forgotConfirmPassword}
+                          onChange={(e) => setForgotConfirmPassword(e.target.value)}
+                          placeholder="Repita a palavra-passe"
+                          className="w-full h-[48px] px-3.5 rounded-[14px] bg-[#FFFFFF] border border-[#E8E8ED] focus:border-2 focus:border-[#E05A4F] text-[15px] text-[#1E2024] placeholder:text-[#6E6E73] outline-none transition-all"
+                        />
+                      </div>
+                    </div>
+
+                    <div
+                      style={isKeyboardOpen ? { bottom: `${keyboardInset}px` } : undefined}
+                      className={
+                        isKeyboardOpen
+                          ? 'fixed left-0 right-0 z-40 bg-[#FFFFFF]/95 backdrop-blur-md border-t border-[#E8E8ED] px-4 py-2.5'
+                          : 'pt-1'
+                      }
+                    >
+                      <button
+                        type="submit"
+                        disabled={forgotLoading}
+                        className="w-full min-h-[48px] h-[48px] rounded-full bg-[#E05A4F] hover:bg-[#C94237] disabled:opacity-60 text-[#FFFFFF] font-bold text-sm tracking-wide shadow-[0_6px_20px_rgba(224,90,79,0.25)] transition-all cursor-pointer flex items-center justify-center gap-2"
+                      >
+                        <span>{forgotLoading ? 'A validar...' : 'Redefinir palavra-passe'}</span>
+                        {!forgotLoading && <SigreIcon name="chevron_right" size={16} />}
+                      </button>
+                    </div>
+
+                    <div className="text-center pt-1">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          triggerHaptic('selection');
+                          setForgotPasswordOpen(false);
+                          setForgotError(null);
+                        }}
+                        className="min-h-[44px] md:min-h-0 px-3 text-xs font-semibold text-[#6E6E73] hover:text-[#E05A4F] transition-colors cursor-pointer"
+                      >
+                        ← Voltar ao login
+                      </button>
+                    </div>
+                  </form>
+                )}
+              </div>
+            ) : (
+              <div className="w-full space-y-5">
+                <div className="text-center">
+                  <h1 className="text-[20px] font-semibold text-[#1E2024] tracking-[-0.015em]">
+                    Iniciar sessão
+                  </h1>
+                </div>
+
+                {errorMsg && (
+                  <div className="p-3.5 rounded-[14px] bg-[#FDECEB] border border-[#E05A4F]/25 text-[#C94237] text-xs font-medium flex items-center gap-2.5">
+                    <SigreIcon name="error" size={16} className="text-[#E05A4F] shrink-0" />
+                    <span>{errorMsg}</span>
+                  </div>
+                )}
+                {successMsg && (
+                  <div className="p-3.5 rounded-[14px] bg-[#F3F5F8] border border-[#E8E8ED] text-[#1E2024] text-xs font-medium flex items-center gap-2.5">
+                    <SigreIcon name="check_circle" size={16} className="text-[#383B42] shrink-0" />
+                    <span>{successMsg}</span>
+                  </div>
+                )}
+
+                <form onSubmit={handleSubmit} className="space-y-4">
+                  <div>
+                    <label className="block text-[12px] font-semibold text-[#383B42] mb-1.5">
+                      E-mail Institucional
+                    </label>
+                    <div className="relative">
+                      <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-[#6E6E73]">
+                        <SigreIcon name="mail" size={16} />
+                      </div>
+                      <input
+                        id="login-email-input"
+                        type="email"
+                        required
+                        value={email}
+                        onChange={(e) => setEmail(e.target.value)}
+                        onBlur={() => setEmail((prev) => normalizeEmailInput(prev))}
+                        placeholder="seu.email@gmail.com"
+                        className="w-full h-[50px] pl-10 pr-4 rounded-[14px] bg-[#FFFFFF] border border-[#E8E8ED] focus:border-2 focus:border-[#E05A4F] text-[16px] md:text-[15px] text-[#1E2024] placeholder:text-[#6E6E73] outline-none transition-colors"
+                      />
+                    </div>
+                    <EmailLiveGuide
+                      value={email}
+                      required
+                      onApplySuggestion={(nextEmail) => setEmail(nextEmail)}
+                    />
+                  </div>
+
+                  <div>
+                    <div className="flex items-center justify-between mb-1.5">
+                      <label className="block text-[12px] font-semibold text-[#383B42]">
+                        Palavra-passe
+                      </label>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          triggerHaptic('selection');
+                          setForgotPasswordOpen(true);
+                        }}
+                        className="min-h-[44px] md:min-h-0 inline-flex items-center text-xs font-semibold text-[#C94237] hover:underline cursor-pointer"
+                      >
+                        Esqueceu a palavra-passe?
+                      </button>
+                    </div>
+                    <div className="relative">
+                      <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-[#6E6E73]">
+                        <SigreIcon name="lock" size={16} />
+                      </div>
+                      <input
+                        id="login-password-input"
+                        type={showPassword ? 'text' : 'password'}
+                        required
+                        value={password}
+                        onChange={(e) => setPassword(e.target.value)}
+                        placeholder=""
+                        className="w-full h-[50px] pl-10 pr-12 rounded-[14px] bg-[#FFFFFF] border border-[#E8E8ED] focus:border-2 focus:border-[#E05A4F] text-[16px] md:text-[15px] text-[#1E2024] placeholder:text-[#6E6E73] outline-none transition-colors"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowPassword((prev) => !prev)}
+                        aria-label={showPassword ? 'Ocultar palavra-passe' : 'Mostrar palavra-passe'}
+                        className="absolute inset-y-0 right-0 pr-3.5 min-w-[44px] flex items-center justify-center text-[#6E6E73] hover:text-[#1E2024] cursor-pointer focus:outline-none"
+                      >
+                        <SigreIcon name={showPassword ? 'visibility_off' : 'visibility'} size={17} />
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center pt-0.5">
+                    <SigreCheckbox
+                      variant="inline"
+                      boxSize="sm"
+                      checked={rememberMe}
+                      onChange={setRememberMe}
+                      label={
+                        <span className="text-xs text-[#6E6E73] font-normal">
+                          Manter sessão iniciada neste dispositivo
+                        </span>
+                      }
+                    />
+                  </div>
+
+                  <div
+                    style={isKeyboardOpen ? { bottom: `${keyboardInset}px` } : undefined}
+                    className={
+                      isKeyboardOpen
+                        ? 'fixed left-0 right-0 z-40 bg-[#FFFFFF]/95 backdrop-blur-md border-t border-[#E8E8ED] px-4 py-2.5'
+                        : 'pt-1'
+                    }
+                  >
                     <button
                       id="submit-login-btn"
                       type="submit"
                       disabled={loading}
-                      className="w-full min-h-[48px] h-[48px] sm:h-[50px] rounded-full bg-[#E05A4F] hover:brightness-95 text-white font-bold text-sm tracking-wide shadow-[0_6px_20px_rgba(247,81,66,0.25)] transition-all duration-200 cursor-pointer active:scale-[0.99] disabled:opacity-70 mt-1 flex items-center justify-center gap-2"
+                      className="w-full min-h-[48px] h-[48px] sm:h-[50px] rounded-full bg-[#E05A4F] hover:bg-[#C94237] text-[#FFFFFF] font-bold text-sm tracking-wide shadow-[0_6px_20px_rgba(224,90,79,0.25)] transition-all duration-200 cursor-pointer active:scale-[0.98] disabled:opacity-70 flex items-center justify-center gap-2"
                     >
                       {loading ? (
                         <>
-                          <Loader2 className="w-4 h-4 animate-spin shrink-0" />
+                          <SigreIcon name="progress_activity" size={16} spinning className="shrink-0" />
                           <span>A autenticar credenciais...</span>
                         </>
                       ) : (
                         <>
                           <span>Entrar na Central</span>
-                          <ChevronRight className="w-4 h-4" />
+                          <SigreIcon name="chevron_right" size={16} />
                         </>
                       )}
                     </button>
+                  </div>
 
-                    {biometricCaps?.supported && biometricBinding && (
-                      <button
-                        id="biometric-login-btn"
-                        type="button"
-                        disabled={loading || isBiometricLoading}
-                        onClick={async () => {
-                          setErrorMsg(null);
-                          setSuccessMsg(null);
-                          setIsBiometricLoading(true);
-                          onAuthLoadingChange?.(true, 'login');
-                          try {
-                            const targetEmail = biometricBinding.email;
-                            const preferredType = biometricBinding.types[0] || (biometricCaps.hasFace && !biometricCaps.hasFingerprint ? 'face' : biometricCaps.hasFingerprint ? 'fingerprint' : 'platform');
-                            const authRes = await authenticateBiometric(targetEmail, preferredType);
-                            if (!authRes.ok) {
-                              if (authRes.errorCode === 'key_invalidated' || authRes.errorCode === 'key_missing') {
-                                setBiometricBinding(getLastBiometricBinding());
-                              }
-                              if (authRes.errorCode !== 'cancelled') {
-                                setErrorMsg(
-                                  authRes.errorMessage ||
-                                    'A biometria apresentada não corresponde à conta vinculada. Entre com a palavra-passe.'
-                                );
-                              }
-                              return;
+                  {biometricCaps?.supported && biometricBinding && (
+                    <button
+                      id="biometric-login-btn"
+                      type="button"
+                      disabled={loading || isBiometricLoading}
+                      onClick={async () => {
+                        setErrorMsg(null);
+                        setSuccessMsg(null);
+                        setIsBiometricLoading(true);
+                        onAuthLoadingChange?.(true, 'login');
+                        try {
+                          const targetEmail = biometricBinding.email;
+                          const preferredType =
+                            biometricBinding.types[0] ||
+                            (biometricCaps.hasFace && !biometricCaps.hasFingerprint
+                              ? 'face'
+                              : biometricCaps.hasFingerprint
+                              ? 'fingerprint'
+                              : 'platform');
+                          const authRes = await authenticateBiometric(targetEmail, preferredType);
+                          if (!authRes.ok) {
+                            if (authRes.errorCode === 'key_invalidated' || authRes.errorCode === 'key_missing') {
+                              setBiometricBinding(getLastBiometricBinding());
                             }
-
-                            try {
-                              await Promise.race([
-                                syncApplicationsFromServer(true),
-                                new Promise<void>((resolve) => setTimeout(resolve, 2500)),
-                              ]);
-                            } catch {
-                              // continue with local verified records
+                            if (authRes.errorCode !== 'cancelled') {
+                              setErrorMsg(
+                                authRes.errorMessage ||
+                                  'A biometria apresentada não corresponde à conta vinculada. Entre com a palavra-passe.'
+                              );
                             }
-
-                            const isMasterAdmin = targetEmail === OFFICIAL_DME_ADMIN_EMAIL;
-                            if (!isMasterAdmin && isAccountDeleted(targetEmail)) {
-                              setErrorMsg('Esta conta foi removida pela Administração Municipal.');
-                              return;
-                            }
-
-                            const lookup = findRegisteredAccountByEmail(targetEmail);
-                            const approval = checkUserApprovalStatus(lookup.registeredUser?.id, targetEmail, lookup.registeredUser?.biNumber || lookup.app?.biNumber);
-
-                            if (!isMasterAdmin && approval.status === 'rejeitado') {
-                              setErrorMsg('A sua conta encontra-se inactiva ou recusada pela Administração Municipal.');
-                              return;
-                            }
-
-                            let resolvedUser: UserAccount | null = lookup.registeredUser || null;
-                            if (!resolvedUser && isMasterAdmin) {
-                              resolvedUser = {
-                                id: 'admin-dme-quessua-master',
-                                firstName: 'Director Municipal',
-                                lastName: 'da Educação',
-                                fullName: 'Director Municipal da Educação de Quêssua',
-                                email: OFFICIAL_DME_ADMIN_EMAIL,
-                                role: 'admin',
-                                scope: 'administracao',
-                                adminRole: 'diretor_municipal',
-                                adminStaffRole: 'diretor_municipal',
-                                cargoTitle: 'Director Municipal da Educação de Quêssua',
-                                schoolName: 'Direcção Municipal da Educação de Quêssua',
-                                municipalityOrDepartment: 'Quêssua',
-                                titlePrefix: 'Dr.',
-                                greeting: 'Olá Director Municipal',
-                                status: 'ativo',
-                              };
-                            } else if (!resolvedUser && lookup.app) {
-                              const app = lookup.app;
-                              const isDme = app.scope === 'administracao' || app.type === 'membro_dme' || Boolean(app.adminRole);
-                              const first = (app.fullName || 'Utilizador').trim().split(/\s+/)[0] || 'Utilizador';
-                              const last = (app.fullName || '').trim().split(/\s+/).slice(1).join(' ');
-                              resolvedUser = {
-                                id: app.id,
-                                firstName: first,
-                                lastName: last,
-                                fullName: app.fullName || targetEmail,
-                                email: targetEmail,
-                                role: isDme ? 'admin' : app.type === 'professor' || app.schoolRole === 'professor' ? 'professor' : 'diretor',
-                                scope: isDme ? 'administracao' : 'escola',
-                                schoolRole: isDme ? undefined : app.schoolRole || (app.type === 'professor' ? 'professor' : 'diretor_geral'),
-                                adminRole: isDme ? app.adminRole || 'chefe_reparticao' : undefined,
-                                adminStaffRole: isDme ? app.adminRole || 'chefe_reparticao' : undefined,
-                                cargoTitle: app.roleRequested || 'Quadro Institucional',
-                                schoolName: isDme ? 'Direcção Municipal da Educação de Quêssua' : app.schoolName || 'Unidade Escolar',
-                                schoolId: isDme ? undefined : app.schoolId,
-                                municipalityOrDepartment: app.municipality || 'Quêssua',
-                                greeting: `Olá ${first}`,
-                                phone: app.phone,
-                                biNumber: app.biNumber,
-                                status: approval.status === 'ativo' ? 'ativo' : 'pendente',
-                              };
-                            }
-
-                            if (!resolvedUser) {
-                              setEmail(targetEmail);
-                              setErrorMsg('Não foi possível localizar os dados da conta localmente. Entre com a palavra-passe.');
-                              return;
-                            }
-
-                            onLoginSuccess(normalizeUserCargoFields(resolvedUser));
-                          } finally {
-                            setIsBiometricLoading(false);
-                            onAuthLoadingChange?.(false);
+                            return;
                           }
-                        }}
-                        className="w-full min-h-[48px] h-[48px] rounded-full bg-[#F5F5F7] hover:bg-[#EBEBF0] border border-[#E5E5EA] text-[#232529] font-semibold text-sm transition-colors cursor-pointer active:scale-[0.99] disabled:opacity-70 flex items-center justify-center gap-2"
-                      >
-                        {isBiometricLoading ? (
-                          <>
-                            <Loader2 className="w-4 h-4 animate-spin text-[#E05A4F] shrink-0" />
-                            <span>A validar biometria...</span>
-                          </>
-                        ) : (
-                          <>
-                            {(biometricBinding.types[0] === 'face' || (biometricCaps.hasFace && !biometricCaps.hasFingerprint)) ? (
-                              <ScanFace className="w-4 h-4 text-[#E05A4F] shrink-0" />
-                            ) : (
-                              <Fingerprint className="w-4 h-4 text-[#E05A4F] shrink-0" />
+
+                          try {
+                            await Promise.race([
+                              syncApplicationsFromServer(true),
+                              new Promise<void>((resolve) => setTimeout(resolve, 2500)),
+                            ]);
+                          } catch {
+                            // continue with local verified records
+                          }
+
+                          const isMasterAdmin = targetEmail === OFFICIAL_DME_ADMIN_EMAIL;
+                          if (!isMasterAdmin && isAccountDeleted(targetEmail)) {
+                            setErrorMsg('Esta conta foi removida pela Administração Municipal.');
+                            return;
+                          }
+
+                          const lookup = findRegisteredAccountByEmail(targetEmail);
+                          const approval = checkUserApprovalStatus(
+                            lookup.registeredUser?.id,
+                            targetEmail,
+                            lookup.registeredUser?.biNumber || lookup.app?.biNumber
+                          );
+
+                          if (!isMasterAdmin && approval.status === 'rejeitado') {
+                            setErrorMsg('A sua conta encontra-se inactiva ou recusada pela Administração Municipal.');
+                            return;
+                          }
+
+                          let resolvedUser: UserAccount | null = lookup.registeredUser || null;
+                          if (!resolvedUser && isMasterAdmin) {
+                            resolvedUser = {
+                              id: 'admin-dme-quessua-master',
+                              firstName: 'Director Municipal',
+                              lastName: 'da Educação',
+                              fullName: 'Director Municipal da Educação de Quêssua',
+                              email: OFFICIAL_DME_ADMIN_EMAIL,
+                              role: 'admin',
+                              scope: 'administracao',
+                              adminRole: 'diretor_municipal',
+                              adminStaffRole: 'diretor_municipal',
+                              cargoTitle: 'Director Municipal da Educação de Quêssua',
+                              schoolName: 'Direcção Municipal da Educação de Quêssua',
+                              municipalityOrDepartment: 'Quêssua',
+                              titlePrefix: 'Dr.',
+                              greeting: 'Olá Director Municipal',
+                              status: 'ativo',
+                            };
+                          } else if (!resolvedUser && lookup.app) {
+                            const app = lookup.app;
+                            const isDme =
+                              app.scope === 'administracao' ||
+                              app.type === 'membro_dme' ||
+                              Boolean(app.adminRole);
+                            const first = (app.fullName || 'Utilizador').trim().split(/\s+/)[0] || 'Utilizador';
+                            const last = (app.fullName || '').trim().split(/\s+/).slice(1).join(' ');
+                            resolvedUser = {
+                              id: app.id,
+                              firstName: first,
+                              lastName: last,
+                              fullName: app.fullName || targetEmail,
+                              email: targetEmail,
+                              role: isDme
+                                ? 'admin'
+                                : app.type === 'professor' || app.schoolRole === 'professor'
+                                ? 'professor'
+                                : 'diretor',
+                              scope: isDme ? 'administracao' : 'escola',
+                              schoolRole: isDme
+                                ? undefined
+                                : app.schoolRole || (app.type === 'professor' ? 'professor' : 'diretor_geral'),
+                              adminRole: isDme ? app.adminRole || 'chefe_reparticao' : undefined,
+                              adminStaffRole: isDme ? app.adminRole || 'chefe_reparticao' : undefined,
+                              cargoTitle: app.roleRequested || 'Quadro Institucional',
+                              schoolName: isDme
+                                ? 'Direcção Municipal da Educação de Quêssua'
+                                : app.schoolName || 'Unidade Escolar',
+                              schoolId: isDme ? undefined : app.schoolId,
+                              municipalityOrDepartment: app.municipality || 'Quêssua',
+                              greeting: `Olá ${first}`,
+                              phone: app.phone,
+                              biNumber: app.biNumber,
+                              status: approval.status === 'ativo' ? 'ativo' : 'pendente',
+                            };
+                          }
+
+                          if (!resolvedUser) {
+                            setEmail(targetEmail);
+                            setErrorMsg('Não foi possível localizar os dados da conta localmente. Entre com a palavra-passe.');
+                            return;
+                          }
+
+                          onLoginSuccess(normalizeUserCargoFields(resolvedUser));
+                        } finally {
+                          setIsBiometricLoading(false);
+                          onAuthLoadingChange?.(false);
+                        }
+                      }}
+                      className="w-full min-h-[48px] h-[48px] rounded-full bg-[#F3F5F8] hover:bg-[#E8E8ED] border border-[#E8E8ED] text-[#1E2024] font-semibold text-sm transition-colors cursor-pointer active:scale-[0.98] disabled:opacity-70 flex items-center justify-center gap-2"
+                    >
+                      {isBiometricLoading ? (
+                        <>
+                          <SigreIcon name="progress_activity" size={16} spinning className="text-[#E05A4F] shrink-0" />
+                          <span>A validar biometria...</span>
+                        </>
+                      ) : (
+                        <>
+                          <SigreIcon
+                            name={
+                              biometricBinding.types[0] === 'face' ||
+                              (biometricCaps.hasFace && !biometricCaps.hasFingerprint)
+                                ? 'face'
+                                : 'fingerprint'
+                            }
+                            size={16}
+                            className="text-[#E05A4F] shrink-0"
+                          />
+                          <span className="truncate">
+                            Entrar com{' '}
+                            {getBiometricTypeLabel(
+                              biometricBinding.types[0] ||
+                                (biometricCaps.hasFace && !biometricCaps.hasFingerprint
+                                  ? 'face'
+                                  : biometricCaps.hasFingerprint
+                                  ? 'fingerprint'
+                                  : 'platform')
                             )}
-                            <span className="truncate">
-                              Entrar com {getBiometricTypeLabel(biometricBinding.types[0] || (biometricCaps.hasFace && !biometricCaps.hasFingerprint ? 'face' : biometricCaps.hasFingerprint ? 'fingerprint' : 'platform'))}
-                            </span>
-                          </>
-                        )}
-                      </button>
-                    )}
+                          </span>
+                        </>
+                      )}
+                    </button>
+                  )}
 
-                    {/* Separador Oficial Google */}
-                    <div className="relative my-3">
-                      <div className="absolute inset-0 flex items-center">
-                        <div className="w-full border-t border-[#E8E8ED]" />
-                      </div>
-                      <div className="relative flex justify-center text-[11px]">
-                        <span className="bg-[#FFFFFF] px-2.5 text-[#6E6E73] font-semibold">
-                          ou continue com
-                        </span>
-                      </div>
+                  <div className="relative my-3">
+                    <div className="absolute inset-0 flex items-center">
+                      <div className="w-full border-t border-[#E8E8ED]" />
                     </div>
-
-                    <div className="w-full flex flex-col items-center gap-2">
-                      <GoogleSignInButton
-                        onClick={handleGoogleSignInFlow}
-                        isLoading={isGoogleLoading}
-                        label="Continuar com o Google"
-                        className="w-full justify-center max-md:min-h-[48px]"
-                      />
-                      <p className="text-[11px] leading-snug text-center text-[#6E6E73] max-w-[320px]">
-                        Novos utilizadores serão encaminhados para completar o registo e aguardar homologação da DME.
-                      </p>
+                    <div className="relative flex justify-center text-[11px]">
+                      <span className="bg-[#FFFFFF] px-2.5 text-[#6E6E73] font-semibold">
+                        ou continue com
+                      </span>
                     </div>
+                  </div>
 
-                    {/* Switch to Register */}
-                    <div className="text-center pt-2 text-xs text-[#6E6E73]">
-                      Ainda não possui uma conta?{' '}
-                      <button
-                        type="button"
-                        id="switch-to-register-btn"
-                        onClick={() => switchMode('register')}
-                        className="min-h-[44px] md:min-h-0 inline-flex items-center px-1 font-bold text-[#E05A4F] hover:underline cursor-pointer"
-                      >
-                        Crie a sua conta
-                      </button>
+                  <div className="w-full flex flex-col items-center gap-2">
+                    <GoogleSignInButton
+                      onClick={handleGoogleSignInFlow}
+                      isLoading={isGoogleLoading}
+                      label="Continuar com o Google"
+                      className="w-full justify-center max-md:min-h-[48px]"
+                    />
+                    <p className="text-[11px] leading-snug text-center text-[#6E6E73] max-w-[320px]">
+                      Novos utilizadores serão encaminhados para completar o registo e aguardar homologação da DME.
+                    </p>
+                  </div>
+
+                  <div className="text-center pt-2 text-xs text-[#6E6E73]">
+                    Ainda não possui uma conta?{' '}
+                    <button
+                      type="button"
+                      id="switch-to-register-btn"
+                      onClick={() => {
+                        triggerHaptic('selection');
+                        switchMode('register');
+                      }}
+                      className="min-h-[44px] md:min-h-0 inline-flex items-center px-1 font-bold text-[#C94237] hover:underline cursor-pointer"
+                    >
+                      Crie a sua conta
+                    </button>
+                  </div>
+
+                  {(onOpenQuickServices || onNavigateMaps) && (
+                    <div className="pt-3 flex flex-wrap items-center justify-center gap-2 border-t border-[#E8E8ED]">
+                      {onOpenQuickServices && (
+                        <button
+                          type="button"
+                          id="auth-public-quick-services-btn"
+                          onClick={() => {
+                            triggerHaptic('selection');
+                            onOpenQuickServices();
+                          }}
+                          className="min-h-[40px] px-4 rounded-full bg-[#F3F5F8] hover:bg-[#E8E8ED] text-[#1E2024] text-[12.5px] font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+                        >
+                          <SigreIcon name="assignment" size={14} className="text-[#E05A4F]" />
+                          <span>Serviços Rápidos</span>
+                        </button>
+                      )}
+                      {onNavigateMaps && (
+                        <button
+                          type="button"
+                          id="auth-public-maps-btn"
+                          onClick={() => {
+                            triggerHaptic('selection');
+                            onNavigateMaps();
+                          }}
+                          className="min-h-[40px] px-4 rounded-full bg-[#F3F5F8] hover:bg-[#E8E8ED] text-[#1E2024] text-[12.5px] font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+                        >
+                          <SigreIcon name="location_on" size={14} className="text-[#E05A4F]" />
+                          <span>Mapa de Escolas</span>
+                        </button>
+                      )}
                     </div>
-
-                    {(onOpenQuickServices || onNavigateMaps) && (
-                      <div className="pt-3 flex flex-wrap items-center justify-center gap-2 border-t border-[#E1E3E8]">
-                        {onOpenQuickServices && (
-                          <button
-                            type="button"
-                            id="auth-public-quick-services-btn"
-                            onClick={onOpenQuickServices}
-                            className="min-h-[40px] px-4 rounded-full bg-[#F3F5F8] hover:bg-[#E8E8ED] text-[#1F1F1F] text-[12.5px] font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer"
-                          >
-                            <ClipboardList className="w-3.5 h-3.5 text-[#E05A4F]" />
-                            <span>Serviços Rápidos</span>
-                          </button>
-                        )}
-                        {onNavigateMaps && (
-                          <button
-                            type="button"
-                            id="auth-public-maps-btn"
-                            onClick={onNavigateMaps}
-                            className="min-h-[40px] px-4 rounded-full bg-[#F3F5F8] hover:bg-[#E8E8ED] text-[#1F1F1F] text-[12.5px] font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer"
-                          >
-                            <MapPin className="w-3.5 h-3.5 text-[#E05A4F]" />
-                            <span>Mapa de Escolas</span>
-                          </button>
-                        )}
-                      </div>
-                    )}
-                  </form>
-                </div>
-              )}
-            </div>
+                  )}
+                </form>
+              </div>
+            )}
           </div>
         </main>
       )}

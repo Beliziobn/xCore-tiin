@@ -2,7 +2,12 @@ import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { SigreDatePicker } from '../ui/SigreDatePicker';
 import { SigreLocationSelect } from '../ui/SigreLocationSelect';
 import { SigreCheckbox } from '../ui/SigreCheckbox';
-import { ModalShell } from '../ui/SigrePrimitives';
+import { ModalShell, SigreIcon, SoftTableShell, ActionProgressButton } from '../ui/SigrePrimitives';
+import { useSaveFeedback } from '../ui/SaveFeedbackProvider';
+import { triggerHaptic } from '../../utils/haptics';
+import { A4ScaledPreviewShell } from '../documents/A4ScaledPreviewShell';
+import { useVisualViewportKeyboard } from '../../hooks/useVisualViewportKeyboard';
+import { getUserFriendlyExportError } from '../../utils/safeDynamicImport';
 import { normalizeEmailInput } from '../../utils/smartFieldHelpers';
 import { EmailLiveGuide } from '../ui/SmartFieldGuides';
 import { normalizeMunicipioName } from '../../data/angolaLocations';
@@ -12,25 +17,6 @@ import {
   loadScopedDraftIdb,
   saveScopedDraftIdb,
 } from '../../services/localWriteBehindStore';
-import {
-  FileText,
-  Printer,
-  FileDown,
-  Check,
-  Plus,
-  Edit,
-  Trash2,
-  Search,
-  Download,
-  AlertTriangle,
-  Eye,
-  UserPlus,
-  Database,
-  RotateCcw,
-  School,
-  ChevronDown,
-  X,
-} from 'lucide-react';
 import emblemAngolaImg from '../../assets/images/Emblem_of_Angola.svg.webp';
 import {
   downloadCadastroDocenteVagaPdf,
@@ -368,6 +354,26 @@ export const CadastroDocenteVagaSection: React.FC<CadastroDocenteVagaSectionProp
   isLoggedIn = false,
   currentUser,
 }) => {
+  const { showToast, notifyError } = useSaveFeedback();
+  const { isKeyboardOpen } = useVisualViewportKeyboard();
+  const [downloadingRecordId, setDownloadingRecordId] = useState<string | null>(null);
+  const handleDownloadRowPdf = async (rec: CadastroDocenteVagaRecord) => {
+    if (downloadingRecordId) return;
+    triggerHaptic('selection');
+    setSubmittedRecord(rec);
+    setDownloadingRecordId(rec.id);
+    try {
+      await downloadCadastroDocenteVagaPdf(rec);
+      triggerHaptic('success');
+      showToast(`Pedido de Vaga de ${rec.nome} transferido em PDF.`);
+    } catch (err) {
+      triggerHaptic('warning');
+      notifyError(getUserFriendlyExportError(err, 'Não foi possível gerar o PDF. Tente novamente ou utilize Imprimir A4.'));
+    } finally {
+      setDownloadingRecordId(null);
+      setSubmittedRecord(null);
+    }
+  };
   const isAdminOrDirector = Boolean(
     isLoggedIn &&
       currentUser &&
@@ -383,18 +389,12 @@ export const CadastroDocenteVagaSection: React.FC<CadastroDocenteVagaSectionProp
   const [searchQuery, setSearchQuery] = useState('');
   const [parecerFilter, setParecerFilter] = useState<'ALL' | 'Favorável' | 'Não favorável'>('ALL');
   const [recordToDelete, setRecordToDelete] = useState<CadastroDocenteVagaRecord | null>(null);
-  const [toastMsg, setToastMsg] = useState<string | null>(null);
   const [subView, setSubView] = useState<'database' | 'preview' | 'form'>('form');
 
   const [showSchoolSuggestions, setShowSchoolSuggestions] = useState(false);
   const schoolDropdownRef = useRef<HTMLDivElement>(null);
 
   const todayISO = useMemo(() => getTodayIso(), []);
-
-  const showToast = (msg: string) => {
-    setToastMsg(msg);
-    setTimeout(() => setToastMsg(null), 3500);
-  };
 
   const reloadRecords = () => {
     setRecords(loadRecords());
@@ -639,6 +639,7 @@ export const CadastroDocenteVagaSection: React.FC<CadastroDocenteVagaSectionProp
   };
 
   const handleResetForm = () => {
+    triggerHaptic('selection');
     const fresh = getFreshFormState();
     setFormData(fresh);
     void deleteScopedDraftIdb(DRAFT_KEY);
@@ -682,6 +683,7 @@ export const CadastroDocenteVagaSection: React.FC<CadastroDocenteVagaSectionProp
 
     setErrors(newErrors);
     if (firstInvalidId) {
+      triggerHaptic('warning');
       setFormErrorBanner('Verifique os campos assinalados a vermelho antes de guardar.');
       const el = document.getElementById(firstInvalidId);
       if (el) el.focus();
@@ -752,8 +754,9 @@ export const CadastroDocenteVagaSection: React.FC<CadastroDocenteVagaSectionProp
     const cloudRes = await saveCadastroDocenteToFirestore(newRecord);
     if (!cloudRes.ok) {
       const msg = cloudRes.error || 'Erro ao gravar registo na base de dados.';
+      triggerHaptic('warning');
       setFormErrorBanner(msg);
-      showToast(msg);
+      notifyError(msg);
       return;
     }
 
@@ -784,6 +787,7 @@ export const CadastroDocenteVagaSection: React.FC<CadastroDocenteVagaSectionProp
       }
     }
 
+    triggerHaptic('success');
     setSubmittedRecord(newRecord);
     setSubView('preview');
     showToast(
@@ -794,6 +798,7 @@ export const CadastroDocenteVagaSection: React.FC<CadastroDocenteVagaSectionProp
   };
 
   const handleEditRecord = (r: CadastroDocenteVagaRecord) => {
+    triggerHaptic('selection');
     const isPresetCat = CATEGORIAS_PRESET.some(
       (c) => c.value !== 'Outra' && c.value === r.cat
     );
@@ -852,6 +857,7 @@ export const CadastroDocenteVagaSection: React.FC<CadastroDocenteVagaSectionProp
     id: string,
     newParecer: 'Favorável' | 'Não favorável'
   ) => {
+    triggerHaptic('selection');
     const nowTs = Date.now();
     const nowIso = new Date(nowTs).toISOString();
     const next = records.map((r) =>
@@ -871,7 +877,8 @@ export const CadastroDocenteVagaSection: React.FC<CadastroDocenteVagaSectionProp
     if (updatedTarget) {
       void saveCadastroDocenteToFirestore(updatedTarget).then((res) => {
         if (!res.ok) {
-          showToast(res.error || 'Erro ao actualizar parecer na base de dados.');
+          triggerHaptic('warning');
+          notifyError(res.error || 'Erro ao actualizar parecer na base de dados.');
         }
       }).catch(() => {});
     }
@@ -886,7 +893,8 @@ export const CadastroDocenteVagaSection: React.FC<CadastroDocenteVagaSectionProp
 
   const handleExportCsv = () => {
     if (!records.length) {
-      showToast('Não há fichas registadas para exportar.');
+      triggerHaptic('warning');
+      notifyError('Não há fichas registadas para exportar.');
       return;
     }
     const headers = [
@@ -950,6 +958,7 @@ export const CadastroDocenteVagaSection: React.FC<CadastroDocenteVagaSectionProp
     a.click();
     document.body.removeChild(a);
     URL.revokeObjectURL(url);
+    triggerHaptic('success');
     showToast('Lista de Cadastro Docente (CSV) exportada com sucesso.');
   };
 
@@ -1005,32 +1014,24 @@ export const CadastroDocenteVagaSection: React.FC<CadastroDocenteVagaSectionProp
   }, [scopedRecords, searchQuery, parecerFilter]);
 
   const pillInputClass = (hasError?: boolean) =>
-    `w-full min-h-[50px] md:min-h-0 h-auto md:h-11 px-4 rounded-[12px] md:rounded-[14px] border bg-[#FFFFFF] focus:bg-white text-[16px] text-[#1F1F1F] placeholder:text-[#5F6368] outline-none transition-all ${
+    `w-full min-h-[50px] md:min-h-0 h-auto md:h-11 px-4 rounded-[12px] md:rounded-[14px] border bg-[#FFFFFF] focus:bg-white text-[16px] text-[#1E2024] placeholder:text-[#6E6E73] outline-none transition-all ${
       hasError
-        ? 'border-[#E05A4F] bg-[#E05A4F]/5 focus:border-2 focus:border-[#E05A4F] focus:ring-2 focus:ring-[#E05A4F]/15'
-        : 'border-[#C4C7C5] border-[#E1E3E8] focus:border-2 focus:border-[#E05A4F] focus:ring-2 focus:ring-[#E05A4F]/15'
+        ? 'border-[#E05A4F] bg-[#FDECEB]/40 focus:border-2 focus:border-[#E05A4F] focus:ring-2 focus:ring-[#E05A4F]/15'
+        : 'border-[#E8E8ED] focus:border-2 focus:border-[#E05A4F] focus:ring-2 focus:ring-[#E05A4F]/15'
     }`;
 
   return (
     <div id="cadastro-docente-module" className="w-full space-y-6 animate-in fade-in duration-150">
-      {/* Toast Feedback */}
-      {toastMsg && (
-        <div className="no-print fixed top-20 left-4 right-4 sm:left-auto sm:right-6 z-50 bg-white text-[#1F1F1F] px-4 py-3 rounded-[20px] shadow-[var(--shadow-soft-modal)] border border-[#E1E3E8] flex items-center gap-2.5 text-xs sm:text-sm font-semibold">
-          <Check className="w-4 h-4 text-[#E05A4F] shrink-0" />
-          <span className="min-w-0 break-words">{toastMsg}</span>
-        </div>
-      )}
-
       {/* ================================================================= */}
       {/* EXEMPLAR HEADER: Circular Icon + Title + Actions + Hairline       */}
       {/* ================================================================= */}
-      <div className="no-print flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-[#E1E3E8]">
+      <div className="no-print flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-[#E8E8ED]">
         <div className="flex items-center gap-3.5">
-          <div className="w-11 h-11 rounded-full bg-[#F3F5F8] border border-[#E1E3E8] flex items-center justify-center text-[#1F1F1F] shrink-0">
-            <UserPlus className="w-5 h-5" />
+          <div className="w-11 h-11 rounded-full bg-[#F3F5F8] border border-[#E8E8ED] flex items-center justify-center text-[#1E2024] shrink-0">
+            <SigreIcon name="person_add" size={20} />
           </div>
           <div>
-            <h1 className="text-xl sm:text-2xl font-bold text-[#1F1F1F] tracking-tight">
+            <h1 className="text-xl sm:text-2xl font-bold text-[#1E2024] tracking-tight">
               Pedido de Vaga
             </h1>
           </div>
@@ -1040,25 +1041,30 @@ export const CadastroDocenteVagaSection: React.FC<CadastroDocenteVagaSectionProp
           <button
             type="button"
             onClick={handleResetForm}
-            className="h-10 px-4 rounded-full border border-[#E1E3E8] bg-white hover:bg-[#F3F5F8] text-xs font-semibold text-[#1F1F1F] flex items-center gap-1.5 transition-colors cursor-pointer"
+            className="h-10 px-4 rounded-full border border-[#E8E8ED] bg-white hover:bg-[#F3F5F8] text-xs font-semibold text-[#1E2024] flex items-center gap-1.5 transition-all active:scale-[0.97] cursor-pointer"
           >
-            <Plus className="w-3.5 h-3.5" />
+            <SigreIcon name="add" size={14} />
             <span>Novo Registo</span>
           </button>
-          <button
-            type="button"
+          <ActionProgressButton
+            variant="primary"
+            size="sm"
+            icon="file_download"
+            actionKey="cadastro-docente-header-pdf"
             onClick={() => downloadCadastroDocenteVagaPdf(livePreviewRecord)}
-            className="h-10 px-4 rounded-full bg-[#E05A4F] hover:brightness-95 text-white text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer"
+            className="h-10 px-4 text-xs"
           >
-            <FileDown className="w-3.5 h-3.5" />
-            <span>Transferir PDF</span>
-          </button>
+            Transferir PDF
+          </ActionProgressButton>
           <button
             type="button"
-            onClick={() => printSinglePageA4Clean('cadastro-docente-a4-sheet')}
-            className="h-10 px-4 rounded-full bg-[#F3F5F8] hover:bg-[#E1E3E8] text-[#1F1F1F] text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer"
+            onClick={() => {
+              triggerHaptic('selection');
+              printSinglePageA4Clean('cadastro-docente-a4-sheet');
+            }}
+            className="h-10 px-4 rounded-full bg-[#F3F5F8] hover:bg-[#E8E8ED] text-[#1E2024] text-xs font-semibold flex items-center gap-1.5 transition-all active:scale-[0.97] cursor-pointer"
           >
-            <Printer className="w-3.5 h-3.5" />
+            <SigreIcon name="print" size={14} />
             <span>Imprimir A4</span>
           </button>
         </div>
@@ -1067,46 +1073,53 @@ export const CadastroDocenteVagaSection: React.FC<CadastroDocenteVagaSectionProp
       {/* ================================================================= */}
       {/* BARRA DE OPÇÕES NO TOPO: Base de Dados | Pré-visualização | Formulário */}
       {/* ================================================================= */}
-      <div className="no-print flex flex-wrap items-center gap-1.5 sm:gap-2 bg-white p-1.5 sm:p-2 rounded-[20px] sm:rounded-full border border-[#E1E3E8] w-full sm:w-fit border border-[#E1E3E8]">
+      <div className="no-print flex flex-wrap items-center gap-1.5 sm:gap-2 bg-white p-1.5 sm:p-2 rounded-[20px] sm:rounded-full border border-[#E8E8ED] shadow-[var(--shadow-soft-pill)] w-full sm:w-fit">
         <button
           type="button"
-          onClick={() => setSubView('database')}
-          className={`flex-1 sm:flex-initial justify-center h-10 px-3.5 sm:px-5 rounded-full text-xs sm:text-sm font-semibold flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap ${
+          onClick={() => {
+            triggerHaptic('selection');
+            setSubView('database');
+          }}
+          className={`flex-1 sm:flex-initial justify-center h-10 px-3.5 sm:px-5 rounded-full text-xs sm:text-sm font-semibold flex items-center gap-2 transition-all active:scale-[0.97] cursor-pointer whitespace-nowrap ${
             subView === 'database'
-              ? 'bg-[#F3F5F8] text-[#1F1F1F] font-bold'
-              : 'text-[#5F6368] hover:text-[#1F1F1F] hover:bg-[#F3F5F8]'
+              ? 'bg-[#F3F5F8] text-[#1E2024] font-bold'
+              : 'text-[#6E6E73] hover:text-[#1E2024] hover:bg-[#F3F5F8]'
           }`}
         >
-          <Database className="w-4 h-4 shrink-0" />
+          <SigreIcon name="database" size={16} className="shrink-0" />
           <span>Base de Dados ({records.length})</span>
         </button>
 
         <button
           type="button"
-          onClick={() => setSubView('preview')}
-          className={`flex-1 sm:flex-initial justify-center h-10 px-3.5 sm:px-5 rounded-full text-xs sm:text-sm font-semibold flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap ${
+          onClick={() => {
+            triggerHaptic('selection');
+            setSubView('preview');
+          }}
+          className={`flex-1 sm:flex-initial justify-center h-10 px-3.5 sm:px-5 rounded-full text-xs sm:text-sm font-semibold flex items-center gap-2 transition-all active:scale-[0.97] cursor-pointer whitespace-nowrap ${
             subView === 'preview'
-              ? 'bg-[#F3F5F8] text-[#1F1F1F] font-bold'
-              : 'text-[#5F6368] hover:text-[#1F1F1F] hover:bg-[#F3F5F8]'
+              ? 'bg-[#F3F5F8] text-[#1E2024] font-bold'
+              : 'text-[#6E6E73] hover:text-[#1E2024] hover:bg-[#F3F5F8]'
           }`}
         >
-          <FileText className="w-4 h-4 shrink-0" />
+          <SigreIcon name="description" size={16} className="shrink-0" />
           <span>Pré-visualização</span>
         </button>
 
         <button
           type="button"
           onClick={() => {
+            triggerHaptic('selection');
             setSubmittedRecord(null);
             setSubView('form');
           }}
-          className={`flex-1 sm:flex-initial justify-center h-10 px-3.5 sm:px-5 rounded-full text-xs sm:text-sm font-semibold flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap ${
+          className={`flex-1 sm:flex-initial justify-center h-10 px-3.5 sm:px-5 rounded-full text-xs sm:text-sm font-semibold flex items-center gap-2 transition-all active:scale-[0.97] cursor-pointer whitespace-nowrap ${
             subView === 'form'
-              ? 'bg-[#F3F5F8] text-[#1F1F1F] font-bold'
-              : 'text-[#5F6368] hover:text-[#1F1F1F] hover:bg-[#F3F5F8]'
+              ? 'bg-[#F3F5F8] text-[#1E2024] font-bold'
+              : 'text-[#6E6E73] hover:text-[#1E2024] hover:bg-[#F3F5F8]'
           }`}
         >
-          <Edit className="w-4 h-4 shrink-0" />
+          <SigreIcon name="edit" size={16} className="shrink-0" />
           <span>Formulário</span>
         </button>
       </div>
@@ -1117,40 +1130,42 @@ export const CadastroDocenteVagaSection: React.FC<CadastroDocenteVagaSectionProp
       {subView === 'database' && (
         <section
           id="cadastro-docente-admin-list"
-          className="no-print bg-white rounded-[28px] border border-[#E1E3E8] p-4 sm:p-6 border border-[#E1E3E8] space-y-4"
+          className="no-print bg-white rounded-[28px] border border-[#E8E8ED] shadow-[var(--shadow-soft-card)] p-4 sm:p-6 space-y-4"
         >
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2.5">
-              <div className="w-8 h-8 rounded-full bg-[#F3F5F8] flex items-center justify-center text-[#1F1F1F]">
-                <Database className="w-4 h-4" />
+              <div className="w-8 h-8 rounded-full bg-[#F3F5F8] flex items-center justify-center text-[#1E2024]">
+                <SigreIcon name="database" size={16} />
               </div>
-              <h2 className="text-sm sm:text-base font-bold text-[#1F1F1F]">
+              <h2 className="text-sm sm:text-base font-bold text-[#1E2024]">
                 Registos ({records.length})
               </h2>
             </div>
 
             <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
               <div className="relative w-full sm:w-64">
-                <Search className="w-4 h-4 text-[#5F6368] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <SigreIcon name="search" size={16} className="text-[#6E6E73] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
                   type="search"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder="Pesquisar docente, código, agente ou escola..."
                   aria-label="Pesquisar registos de pedido de vaga docente"
-                  className="w-full min-h-[48px] h-12 pl-10 pr-3.5 rounded-full border border-[#C4C7C5] bg-[#FFFFFF] focus:bg-white text-[16px] text-[#1F1F1F] placeholder:text-[#5F6368] outline-none focus:border-2 focus:border-[#E05A4F]"
+                  className="w-full min-h-[48px] h-12 pl-10 pr-3.5 rounded-full border border-[#E8E8ED] bg-[#FFFFFF] focus:bg-white text-[16px] text-[#1E2024] placeholder:text-[#6E6E73] outline-none focus:border-2 focus:border-[#E05A4F] transition-all"
                 />
               </div>
 
               {records.length > 0 && (
-                <button
-                  type="button"
+                <ActionProgressButton
+                  variant="secondary"
+                  size="md"
+                  icon="download"
+                  actionKey="cadastro-docente-csv"
                   onClick={handleExportCsv}
-                  className="min-h-[48px] h-12 px-3.5 rounded-full border border-[#E1E3E8] bg-white hover:bg-[#F3F5F8] text-xs font-semibold text-[#1F1F1F] inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+                  className="min-h-[48px] h-12 px-3.5 text-xs"
                 >
-                  <Download className="w-3.5 h-3.5" />
-                  <span>Exportar CSV</span>
-                </button>
+                  Exportar CSV
+                </ActionProgressButton>
               )}
             </div>
           </div>
@@ -1160,9 +1175,10 @@ export const CadastroDocenteVagaSection: React.FC<CadastroDocenteVagaSectionProp
               <MobileFilterChips
                 chips={parecerChips}
                 activeId={parecerFilter}
-                onChange={(id) =>
-                  setParecerFilter(id as 'ALL' | 'Favorável' | 'Não favorável')
-                }
+                onChange={(id) => {
+                  triggerHaptic('selection');
+                  setParecerFilter(id as 'ALL' | 'Favorável' | 'Não favorável');
+                }}
               />
             </div>
           )}
@@ -1170,7 +1186,7 @@ export const CadastroDocenteVagaSection: React.FC<CadastroDocenteVagaSectionProp
           {/* Mobile Compact Cards (< 768px) */}
           <div className="md:hidden space-y-3">
             {safeArray(filteredRecords).length === 0 ? (
-              <div className="p-6 text-center text-sm text-[#5F6368] bg-[#F8F9FA] rounded-[16px] border border-[#E1E3E8]">
+              <div className="p-6 text-center text-sm text-[#6E6E73] bg-[#F3F5F8] rounded-[16px] border border-[#E8E8ED]">
                 Ainda não há pedidos de vaga docente registados. Preencha o formulário e escolha Guardar.
               </div>
             ) : (
@@ -1180,42 +1196,42 @@ export const CadastroDocenteVagaSection: React.FC<CadastroDocenteVagaSectionProp
                 return (
                   <div
                     key={r.id}
-                    className={`rounded-[16px] bg-[#FFFFFF] border p-4 space-y-3 ${
+                    className={`rounded-[16px] bg-[#FFFFFF] border shadow-[var(--shadow-soft-card)] p-4 space-y-3 ${
                       formData.id === r.id || submittedRecord?.id === r.id
                         ? 'border-[#E05A4F] ring-1 ring-[#E05A4F]/20'
-                        : 'border-[#E1E3E8]'
+                        : 'border-[#E8E8ED]'
                     }`}
                   >
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0">
-                        <h3 className="text-[16px] font-semibold text-[#1F1F1F] leading-snug break-words">
+                        <h3 className="text-[16px] font-semibold text-[#1E2024] leading-snug break-words">
                           {r.trat} {r.nome}
                         </h3>
-                        <p className="text-xs text-[#5F6368] mt-0.5 truncate">
+                        <p className="text-xs text-[#6E6E73] mt-0.5 truncate">
                           {r.cat}, {r.grau}
                         </p>
                       </div>
                       <span
                         className={`shrink-0 px-2.5 py-1 rounded-full text-[11px] font-semibold ${
                           isNaoFav
-                            ? 'bg-[#E05A4F]/10 text-[#E05A4F]'
-                            : 'bg-[#F3F4F6] text-[#1F1F1F]'
+                            ? 'bg-[#FDECEB] text-[#C94237]'
+                            : 'bg-[#F3F5F8] text-[#1E2024]'
                         }`}
                       >
                         {isNaoFav ? 'Não favorável' : 'Favorável'}
                       </span>
                     </div>
 
-                    <div className="space-y-1 text-xs text-[#1F1F1F]">
+                    <div className="space-y-1 text-xs text-[#1E2024]">
                       <p className="font-mono">
-                        <strong className="text-[#1F1F1F]">{r.id}</strong>, Agente{' '}
-                        <strong className="text-[#1F1F1F]">{r.agente}</strong> ·{' '}
+                        <strong className="text-[#1E2024]">{r.id}</strong>, Agente{' '}
+                        <strong className="text-[#1E2024]">{r.agente}</strong> ·{' '}
                         {formatColocacaoDateShort(r.dataParecer || r.criado)}
                       </p>
-                      <p className="text-[#1F1F1F] font-medium line-clamp-1">
+                      <p className="text-[#1E2024] font-medium line-clamp-1">
                         Destino: {r.escola} ({r.munDest})
                       </p>
-                      <p className="text-[#5F6368] line-clamp-1">
+                      <p className="text-[#6E6E73] line-clamp-1">
                         Origem: {r.instAct} ({r.munAct})
                       </p>
                     </div>
@@ -1229,56 +1245,54 @@ export const CadastroDocenteVagaSection: React.FC<CadastroDocenteVagaSectionProp
                           e.target.value as 'Favorável' | 'Não favorável'
                         )
                       }
-                      className={`w-full min-h-[44px] px-3 rounded-[12px] text-[16px] font-semibold border outline-none cursor-pointer ${
+                      className={`w-full min-h-[44px] px-3 rounded-[12px] text-[16px] font-semibold border outline-none cursor-pointer transition-all ${
                         isNaoFav
-                          ? 'bg-[#E05A4F]/10 text-[#E05A4F] border-[#E05A4F]/30'
-                          : 'bg-[#FFFFFF] text-[#1F1F1F] border-[#C4C7C5]'
+                          ? 'bg-[#FDECEB] text-[#C94237] border-[#E05A4F]/30'
+                          : 'bg-[#FFFFFF] text-[#1E2024] border-[#E8E8ED]'
                       }`}
                     >
                       <option value="Favorável">Parecer: Favorável</option>
                       <option value="Não favorável">Parecer: Não favorável</option>
                     </select>
 
-                    <div className="grid grid-cols-2 gap-2 pt-2 border-t border-[#E1E3E8]">
+                    <div className="grid grid-cols-2 gap-2 pt-2 border-t border-[#E8E8ED]">
                       <button
                         type="button"
                         onClick={() => {
                           handleEditRecord(r);
                           setSubView('preview');
                         }}
-                        className="min-h-[44px] px-3 rounded-[12px] bg-[#F3F4F6] text-[#1F1F1F] text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                        className="min-h-[44px] px-3 rounded-[12px] bg-[#F3F5F8] text-[#1E2024] text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-all active:scale-[0.97] cursor-pointer"
                       >
-                        <Eye className="w-4 h-4" />
+                        <SigreIcon name="visibility" size={16} />
                         <span>Ver Documento</span>
                       </button>
                       <button
                         type="button"
-                        onClick={() => {
-                          setSubmittedRecord(r);
-                          setTimeout(async () => {
-                            await downloadCadastroDocenteVagaPdf(r);
-                            setSubmittedRecord(null);
-                          }, 60);
-                        }}
-                        className="min-h-[44px] px-3 rounded-[12px] bg-[#E05A4F] text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                        disabled={downloadingRecordId === r.id}
+                        onClick={() => handleDownloadRowPdf(r)}
+                        className="min-h-[44px] px-3 rounded-[12px] bg-[#E05A4F] disabled:opacity-55 text-white text-xs font-semibold shadow-[var(--shadow-soft-cta)] inline-flex items-center justify-center gap-1.5 transition-all active:scale-[0.97] cursor-pointer"
                       >
-                        <FileDown className="w-4 h-4" />
-                        <span>PDF</span>
+                        <SigreIcon name={downloadingRecordId === r.id ? 'progress_activity' : 'file_download'} spinning={downloadingRecordId === r.id} size={16} />
+                        <span>{downloadingRecordId === r.id ? 'A gerar...' : 'PDF'}</span>
                       </button>
                       <button
                         type="button"
                         onClick={() => handleEditRecord(r)}
-                        className="min-h-[44px] px-3 rounded-[12px] border border-[#E1E3E8] bg-white text-[#1F1F1F] text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                        className="min-h-[44px] px-3 rounded-[12px] border border-[#E8E8ED] bg-white text-[#1E2024] text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-all active:scale-[0.97] cursor-pointer"
                       >
-                        <Edit className="w-4 h-4" />
+                        <SigreIcon name="edit" size={16} />
                         <span>Editar</span>
                       </button>
                       <button
                         type="button"
-                        onClick={() => setRecordToDelete(r)}
-                        className="min-h-[44px] px-3 rounded-[12px] border border-[#E05A4F]/30 bg-[#E05A4F]/5 text-[#E05A4F] text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                        onClick={() => {
+                          triggerHaptic('warning');
+                          setRecordToDelete(r);
+                        }}
+                        className="min-h-[44px] px-3 rounded-[12px] border border-[#E05A4F]/30 bg-[#FDECEB] text-[#C94237] text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-all active:scale-[0.97] cursor-pointer"
                       >
-                        <Trash2 className="w-4 h-4" />
+                        <SigreIcon name="delete" size={16} />
                         <span>Eliminar</span>
                       </button>
                     </div>
@@ -1288,153 +1302,153 @@ export const CadastroDocenteVagaSection: React.FC<CadastroDocenteVagaSectionProp
             )}
           </div>
 
-          <div className="hidden md:block overflow-x-auto max-h-[460px] overflow-y-auto rounded-[20px] ring-1 ring-[#1F1F1F]/[0.05]">
-            <table className="w-full border-collapse text-xs min-w-[860px]">
-              <thead className="sticky top-0 z-10 bg-[#F3F5F8]">
-                <tr>
-                  <th className="text-left px-3.5 py-2.5 border-b border-[#E1E3E8] font-semibold text-[#5F6368]">
-                    Código
-                  </th>
-                  <th className="text-left px-3.5 py-2.5 border-b border-[#E1E3E8] font-semibold text-[#5F6368]">
-                    Docente
-                  </th>
-                  <th className="text-left px-3.5 py-2.5 border-b border-[#E1E3E8] font-semibold text-[#5F6368]">
-                    Categoria & Grau
-                  </th>
-                  <th className="text-left px-3.5 py-2.5 border-b border-[#E1E3E8] font-semibold text-[#5F6368]">
-                    N.º Agente
-                  </th>
-                  <th className="text-left px-3.5 py-2.5 border-b border-[#E1E3E8] font-semibold text-[#5F6368]">
-                    Colocação Actual → Escola Pretendida
-                  </th>
-                  <th className="text-left px-3.5 py-2.5 border-b border-[#E1E3E8] font-semibold text-[#5F6368]">
-                    Parecer
-                  </th>
-                  <th className="text-left px-3.5 py-2.5 border-b border-[#E1E3E8] font-semibold text-[#5F6368]">
-                    Data
-                  </th>
-                  <th className="text-right px-3.5 py-2.5 border-b border-[#E1E3E8] font-semibold text-[#5F6368]">
-                    Acções
-                  </th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[#E1E3E8]">
-                {filteredRecords.length === 0 ? (
+          <SoftTableShell className="hidden md:block">
+            <div className="overflow-x-auto max-h-[460px] overflow-y-auto">
+              <table className="w-full border-collapse text-xs min-w-[860px]">
+                <thead className="sticky top-0 z-10 bg-[#F3F5F8]">
                   <tr>
-                    <td colSpan={8} className="px-4 py-8 text-center text-[#5F6368]">
-                      Ainda não há pedidos de vaga docente registados. Preencha o formulário e escolha Guardar.
-                    </td>
+                    <th className="text-left px-3.5 py-2.5 border-b border-[#E8E8ED] font-semibold text-[#6E6E73]">
+                      Código
+                    </th>
+                    <th className="text-left px-3.5 py-2.5 border-b border-[#E8E8ED] font-semibold text-[#6E6E73]">
+                      Docente
+                    </th>
+                    <th className="text-left px-3.5 py-2.5 border-b border-[#E8E8ED] font-semibold text-[#6E6E73]">
+                      Categoria & Grau
+                    </th>
+                    <th className="text-left px-3.5 py-2.5 border-b border-[#E8E8ED] font-semibold text-[#6E6E73]">
+                      N.º Agente
+                    </th>
+                    <th className="text-left px-3.5 py-2.5 border-b border-[#E8E8ED] font-semibold text-[#6E6E73]">
+                      Colocação Actual → Escola Pretendida
+                    </th>
+                    <th className="text-left px-3.5 py-2.5 border-b border-[#E8E8ED] font-semibold text-[#6E6E73]">
+                      Parecer
+                    </th>
+                    <th className="text-left px-3.5 py-2.5 border-b border-[#E8E8ED] font-semibold text-[#6E6E73]">
+                      Data
+                    </th>
+                    <th className="text-right px-3.5 py-2.5 border-b border-[#E8E8ED] font-semibold text-[#6E6E73]">
+                      Acções
+                    </th>
                   </tr>
-                ) : (
-                  filteredRecords.map((r) => (
-                    <tr
-                      key={r.id}
-                      className={`hover:bg-[#F3F5F8] transition-colors ${
-                        formData.id === r.id || submittedRecord?.id === r.id
-                          ? 'bg-[#F3F5F8]/70'
-                          : ''
-                      }`}
-                    >
-                      <td className="px-3.5 py-2.5 font-mono text-xs whitespace-nowrap font-semibold text-[#1F1F1F]">
-                        {r.id}
-                      </td>
-                      <td className="px-3.5 py-2.5 whitespace-nowrap font-bold text-[#1F1F1F]">
-                        {r.trat} {r.nome}
-                      </td>
-                      <td className="px-3.5 py-2.5 whitespace-nowrap text-[#1F1F1F] max-w-[200px] truncate">
-                        {r.cat}, {r.grau}
-                      </td>
-                      <td className="px-3.5 py-2.5 font-mono text-xs whitespace-nowrap text-[#1F1F1F]">
-                        {r.agente}
-                      </td>
-                      <td className="px-3.5 py-2.5 text-[#1F1F1F] max-w-[260px]">
-                        <div className="truncate font-medium text-[#1F1F1F]">
-                          {r.escola} ({r.munDest})
-                        </div>
-                        <div className="truncate text-[11px] text-[#5F6368]">
-                          Origem: {r.instAct} ({r.munAct})
-                        </div>
-                      </td>
-                      <td className="px-3.5 py-2.5 whitespace-nowrap">
-                        <select
-                          aria-label={`Parecer de ${r.nome}`}
-                          value={
-                            r.parecer === 'Não favorável' || r.parecer === 'Desfavorável'
-                              ? 'Não favorável'
-                              : 'Favorável'
-                          }
-                          onChange={(e) =>
-                            handleUpdateParecerInline(
-                              r.id,
-                              e.target.value as 'Favorável' | 'Não favorável'
-                            )
-                          }
-                          className={`h-7 px-2.5 rounded-full text-[11px] font-bold border outline-none cursor-pointer ${
-                            r.parecer === 'Não favorável' || r.parecer === 'Desfavorável'
-                              ? 'bg-[#E05A4F]/10 text-[#E05A4F] border-[#E05A4F]/25'
-                              : 'bg-[#F3F5F8] text-[#1F1F1F] border-[#E1E3E8]'
-                          }`}
-                        >
-                          <option value="Favorável">Favorável</option>
-                          <option value="Não favorável">Não favorável</option>
-                        </select>
-                      </td>
-                      <td className="px-3.5 py-2.5 whitespace-nowrap text-[#1F1F1F]">
-                        {formatColocacaoDateShort(r.dataParecer || r.criado)}
-                      </td>
-                      <td className="px-3.5 py-2.5 whitespace-nowrap text-right">
-                        <div className="inline-flex items-center gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              handleEditRecord(r);
-                              setSubView('preview');
-                            }}
-                            className="px-2.5 py-1 rounded-full bg-[#F3F5F8] text-[#1F1F1F] text-[11px] font-semibold hover:bg-[#E1E3E8] transition-colors cursor-pointer inline-flex items-center gap-1"
-                            title="Ver pré-visualização oficial A4"
-                          >
-                            <Eye className="w-3 h-3" />
-                            <span>Ver Documento</span>
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setSubmittedRecord(r);
-                              setTimeout(async () => {
-                                await downloadCadastroDocenteVagaPdf(r);
-                                setSubmittedRecord(null);
-                              }, 60);
-                            }}
-                            className="px-2.5 py-1 rounded-full bg-[#E05A4F] text-white text-[11px] font-semibold hover:brightness-95 cursor-pointer inline-flex items-center gap-1"
-                            title="Transferir PDF (1 Página A4)"
-                          >
-                            <FileDown className="w-3 h-3" />
-                            <span>PDF</span>
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleEditRecord(r)}
-                            className="p-1.5 rounded-full border border-[#E1E3E8] text-[#1F1F1F] hover:bg-[#F3F5F8] cursor-pointer"
-                            title="Editar no formulário"
-                          >
-                            <Edit className="w-3.5 h-3.5" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setRecordToDelete(r)}
-                            className="p-1.5 rounded-full border border-[#E05A4F]/30 text-[#E05A4F] hover:bg-[#E05A4F]/10 cursor-pointer"
-                            title="Eliminar registo"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
-                        </div>
+                </thead>
+                <tbody className="divide-y divide-[#E8E8ED]">
+                  {filteredRecords.length === 0 ? (
+                    <tr>
+                      <td colSpan={8} className="px-4 py-8 text-center text-[#6E6E73]">
+                        Ainda não há pedidos de vaga docente registados. Preencha o formulário e escolha Guardar.
                       </td>
                     </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
-          </div>
+                  ) : (
+                    filteredRecords.map((r) => (
+                      <tr
+                        key={r.id}
+                        className={`hover:bg-[#F3F5F8] transition-colors ${
+                          formData.id === r.id || submittedRecord?.id === r.id
+                            ? 'bg-[#F3F5F8]/70'
+                            : ''
+                        }`}
+                      >
+                        <td className="px-3.5 py-2.5 font-mono text-xs whitespace-nowrap font-semibold text-[#1E2024]">
+                          {r.id}
+                        </td>
+                        <td className="px-3.5 py-2.5 whitespace-nowrap font-bold text-[#1E2024]">
+                          {r.trat} {r.nome}
+                        </td>
+                        <td className="px-3.5 py-2.5 whitespace-nowrap text-[#1E2024] max-w-[200px] truncate">
+                          {r.cat}, {r.grau}
+                        </td>
+                        <td className="px-3.5 py-2.5 font-mono text-xs whitespace-nowrap text-[#1E2024]">
+                          {r.agente}
+                        </td>
+                        <td className="px-3.5 py-2.5 text-[#1E2024] max-w-[260px]">
+                          <div className="truncate font-medium text-[#1E2024]">
+                            {r.escola} ({r.munDest})
+                          </div>
+                          <div className="truncate text-[11px] text-[#6E6E73]">
+                            Origem: {r.instAct} ({r.munAct})
+                          </div>
+                        </td>
+                        <td className="px-3.5 py-2.5 whitespace-nowrap">
+                          <select
+                            aria-label={`Parecer de ${r.nome}`}
+                            value={
+                              r.parecer === 'Não favorável' || r.parecer === 'Desfavorável'
+                                ? 'Não favorável'
+                                : 'Favorável'
+                            }
+                            onChange={(e) =>
+                              handleUpdateParecerInline(
+                                r.id,
+                                e.target.value as 'Favorável' | 'Não favorável'
+                              )
+                            }
+                            className={`h-7 px-2.5 rounded-full text-[11px] font-bold border outline-none cursor-pointer transition-colors ${
+                              r.parecer === 'Não favorável' || r.parecer === 'Desfavorável'
+                                ? 'bg-[#FDECEB] text-[#C94237] border-[#E05A4F]/25'
+                                : 'bg-[#F3F5F8] text-[#1E2024] border-[#E8E8ED]'
+                            }`}
+                          >
+                            <option value="Favorável">Favorável</option>
+                            <option value="Não favorável">Não favorável</option>
+                          </select>
+                        </td>
+                        <td className="px-3.5 py-2.5 whitespace-nowrap text-[#1E2024]">
+                          {formatColocacaoDateShort(r.dataParecer || r.criado)}
+                        </td>
+                        <td className="px-3.5 py-2.5 whitespace-nowrap text-right">
+                          <div className="inline-flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                handleEditRecord(r);
+                                setSubView('preview');
+                              }}
+                              className="px-2.5 py-1 rounded-full bg-[#F3F5F8] text-[#1E2024] text-[11px] font-semibold hover:bg-[#E8E8ED] transition-all active:scale-[0.97] cursor-pointer inline-flex items-center gap-1"
+                              title="Ver pré-visualização oficial A4"
+                            >
+                              <SigreIcon name="visibility" size={12} />
+                              <span>Ver Documento</span>
+                            </button>
+                            <button
+                              type="button"
+                              disabled={downloadingRecordId === r.id}
+                              onClick={() => handleDownloadRowPdf(r)}
+                              className="px-2.5 py-1 rounded-full bg-[#E05A4F] disabled:opacity-55 text-white text-[11px] font-semibold hover:brightness-95 transition-all active:scale-[0.97] cursor-pointer inline-flex items-center gap-1"
+                              title="Transferir PDF (1 Página A4)"
+                            >
+                              <SigreIcon name={downloadingRecordId === r.id ? 'progress_activity' : 'file_download'} spinning={downloadingRecordId === r.id} size={12} />
+                              <span>{downloadingRecordId === r.id ? '...' : 'PDF'}</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleEditRecord(r)}
+                              className="p-1.5 rounded-full border border-[#E8E8ED] text-[#1E2024] hover:bg-[#F3F5F8] transition-all active:scale-[0.97] cursor-pointer"
+                              title="Editar no formulário"
+                            >
+                              <SigreIcon name="edit" size={14} />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                triggerHaptic('warning');
+                                setRecordToDelete(r);
+                              }}
+                              className="p-1.5 rounded-full border border-[#E05A4F]/30 text-[#C94237] hover:bg-[#FDECEB] transition-all active:scale-[0.97] cursor-pointer"
+                              title="Eliminar registo"
+                            >
+                              <SigreIcon name="delete" size={14} />
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </SoftTableShell>
         </section>
       )}
 
@@ -1446,15 +1460,15 @@ export const CadastroDocenteVagaSection: React.FC<CadastroDocenteVagaSectionProp
         aria-live="polite"
         className={`${
           subView === 'preview' ? 'block' : 'hidden print:block'
-        } bg-white rounded-[28px] border border-[#E1E3E8] p-5 sm:p-6 border border-[#E1E3E8] space-y-4 print:border-0 print:p-0 print:shadow-none`}
+        } bg-white rounded-[28px] border border-[#E8E8ED] shadow-[var(--shadow-soft-card)] p-5 sm:p-6 space-y-4 print:border-0 print:p-0 print:shadow-none`}
       >
-        <div className="no-print flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[#E1E3E8]">
+        <div className="no-print flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[#E8E8ED]">
           <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-full bg-[#F3F5F8] flex items-center justify-center text-[#1F1F1F]">
-              <FileText className="w-4 h-4" />
+            <div className="w-8 h-8 rounded-full bg-[#F3F5F8] flex items-center justify-center text-[#1E2024]">
+              <SigreIcon name="description" size={16} />
             </div>
             <div className="flex items-center gap-2">
-              <h2 className="text-sm sm:text-base font-bold text-[#1F1F1F]">
+              <h2 className="text-sm sm:text-base font-bold text-[#1E2024]">
                 Pré-visualização A4
               </h2>
               <span className="text-xs font-bold text-[#E05A4F]">— {livePreviewRecord.nome}</span>
@@ -1464,22 +1478,23 @@ export const CadastroDocenteVagaSection: React.FC<CadastroDocenteVagaSectionProp
           <div className="flex flex-wrap items-center gap-2">
             {/* Quick toggle: À Secretária vs Ao Gabinete */}
             <div
-              className="inline-flex items-center bg-[#F3F5F8] p-1 rounded-full border border-[#E1E3E8]"
+              className="inline-flex items-center bg-[#F3F5F8] p-1 rounded-full border border-[#E8E8ED]"
               title="Alternar destinatário entre Secretária (À) e Gabinete (Ao)"
             >
               <button
                 type="button"
                 onClick={() => {
+                  triggerHaptic('selection');
                   handleFieldChange(
                     'destinatario',
                     'Secretária Geral da Administração Municipal'
                   );
                   handleFieldChange('destinatarioPrep', 'À');
                 }}
-                className={`px-3 py-1 rounded-full text-xs font-semibold transition-colors cursor-pointer ${
+                className={`px-3 py-1 rounded-full text-xs font-semibold transition-all active:scale-[0.97] cursor-pointer ${
                   livePreviewRecord.destinatarioPrep !== 'Ao'
-                    ? 'bg-white text-[#1F1F1F] shadow-2xs'
-                    : 'text-[#5F6368] hover:text-[#1F1F1F]'
+                    ? 'bg-white text-[#1E2024] shadow-[var(--shadow-soft-pill)]'
+                    : 'text-[#6E6E73] hover:text-[#1E2024]'
                 }`}
               >
                 À Secretária
@@ -1487,6 +1502,7 @@ export const CadastroDocenteVagaSection: React.FC<CadastroDocenteVagaSectionProp
               <button
                 type="button"
                 onClick={() => {
+                  triggerHaptic('selection');
                   const currentDest = (formData.destinatario || '').trim();
                   const nextDest = currentDest.toLowerCase().includes('gabinete')
                     ? currentDest
@@ -1494,65 +1510,80 @@ export const CadastroDocenteVagaSection: React.FC<CadastroDocenteVagaSectionProp
                   handleFieldChange('destinatario', nextDest);
                   handleFieldChange('destinatarioPrep', 'Ao');
                 }}
-                className={`px-3 py-1 rounded-full text-xs font-semibold transition-colors cursor-pointer ${
+                className={`px-3 py-1 rounded-full text-xs font-semibold transition-all active:scale-[0.97] cursor-pointer ${
                   livePreviewRecord.destinatarioPrep === 'Ao'
-                    ? 'bg-white text-[#1F1F1F] shadow-2xs'
-                    : 'text-[#5F6368] hover:text-[#1F1F1F]'
+                    ? 'bg-white text-[#1E2024] shadow-[var(--shadow-soft-pill)]'
+                    : 'text-[#6E6E73] hover:text-[#1E2024]'
                 }`}
               >
                 Ao Gabinete
               </button>
             </div>
 
-            <div className="inline-flex items-center bg-[#F3F5F8] p-1 rounded-full border border-[#E1E3E8]">
+            <div className="inline-flex items-center bg-[#F3F5F8] p-1 rounded-full border border-[#E8E8ED]">
               <button
                 type="button"
-                onClick={() => handleFieldChange('trat', 'Senhor')}
-                className={`px-3 py-1 rounded-full text-xs font-semibold transition-colors cursor-pointer ${
+                onClick={() => {
+                  triggerHaptic('selection');
+                  handleFieldChange('trat', 'Senhor');
+                }}
+                className={`px-3 py-1 rounded-full text-xs font-semibold transition-all active:scale-[0.97] cursor-pointer ${
                   livePreviewRecord.trat !== 'Senhora'
-                    ? 'bg-white text-[#1F1F1F] shadow-2xs'
-                    : 'text-[#5F6368] hover:text-[#1F1F1F]'
+                    ? 'bg-white text-[#1E2024] shadow-[var(--shadow-soft-pill)]'
+                    : 'text-[#6E6E73] hover:text-[#1E2024]'
                 }`}
               >
                 Senhor
               </button>
               <button
                 type="button"
-                onClick={() => handleFieldChange('trat', 'Senhora')}
-                className={`px-3 py-1 rounded-full text-xs font-semibold transition-colors cursor-pointer ${
+                onClick={() => {
+                  triggerHaptic('selection');
+                  handleFieldChange('trat', 'Senhora');
+                }}
+                className={`px-3 py-1 rounded-full text-xs font-semibold transition-all active:scale-[0.97] cursor-pointer ${
                   livePreviewRecord.trat === 'Senhora'
-                    ? 'bg-white text-[#1F1F1F] shadow-2xs'
-                    : 'text-[#5F6368] hover:text-[#1F1F1F]'
+                    ? 'bg-white text-[#1E2024] shadow-[var(--shadow-soft-pill)]'
+                    : 'text-[#6E6E73] hover:text-[#1E2024]'
                 }`}
               >
                 Senhora
               </button>
             </div>
 
-            <button
-              type="button"
+            <ActionProgressButton
+              variant="primary"
+              size="sm"
+              icon="file_download"
+              actionKey="cadastro-docente-preview-pdf"
               onClick={() => downloadCadastroDocenteVagaPdf(livePreviewRecord)}
-              className="hidden md:inline-flex h-9 px-3.5 rounded-full bg-[#E05A4F] hover:brightness-95 text-white text-xs font-semibold items-center gap-1.5 cursor-pointer"
+              className="hidden md:inline-flex h-9 px-3.5 text-xs"
             >
-              <FileDown className="w-3.5 h-3.5" />
-              <span>Transferir PDF</span>
-            </button>
+              Transferir PDF
+            </ActionProgressButton>
 
             <button
               type="button"
-              onClick={() => printSinglePageA4Clean('cadastro-docente-a4-sheet')}
-              className="hidden md:inline-flex h-9 px-3.5 rounded-full bg-[#F3F5F8] hover:bg-[#E1E3E8] text-[#1F1F1F] text-xs font-semibold items-center gap-1.5 cursor-pointer"
+              onClick={() => {
+                triggerHaptic('selection');
+                printSinglePageA4Clean('cadastro-docente-a4-sheet');
+              }}
+              className="hidden md:inline-flex h-9 px-3.5 rounded-full bg-[#F3F5F8] hover:bg-[#E8E8ED] text-[#1E2024] text-xs font-semibold items-center gap-1.5 transition-all active:scale-[0.97] cursor-pointer"
             >
-              <Printer className="w-3.5 h-3.5" />
+              <SigreIcon name="print" size={14} />
               <span>Imprimir A4</span>
             </button>
           </div>
         </div>
 
-        <div className="flex justify-start sm:justify-center overflow-x-auto w-full bg-[#F3F5F8] p-2.5 sm:p-6 rounded-[20px] border border-[#E1E3E8] print:overflow-visible print:bg-white print:block print:m-0 print:p-0 print:border-0">
+        <A4ScaledPreviewShell
+          orientation="portrait"
+          title="Cadastro Docente / Vaga (A4)"
+          onPrint={() => printSinglePageA4Clean('cadastro-docente-a4-sheet')}
+        >
           <div
             id="cadastro-docente-a4-sheet"
-            className="bg-white w-full min-w-[640px] md:min-w-0 print:min-w-0 max-w-[210mm] min-h-[297mm] p-6 sm:p-10 md:px-[22mm] md:pt-[14mm] md:pb-[14mm] border border-slate-200/90 print:border-0 shadow-xs print:shadow-none text-black mx-auto flex flex-col justify-between"
+            className="bg-white w-[794px] max-w-none min-h-[297mm] p-10 md:px-[22mm] md:pt-[14mm] md:pb-[14mm] border border-[#E8E8ED] print:border-0 print:w-full print:max-w-none shadow-[var(--shadow-soft-card)] print:shadow-none text-black mx-auto flex flex-col justify-between"
             style={{
               fontFamily: "'Times New Roman', Times, serif",
             }}
@@ -1679,7 +1710,7 @@ export const CadastroDocenteVagaSection: React.FC<CadastroDocenteVagaSectionProp
                       </p>
                     </div>
 
-                    {/* 2. QUADRO DO DESTINATÁRIO COM 4 CANTONEIRAS AZUIS EM "L" (À DIREITA) */}
+                    {/* 2. QUADRO DO DESTINATÁRIO COM 4 CANTONEIRAS EM "L" (À DIREITA) */}
                     <div className="flex justify-end mt-5 mb-6">
                       <div
                         className="relative"
@@ -1699,8 +1730,8 @@ export const CadastroDocenteVagaSection: React.FC<CadastroDocenteVagaSectionProp
                         >
                           <polygon
                             points="1,1 22,1 17,6 6,6 6,17 1,22"
-                            fill="#4f81bd"
-                            stroke="#243f60"
+                            fill="#383B42"
+                            stroke="#1E2024"
                             strokeWidth="1.3"
                             strokeLinejoin="round"
                           />
@@ -1714,8 +1745,8 @@ export const CadastroDocenteVagaSection: React.FC<CadastroDocenteVagaSectionProp
                         >
                           <polygon
                             points="23,1 2,1 7,6 18,6 18,17 23,22"
-                            fill="#4f81bd"
-                            stroke="#243f60"
+                            fill="#383B42"
+                            stroke="#1E2024"
                             strokeWidth="1.3"
                             strokeLinejoin="round"
                           />
@@ -1729,8 +1760,8 @@ export const CadastroDocenteVagaSection: React.FC<CadastroDocenteVagaSectionProp
                         >
                           <polygon
                             points="1,23 22,23 17,18 6,18 6,7 1,2"
-                            fill="#4f81bd"
-                            stroke="#243f60"
+                            fill="#383B42"
+                            stroke="#1E2024"
                             strokeWidth="1.3"
                             strokeLinejoin="round"
                           />
@@ -1744,8 +1775,8 @@ export const CadastroDocenteVagaSection: React.FC<CadastroDocenteVagaSectionProp
                         >
                           <polygon
                             points="23,23 2,23 7,18 18,18 18,7 23,2"
-                            fill="#4f81bd"
-                            stroke="#243f60"
+                            fill="#383B42"
+                            stroke="#1E2024"
                             strokeWidth="1.3"
                             strokeLinejoin="round"
                           />
@@ -1789,7 +1820,7 @@ export const CadastroDocenteVagaSection: React.FC<CadastroDocenteVagaSectionProp
                               {notaParts.numeroPreenchido && (
                                 <span
                                   className="a4-nota-numero-azul"
-                                  style={{ color: '#0052cc' }}
+                                  style={{ color: '#1E2024' }}
                                 >
                                   {notaParts.numeroPreenchido}
                                 </span>
@@ -1825,7 +1856,7 @@ export const CadastroDocenteVagaSection: React.FC<CadastroDocenteVagaSectionProp
                         parecer relativos à concessão de vaga apresentados {peloPela}{' '}
                         <strong
                           className="a4-cadastrado-nome"
-                          style={{ color: '#c00000' }}
+                          style={{ color: '#C94237' }}
                         >
                           {livePreviewRecord.nome}
                         </strong>
@@ -1919,7 +1950,7 @@ export const CadastroDocenteVagaSection: React.FC<CadastroDocenteVagaSectionProp
                   <div className="pt-8 mt-8 flex items-end justify-between gap-4">
                     <div
                       className="text-left"
-                      style={{ fontSize: '7.5pt', lineHeight: 1.35, color: '#232529' }}
+                      style={{ fontSize: '7.5pt', lineHeight: 1.35, color: '#1E2024' }}
                     >
                       <p className="m-0 font-bold" style={{ textIndent: 0 }}>
                         Direcção Municipal da Educação {prepDateMun} {munDest}
@@ -1943,14 +1974,14 @@ export const CadastroDocenteVagaSection: React.FC<CadastroDocenteVagaSectionProp
                         aria-hidden="true"
                       >
                         {/* Perna esquerda vermelha do "A" */}
-                        <polygon points="4,38 14,3 22,3 14,38" fill="#d91c24" />
+                        <polygon points="4,38 14,3 22,3 14,38" fill="#C94237" />
                         {/* Perna direita preta do "A" */}
-                        <polygon points="18,3 25,3 34,38 24,38" fill="#111111" />
-                        {/* Faixa amarela inferior e estrela */}
-                        <polygon points="10,27 27,22 25,30 8,34" fill="#f5c400" />
+                        <polygon points="18,3 25,3 34,38 24,38" fill="#1E2024" />
+                        {/* Faixa inferior e estrela */}
+                        <polygon points="10,27 27,22 25,30 8,34" fill="#383B42" />
                         <polygon
                           points="20,16 21.4,19.6 25.2,19.8 22.2,22.1 23.2,25.8 20,23.7 16.8,25.8 17.8,22.1 14.8,19.8 18.6,19.6"
-                          fill="#f5c400"
+                          fill="#383B42"
                         />
                       </svg>
 
@@ -1959,7 +1990,7 @@ export const CadastroDocenteVagaSection: React.FC<CadastroDocenteVagaSectionProp
                           style={{
                             fontSize: '5.5pt',
                             letterSpacing: '0.18em',
-                            color: '#4b5563',
+                            color: '#383B42',
                             fontWeight: 600,
                           }}
                         >
@@ -1970,7 +2001,7 @@ export const CadastroDocenteVagaSection: React.FC<CadastroDocenteVagaSectionProp
                             fontSize: '12.5pt',
                             fontWeight: 800,
                             letterSpacing: '0.03em',
-                            color: '#1f2937',
+                            color: '#1E2024',
                             lineHeight: 1.05,
                           }}
                         >
@@ -1982,20 +2013,20 @@ export const CadastroDocenteVagaSection: React.FC<CadastroDocenteVagaSectionProp
                         style={{
                           width: '1px',
                           height: '26px',
-                          backgroundColor: '#d1d5db',
+                          backgroundColor: '#E8E8ED',
                           margin: '0 4px',
                         }}
                       />
 
                       <div className="leading-tight text-left">
                         <div style={{ fontSize: '8.5pt', fontWeight: 800 }}>
-                          <span style={{ color: '#232529' }}>malanje</span>
-                          <span style={{ color: '#d91c24' }}>.gov.ao</span>
+                          <span style={{ color: '#1E2024' }}>malanje</span>
+                          <span style={{ color: '#C94237' }}>.gov.ao</span>
                         </div>
                         <div
                           style={{
                             fontSize: '4.5pt',
-                            color: '#6b7280',
+                            color: '#6E6E73',
                             lineHeight: 1.15,
                           }}
                         >
@@ -2008,24 +2039,27 @@ export const CadastroDocenteVagaSection: React.FC<CadastroDocenteVagaSectionProp
               );
             })()}
           </div>
-        </div>
+        </A4ScaledPreviewShell>
 
-        <div className="md:hidden no-print sticky bottom-3 z-20 pt-1">
-          <div className="bg-white/95 backdrop-blur-xs rounded-[18px] p-2 border border-[#E1E3E8]">
+        <div className={`md:hidden no-print sticky bottom-3 z-20 pt-1 ${isKeyboardOpen ? 'hidden' : ''}`}>
+          <div className="bg-white/95 backdrop-blur-xs rounded-[18px] p-2 border border-[#E8E8ED] shadow-[var(--shadow-soft-pill)]">
             <NativeActionButtons direction="row">
               <NativeActionButton
                 variant="primary"
                 fullWidth
-                icon={<FileDown className="w-4 h-4" />}
-                onClick={() => downloadCadastroDocenteVagaPdf(livePreviewRecord)}
+                icon={<SigreIcon name="file_download" size={16} />}
+                onClick={() => handleDownloadRowPdf(livePreviewRecord)}
               >
                 Transferir PDF
               </NativeActionButton>
               <NativeActionButton
                 variant="outlined"
                 fullWidth
-                icon={<Printer className="w-4 h-4" />}
-                onClick={() => printSinglePageA4Clean('cadastro-docente-a4-sheet')}
+                icon={<SigreIcon name="print" size={16} />}
+                onClick={() => {
+                  triggerHaptic('selection');
+                  printSinglePageA4Clean('cadastro-docente-a4-sheet');
+                }}
               >
                 Imprimir A4
               </NativeActionButton>
@@ -2038,14 +2072,14 @@ export const CadastroDocenteVagaSection: React.FC<CadastroDocenteVagaSectionProp
       {/* OPÇÃO 3: FORMULÁRIO NO ESTILO DO EXEMPLAR                         */}
       {/* ================================================================= */}
       {subView === 'form' && (
-        <div className="no-print bg-white rounded-[28px] border border-[#E1E3E8] p-4 sm:p-6 md:p-8 border border-[#E1E3E8] space-y-6 sm:space-y-7">
+        <div className="no-print bg-white rounded-[28px] border border-[#E8E8ED] shadow-[var(--shadow-soft-card)] p-4 sm:p-6 md:p-8 space-y-6 sm:space-y-7">
           {/* Duplicate Alert */}
           {duplicateWarning && (
             <div
               role="alert"
-              className="bg-[#F3F5F8] border border-[#E1E3E8] rounded-[20px] p-4 flex items-start gap-3 text-[#1F1F1F]"
+              className="bg-[#F3F5F8] border border-[#E8E8ED] rounded-[20px] p-4 flex items-start gap-3 text-[#1E2024]"
             >
-              <AlertTriangle className="w-5 h-5 text-[#E05A4F] shrink-0 mt-0.5" />
+              <SigreIcon name="warning" size={20} className="text-[#E05A4F] shrink-0 mt-0.5" />
               <div className="text-xs sm:text-sm space-y-1 flex-1">
                 <p className="font-bold">
                   Este docente já possui pedido registado ({duplicateWarning.id})
@@ -2059,7 +2093,7 @@ export const CadastroDocenteVagaSection: React.FC<CadastroDocenteVagaSectionProp
                   <button
                     type="button"
                     onClick={() => handleEditRecord(duplicateWarning)}
-                    className="px-3.5 py-1.5 bg-[#F3F5F8] hover:bg-[#E1E3E8] text-[#1F1F1F] rounded-full text-xs font-semibold cursor-pointer transition-colors"
+                    className="px-3.5 py-1.5 bg-[#F3F5F8] hover:bg-[#E8E8ED] text-[#1E2024] rounded-full text-xs font-semibold cursor-pointer transition-all active:scale-[0.97]"
                   >
                     Carregar Registo Existente
                   </button>
@@ -2070,7 +2104,7 @@ export const CadastroDocenteVagaSection: React.FC<CadastroDocenteVagaSectionProp
 
           {formData.id && (
             <div className="flex items-center justify-end gap-4">
-              <span className="text-xs font-semibold text-[#1F1F1F]">
+              <span className="px-3 py-1 rounded-full bg-[#F3F5F8] text-xs font-semibold text-[#1E2024]">
                 A editar Ficha N.º {formData.id}
               </span>
             </div>
@@ -2080,17 +2114,17 @@ export const CadastroDocenteVagaSection: React.FC<CadastroDocenteVagaSectionProp
             {/* SECÇÃO 1: Identificação do Docente */}
             <div className="space-y-5">
               <div className="flex items-center gap-3">
-                <h3 className="text-[13px] font-bold text-[#1F1F1F] whitespace-nowrap">
+                <h3 className="text-[13px] font-bold text-[#1E2024] whitespace-nowrap">
                   1. Identificação do Docente
                 </h3>
-                <div className="h-px bg-[#E1E3E8] flex-1" />
+                <div className="h-px bg-[#E8E8ED] flex-1" />
               </div>
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-5">
                 <div>
                   <label
                     htmlFor="f-cdq-trat"
-                    className="block text-[13px] font-semibold text-[#1F1F1F] mb-1.5"
+                    className="block text-[13px] font-semibold text-[#1E2024] mb-1.5"
                   >
                     Tratamento
                   </label>
@@ -2110,7 +2144,7 @@ export const CadastroDocenteVagaSection: React.FC<CadastroDocenteVagaSectionProp
                 <div>
                   <label
                     htmlFor="f-cdq-agente"
-                    className="block text-[13px] font-semibold text-[#1F1F1F] mb-1.5"
+                    className="block text-[13px] font-semibold text-[#1E2024] mb-1.5"
                   >
                     Número de agente
                   </label>
@@ -2128,7 +2162,7 @@ export const CadastroDocenteVagaSection: React.FC<CadastroDocenteVagaSectionProp
                     placeholder="Ex.: 88206815"
                     className={`${pillInputClass(Boolean(errors.agente))} font-mono`}
                   />
-                  <p className="text-[11px] text-[#5F6368] mt-1">
+                  <p className="text-[11px] text-[#6E6E73] mt-1">
                     Entre 6 e 10 algarismos, sem espaços.
                   </p>
                   {errors.agente && (
@@ -2139,7 +2173,7 @@ export const CadastroDocenteVagaSection: React.FC<CadastroDocenteVagaSectionProp
                 <div className="md:col-span-2">
                   <label
                     htmlFor="f-cdq-nome"
-                    className="block text-[13px] font-semibold text-[#1F1F1F] mb-1.5"
+                    className="block text-[13px] font-semibold text-[#1E2024] mb-1.5"
                   >
                     Nome completo
                   </label>
@@ -2161,7 +2195,7 @@ export const CadastroDocenteVagaSection: React.FC<CadastroDocenteVagaSectionProp
                 <div>
                   <label
                     htmlFor="f-cdq-catSel"
-                    className="block text-[13px] font-semibold text-[#1F1F1F] mb-1.5"
+                    className="block text-[13px] font-semibold text-[#1E2024] mb-1.5"
                   >
                     Categoria profissional
                   </label>
@@ -2187,7 +2221,7 @@ export const CadastroDocenteVagaSection: React.FC<CadastroDocenteVagaSectionProp
                 <div>
                   <label
                     htmlFor="f-cdq-grau"
-                    className="block text-[13px] font-semibold text-[#1F1F1F] mb-1.5"
+                    className="block text-[13px] font-semibold text-[#1E2024] mb-1.5"
                   >
                     Grau ou classe
                   </label>
@@ -2223,7 +2257,7 @@ export const CadastroDocenteVagaSection: React.FC<CadastroDocenteVagaSectionProp
                   <div className="md:col-span-2">
                     <label
                       htmlFor="f-cdq-catOutra"
-                      className="block text-[13px] font-semibold text-[#1F1F1F] mb-1.5"
+                      className="block text-[13px] font-semibold text-[#1E2024] mb-1.5"
                     >
                       Qual categoria?
                     </label>
@@ -2247,17 +2281,17 @@ export const CadastroDocenteVagaSection: React.FC<CadastroDocenteVagaSectionProp
             {/* SECÇÃO 2: Colocação Actual */}
             <div className="space-y-5">
               <div className="flex items-center gap-3">
-                <h3 className="text-[13px] font-bold text-[#1F1F1F] whitespace-nowrap">
+                <h3 className="text-[13px] font-bold text-[#1E2024] whitespace-nowrap">
                   2. Colocação Actual
                 </h3>
-                <div className="h-px bg-[#E1E3E8] flex-1" />
+                <div className="h-px bg-[#E8E8ED] flex-1" />
               </div>
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-5">
                 <div className="md:col-span-2">
                   <label
                     htmlFor="f-cdq-instAct"
-                    className="block text-[13px] font-semibold text-[#1F1F1F] mb-1.5"
+                    className="block text-[13px] font-semibold text-[#1E2024] mb-1.5"
                   >
                     Instituição onde trabalha actualmente
                   </label>
@@ -2278,7 +2312,7 @@ export const CadastroDocenteVagaSection: React.FC<CadastroDocenteVagaSectionProp
                 <div>
                   <label
                     htmlFor="f-cdq-munAct"
-                    className="block text-[13px] font-semibold text-[#1F1F1F] mb-1.5"
+                    className="block text-[13px] font-semibold text-[#1E2024] mb-1.5"
                   >
                     Município actual
                   </label>
@@ -2302,17 +2336,17 @@ export const CadastroDocenteVagaSection: React.FC<CadastroDocenteVagaSectionProp
             {/* SECÇÃO 3: Vaga Pretendida */}
             <div className="space-y-5">
               <div className="flex items-center gap-3">
-                <h3 className="text-[13px] font-bold text-[#1F1F1F] whitespace-nowrap">
+                <h3 className="text-[13px] font-bold text-[#1E2024] whitespace-nowrap">
                   3. Vaga Pretendida
                 </h3>
-                <div className="h-px bg-[#E1E3E8] flex-1" />
+                <div className="h-px bg-[#E8E8ED] flex-1" />
               </div>
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-5">
                 <div>
                   <label
                     htmlFor="f-cdq-munDest"
-                    className="block text-[13px] font-semibold text-[#1F1F1F] mb-1.5"
+                    className="block text-[13px] font-semibold text-[#1E2024] mb-1.5"
                   >
                     Município onde pretende trabalhar
                   </label>
@@ -2335,13 +2369,13 @@ export const CadastroDocenteVagaSection: React.FC<CadastroDocenteVagaSectionProp
                   <div className="flex items-center justify-between mb-1.5">
                     <label
                       htmlFor="f-cdq-escola"
-                      className="block text-[13px] font-semibold text-[#1F1F1F]"
+                      className="block text-[13px] font-semibold text-[#1E2024]"
                     >
                       Escola com vaga pretendida
                     </label>
                     {isExactRegisteredSchool && (
-                      <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#1F1F1F] bg-[#F3F5F8] border border-[#E1E3E8] px-2.5 py-0.5 rounded-full">
-                        <Check className="w-3 h-3 text-[#E05A4F]" />
+                      <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#1E2024] bg-[#F3F5F8] border border-[#E8E8ED] px-2.5 py-0.5 rounded-full">
+                        <SigreIcon name="check" size={12} className="text-[#E05A4F]" />
                         Escola registada na rede
                       </span>
                     )}
@@ -2349,7 +2383,7 @@ export const CadastroDocenteVagaSection: React.FC<CadastroDocenteVagaSectionProp
 
                   <div ref={schoolDropdownRef} className="relative">
                     <div className="relative flex items-center">
-                      <School className="w-4 h-4 text-[#5F6368] absolute left-4 pointer-events-none" />
+                      <SigreIcon name="school" size={16} className="text-[#6E6E73] absolute left-4 pointer-events-none" />
                       <input
                         id="f-cdq-escola"
                         type="text"
@@ -2369,23 +2403,29 @@ export const CadastroDocenteVagaSection: React.FC<CadastroDocenteVagaSectionProp
                           <button
                             type="button"
                             onClick={() => {
+                              triggerHaptic('selection');
                               handleFieldChange('escola', '');
                               setShowSchoolSuggestions(true);
                             }}
-                            className="p-1.5 text-[#5F6368] hover:text-[#1F1F1F] rounded-full hover:bg-[#F3F5F8] cursor-pointer"
+                            className="p-1.5 text-[#6E6E73] hover:text-[#1E2024] rounded-full hover:bg-[#F3F5F8] transition-all active:scale-[0.97] cursor-pointer"
                             title="Limpar escola"
                           >
-                            <X className="w-3.5 h-3.5" />
+                            <SigreIcon name="close" size={14} />
                           </button>
                         )}
                         <button
                           type="button"
-                          onClick={() => setShowSchoolSuggestions((v) => !v)}
-                          className="p-1.5 text-[#5F6368] hover:text-[#1F1F1F] rounded-full hover:bg-[#F3F5F8] cursor-pointer"
+                          onClick={() => {
+                            triggerHaptic('selection');
+                            setShowSchoolSuggestions((v) => !v);
+                          }}
+                          className="p-1.5 text-[#6E6E73] hover:text-[#1E2024] rounded-full hover:bg-[#F3F5F8] transition-all active:scale-[0.97] cursor-pointer"
                           title="Mostrar lista de escolas"
                         >
-                          <ChevronDown
-                            className={`w-4 h-4 transition-transform ${
+                          <SigreIcon
+                            name="expand_more"
+                            size={16}
+                            className={`transition-transform ${
                               showSchoolSuggestions ? 'rotate-180' : ''
                             }`}
                           />
@@ -2394,19 +2434,20 @@ export const CadastroDocenteVagaSection: React.FC<CadastroDocenteVagaSectionProp
                     </div>
 
                     {showSchoolSuggestions && schoolSuggestions.length > 0 && (
-                      <div className="absolute z-30 mt-1.5 w-full bg-[#FFFFFF] rounded-[20px] border border-[#E1E3E8] border border-[#E1E3E8] max-h-60 overflow-y-auto py-1.5">
+                      <div className="absolute z-30 mt-1.5 w-full bg-[#FFFFFF] rounded-[20px] border border-[#E8E8ED] shadow-[var(--shadow-soft-modal)] max-h-60 overflow-y-auto py-1.5">
                         {schoolSuggestions.map((sc) => (
                           <button
                             key={sc}
                             type="button"
                             onMouseDown={(e) => {
                               e.preventDefault();
+                              triggerHaptic('selection');
                               handleFieldChange('escola', sc);
                               setShowSchoolSuggestions(false);
                             }}
-                            className="w-full px-4 py-2 text-left text-xs sm:text-sm text-[#1F1F1F] hover:bg-[#F3F5F8] flex items-center gap-2.5 cursor-pointer"
+                            className="w-full px-4 py-2 text-left text-xs sm:text-sm text-[#1E2024] hover:bg-[#F3F5F8] flex items-center gap-2.5 cursor-pointer"
                           >
-                            <School className="w-3.5 h-3.5 text-[#5F6368] shrink-0" />
+                            <SigreIcon name="school" size={14} className="text-[#6E6E73] shrink-0" />
                             <span className="truncate">{sc}</span>
                           </button>
                         ))}
@@ -2425,12 +2466,12 @@ export const CadastroDocenteVagaSection: React.FC<CadastroDocenteVagaSectionProp
                     checked={formData.interesse}
                     onChange={(checked) => handleFieldChange('interesse', checked)}
                     label={
-                      <span className="text-xs sm:text-sm text-[#1F1F1F] font-normal">
+                      <span className="text-xs sm:text-sm text-[#1E2024] font-normal">
                         Confirmo que o docente manifesta o interesse em exercer as suas funções no
                         município e na escola indicados acima.
                       </span>
                     }
-                    containerClassName="p-3.5 rounded-[20px] border border-[#E1E3E8] bg-[#F3F5F8]"
+                    containerClassName="p-3.5 rounded-[20px] border border-[#E8E8ED] bg-[#F3F5F8]"
                   />
                   {errors.interesse && (
                     <p className="text-xs text-[#E05A4F] mt-1 font-medium">{errors.interesse}</p>
@@ -2442,17 +2483,17 @@ export const CadastroDocenteVagaSection: React.FC<CadastroDocenteVagaSectionProp
             {/* SECÇÃO 4: Motivo do Pedido */}
             <div className="space-y-5">
               <div className="flex items-center gap-3">
-                <h3 className="text-[13px] font-bold text-[#1F1F1F] whitespace-nowrap">
+                <h3 className="text-[13px] font-bold text-[#1E2024] whitespace-nowrap">
                   4. Motivo do Pedido
                 </h3>
-                <div className="h-px bg-[#E1E3E8] flex-1" />
+                <div className="h-px bg-[#E8E8ED] flex-1" />
               </div>
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-5">
                 <div>
                   <label
                     htmlFor="f-cdq-motivo"
-                    className="block text-[13px] font-semibold text-[#1F1F1F] mb-1.5"
+                    className="block text-[13px] font-semibold text-[#1E2024] mb-1.5"
                   >
                     Natureza do motivo
                   </label>
@@ -2475,18 +2516,18 @@ export const CadastroDocenteVagaSection: React.FC<CadastroDocenteVagaSectionProp
                     checked={formData.proxRes}
                     onChange={(checked) => handleFieldChange('proxRes', checked)}
                     label={
-                      <span className="text-xs sm:text-sm text-[#1F1F1F] font-normal">
+                      <span className="text-xs sm:text-sm text-[#1E2024] font-normal">
                         A escola pretendida fica próxima da residência do docente
                       </span>
                     }
-                    containerClassName="w-full p-3.5 rounded-[20px] border border-[#E1E3E8] bg-[#F3F5F8]"
+                    containerClassName="w-full p-3.5 rounded-[20px] border border-[#E8E8ED] bg-[#F3F5F8]"
                   />
                 </div>
 
                 <div className="md:col-span-2">
                   <label
                     htmlFor="f-cdq-motivoDet"
-                    className="block text-[13px] font-semibold text-[#1F1F1F] mb-1.5"
+                    className="block text-[13px] font-semibold text-[#1E2024] mb-1.5"
                   >
                     Descrição adicional do motivo (opcional)
                   </label>
@@ -2505,20 +2546,20 @@ export const CadastroDocenteVagaSection: React.FC<CadastroDocenteVagaSectionProp
             {/* SECÇÃO 5: Destinatário, Parecer e Emissão da Direcção Municipal */}
             <div className="space-y-5">
               <div className="flex items-center gap-3">
-                <h3 className="text-[13px] font-bold text-[#1F1F1F] whitespace-nowrap">
+                <h3 className="text-[13px] font-bold text-[#1E2024] whitespace-nowrap">
                   5. Destinatário, Parecer e Emissão do Documento
                 </h3>
-                <div className="h-px bg-[#E1E3E8] flex-1" />
+                <div className="h-px bg-[#E8E8ED] flex-1" />
               </div>
 
               {/* Atalhos Rápidos de Destinatário: Pela Secretária (À) vs Pelo Gabinete (Ao) */}
-              <div className="p-4 rounded-[20px] bg-[#F3F5F8] border border-[#E1E3E8] space-y-3">
+              <div className="p-4 rounded-[20px] bg-[#F3F5F8] border border-[#E8E8ED] space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
-                    <p className="text-xs font-bold text-[#1F1F1F] m-0">
+                    <p className="text-xs font-bold text-[#1E2024] m-0">
                       Quadro do Destinatário (Regra Automática: Secretária = &ldquo;À&rdquo;, Gabinete = &ldquo;Ao&rdquo;)
                     </p>
-                    <p className="text-[11px] text-[#5F6368] m-0">
+                    <p className="text-[11px] text-[#6E6E73] m-0">
                       Seleccione abaixo ou edite livremente o órgão destinatário; o vocativo ajusta automaticamente entre &ldquo;À&rdquo; e &ldquo;Ao&rdquo;.
                     </p>
                   </div>
@@ -2526,19 +2567,20 @@ export const CadastroDocenteVagaSection: React.FC<CadastroDocenteVagaSectionProp
                     <button
                       type="button"
                       onClick={() => {
+                        triggerHaptic('selection');
                         handleFieldChange(
                           'destinatario',
                           'Secretária Geral da Administração Municipal'
                         );
                         handleFieldChange('destinatarioPrep', 'À');
                       }}
-                      className={`min-h-[44px] md:min-h-0 h-auto md:h-8 px-3.5 rounded-full text-xs font-semibold border transition-colors cursor-pointer ${
+                      className={`min-h-[44px] md:min-h-0 h-auto md:h-8 px-3.5 rounded-full text-xs font-semibold border transition-all active:scale-[0.97] cursor-pointer ${
                         formData.destinatarioPrep === 'À' &&
                         formData.destinatario
                           .toLowerCase()
                           .includes('secret')
                           ? 'bg-[#E05A4F] text-white border-[#E05A4F]'
-                          : 'bg-white text-[#1F1F1F] border-[#E1E3E8] hover:bg-[#F3F5F8]'
+                          : 'bg-white text-[#1E2024] border-[#E8E8ED] hover:bg-[#F3F5F8]'
                       }`}
                     >
                       Pela Secretária (À)
@@ -2546,19 +2588,20 @@ export const CadastroDocenteVagaSection: React.FC<CadastroDocenteVagaSectionProp
                     <button
                       type="button"
                       onClick={() => {
+                        triggerHaptic('selection');
                         handleFieldChange(
                           'destinatario',
                           'Gabinete Provincial da Educação'
                         );
                         handleFieldChange('destinatarioPrep', 'Ao');
                       }}
-                      className={`min-h-[44px] md:min-h-0 h-auto md:h-8 px-3.5 rounded-full text-xs font-semibold border transition-colors cursor-pointer ${
+                      className={`min-h-[44px] md:min-h-0 h-auto md:h-8 px-3.5 rounded-full text-xs font-semibold border transition-all active:scale-[0.97] cursor-pointer ${
                         formData.destinatarioPrep === 'Ao' &&
                         formData.destinatario
                           .toLowerCase()
                           .includes('gabinete provincial')
                           ? 'bg-[#E05A4F] text-white border-[#E05A4F]'
-                          : 'bg-white text-[#1F1F1F] border-[#E1E3E8] hover:bg-[#F3F5F8]'
+                          : 'bg-white text-[#1E2024] border-[#E8E8ED] hover:bg-[#F3F5F8]'
                       }`}
                     >
                       Pelo Gabinete Provincial (Ao)
@@ -2566,19 +2609,20 @@ export const CadastroDocenteVagaSection: React.FC<CadastroDocenteVagaSectionProp
                     <button
                       type="button"
                       onClick={() => {
+                        triggerHaptic('selection');
                         handleFieldChange(
                           'destinatario',
                           'Gabinete do Administrador Municipal'
                         );
                         handleFieldChange('destinatarioPrep', 'Ao');
                       }}
-                      className={`min-h-[44px] md:min-h-0 h-auto md:h-8 px-3.5 rounded-full text-xs font-semibold border transition-colors cursor-pointer ${
+                      className={`min-h-[44px] md:min-h-0 h-auto md:h-8 px-3.5 rounded-full text-xs font-semibold border transition-all active:scale-[0.97] cursor-pointer ${
                         formData.destinatarioPrep === 'Ao' &&
                         formData.destinatario
                           .toLowerCase()
                           .includes('administrador')
                           ? 'bg-[#E05A4F] text-white border-[#E05A4F]'
-                          : 'bg-white text-[#1F1F1F] border-[#E1E3E8] hover:bg-[#F3F5F8]'
+                          : 'bg-white text-[#1E2024] border-[#E8E8ED] hover:bg-[#F3F5F8]'
                       }`}
                     >
                       Pelo Gabinete Municipal (Ao)
@@ -2590,7 +2634,7 @@ export const CadastroDocenteVagaSection: React.FC<CadastroDocenteVagaSectionProp
                   <div>
                     <label
                       htmlFor="f-cdq-destinatarioPrep"
-                      className="block text-[13px] font-semibold text-[#1F1F1F] mb-1.5"
+                      className="block text-[13px] font-semibold text-[#1E2024] mb-1.5"
                     >
                       Vocativo (À / Ao)
                     </label>
@@ -2613,7 +2657,7 @@ export const CadastroDocenteVagaSection: React.FC<CadastroDocenteVagaSectionProp
                   <div className="md:col-span-2">
                     <label
                       htmlFor="f-cdq-destinatario"
-                      className="block text-[13px] font-semibold text-[#1F1F1F] mb-1.5"
+                      className="block text-[13px] font-semibold text-[#1E2024] mb-1.5"
                     >
                       Órgão / Entidade Destinatária
                     </label>
@@ -2638,7 +2682,7 @@ export const CadastroDocenteVagaSection: React.FC<CadastroDocenteVagaSectionProp
                   <div>
                     <label
                       htmlFor="f-cdq-destinatarioLocal"
-                      className="block text-[13px] font-semibold text-[#1F1F1F] mb-1.5"
+                      className="block text-[13px] font-semibold text-[#1E2024] mb-1.5"
                     >
                       Localidade no Quadro
                     </label>
@@ -2661,11 +2705,11 @@ export const CadastroDocenteVagaSection: React.FC<CadastroDocenteVagaSectionProp
                   <div className="flex items-center justify-between mb-1.5">
                     <label
                       htmlFor="f-cdq-notaNumero"
-                      className="block text-[13px] font-semibold text-[#1F1F1F]"
+                      className="block text-[13px] font-semibold text-[#1E2024]"
                     >
                       Número da Nota (Nota N.º)
                     </label>
-                    <span className="text-[11px] font-mono font-semibold text-[#1F1F1F] bg-[#F3F5F8] px-2.5 py-0.5 rounded-full">
+                    <span className="text-[11px] font-mono font-semibold text-[#1E2024] bg-[#F3F5F8] px-2.5 py-0.5 rounded-full">
                       {(() => {
                         const notaParts = getNotaHeaderParts(
                           formData.notaNumero,
@@ -2698,7 +2742,7 @@ export const CadastroDocenteVagaSection: React.FC<CadastroDocenteVagaSectionProp
                 <div>
                   <label
                     htmlFor="f-cdq-notaSufixo"
-                    className="block text-[13px] font-semibold text-[#1F1F1F] mb-1.5"
+                    className="block text-[13px] font-semibold text-[#1E2024] mb-1.5"
                   >
                     Referência / Ano da Nota
                   </label>
@@ -2715,7 +2759,7 @@ export const CadastroDocenteVagaSection: React.FC<CadastroDocenteVagaSectionProp
                 <div>
                   <label
                     htmlFor="f-cdq-assunto"
-                    className="block text-[13px] font-semibold text-[#1F1F1F] mb-1.5"
+                    className="block text-[13px] font-semibold text-[#1E2024] mb-1.5"
                   >
                     Assunto do documento
                   </label>
@@ -2732,7 +2776,7 @@ export const CadastroDocenteVagaSection: React.FC<CadastroDocenteVagaSectionProp
                 <div>
                   <label
                     htmlFor="f-cdq-saudacao"
-                    className="block text-[13px] font-semibold text-[#1F1F1F] mb-1.5"
+                    className="block text-[13px] font-semibold text-[#1E2024] mb-1.5"
                   >
                     Saudação inicial
                   </label>
@@ -2749,7 +2793,7 @@ export const CadastroDocenteVagaSection: React.FC<CadastroDocenteVagaSectionProp
                 <div>
                   <label
                     htmlFor="f-cdq-parecer"
-                    className="block text-[13px] font-semibold text-[#1F1F1F] mb-1.5"
+                    className="block text-[13px] font-semibold text-[#1E2024] mb-1.5"
                   >
                     Parecer oficial
                   </label>
@@ -2772,7 +2816,7 @@ export const CadastroDocenteVagaSection: React.FC<CadastroDocenteVagaSectionProp
                 <div>
                   <label
                     htmlFor="f-cdq-dataParecer"
-                    className="block text-[13px] font-semibold text-[#1F1F1F] mb-1.5"
+                    className="block text-[13px] font-semibold text-[#1E2024] mb-1.5"
                   >
                     Data do parecer / emissão
                   </label>
@@ -2787,7 +2831,7 @@ export const CadastroDocenteVagaSection: React.FC<CadastroDocenteVagaSectionProp
                 <div>
                   <label
                     htmlFor="f-cdq-localParecer"
-                    className="block text-[13px] font-semibold text-[#1F1F1F] mb-1.5"
+                    className="block text-[13px] font-semibold text-[#1E2024] mb-1.5"
                   >
                     Local de emissão
                   </label>
@@ -2804,7 +2848,7 @@ export const CadastroDocenteVagaSection: React.FC<CadastroDocenteVagaSectionProp
                 <div>
                   <label
                     htmlFor="f-cdq-cargoDirector"
-                    className="block text-[13px] font-semibold text-[#1F1F1F] mb-1.5"
+                    className="block text-[13px] font-semibold text-[#1E2024] mb-1.5"
                   >
                     Cargo na assinatura
                   </label>
@@ -2821,7 +2865,7 @@ export const CadastroDocenteVagaSection: React.FC<CadastroDocenteVagaSectionProp
                 <div className="md:col-span-2">
                   <label
                     htmlFor="f-cdq-director"
-                    className="block text-[13px] font-semibold text-[#1F1F1F] mb-1.5"
+                    className="block text-[13px] font-semibold text-[#1E2024] mb-1.5"
                   >
                     Nome do Director Municipal da Educação
                   </label>
@@ -2838,7 +2882,7 @@ export const CadastroDocenteVagaSection: React.FC<CadastroDocenteVagaSectionProp
                 <div>
                   <label
                     htmlFor="f-cdq-rodapeEndereco"
-                    className="block text-[13px] font-semibold text-[#1F1F1F] mb-1.5"
+                    className="block text-[13px] font-semibold text-[#1E2024] mb-1.5"
                   >
                     Endereço institucional (rodapé)
                   </label>
@@ -2855,7 +2899,7 @@ export const CadastroDocenteVagaSection: React.FC<CadastroDocenteVagaSectionProp
                 <div>
                   <label
                     htmlFor="f-cdq-rodapeEmail"
-                    className="block text-[13px] font-semibold text-[#1F1F1F] mb-1.5"
+                    className="block text-[13px] font-semibold text-[#1E2024] mb-1.5"
                   >
                     E-mail institucional (rodapé)
                   </label>
@@ -2879,48 +2923,53 @@ export const CadastroDocenteVagaSection: React.FC<CadastroDocenteVagaSectionProp
             {formErrorBanner && (
               <div
                 role="alert"
-                className="bg-[#E05A4F]/10 border border-[#E05A4F]/25 rounded-[16px] p-3.5 text-xs sm:text-sm text-[#E05A4F] font-semibold flex items-center gap-2.5"
+                className="bg-[#FDECEB] border border-[#E05A4F]/25 rounded-[16px] p-3.5 text-xs sm:text-sm text-[#C94237] font-semibold flex items-center gap-2.5"
               >
-                <AlertTriangle className="w-4 h-4 shrink-0" />
+                <SigreIcon name="warning" size={16} className="shrink-0" />
                 <span>{formErrorBanner}</span>
               </div>
             )}
 
             {/* Form Footer Buttons */}
-            <div className="pt-4 border-t border-[#E1E3E8] flex flex-wrap items-center justify-between gap-3">
+            <div className="pt-4 border-t border-[#E8E8ED] flex flex-wrap items-center justify-between gap-3">
               <button
                 type="button"
                 onClick={handleResetForm}
-                className="h-11 px-5 rounded-full border border-[#E1E3E8] bg-white hover:bg-[#F3F5F8] text-xs sm:text-sm font-semibold text-[#1F1F1F] inline-flex items-center gap-2 transition-colors cursor-pointer"
+                className="h-11 px-5 rounded-full border border-[#E8E8ED] bg-white hover:bg-[#F3F5F8] text-xs sm:text-sm font-semibold text-[#1E2024] inline-flex items-center gap-2 transition-all active:scale-[0.97] cursor-pointer"
               >
-                <RotateCcw className="w-4 h-4" />
+                <SigreIcon name="restart_alt" size={16} />
                 <span>Limpar Formulário</span>
               </button>
 
               <div className="flex flex-wrap items-center gap-2.5">
                 <button
                   type="button"
-                  onClick={() => setSubView('preview')}
-                  className="h-11 px-5 rounded-full border border-[#E1E3E8] bg-white hover:bg-[#F3F5F8] text-xs sm:text-sm font-semibold text-[#1F1F1F] inline-flex items-center gap-2 transition-colors cursor-pointer"
+                  onClick={() => {
+                    triggerHaptic('selection');
+                    setSubView('preview');
+                  }}
+                  className="h-11 px-5 rounded-full border border-[#E8E8ED] bg-white hover:bg-[#F3F5F8] text-xs sm:text-sm font-semibold text-[#1E2024] inline-flex items-center gap-2 transition-all active:scale-[0.97] cursor-pointer"
                 >
-                  <Eye className="w-4 h-4" />
+                  <SigreIcon name="visibility" size={16} />
                   <span>Pré-visualizar A4</span>
                 </button>
 
-                <button
-                  type="button"
+                <ActionProgressButton
+                  variant="secondary"
+                  size="md"
+                  icon="file_download"
+                  actionKey="cadastro-docente-form-pdf"
                   onClick={() => downloadCadastroDocenteVagaPdf(livePreviewRecord)}
-                  className="h-11 px-5 rounded-full bg-[#E05A4F] hover:brightness-95 text-white text-xs sm:text-sm font-semibold inline-flex items-center gap-2 transition-all cursor-pointer"
+                  className="h-11 px-5 text-xs sm:text-sm"
                 >
-                  <FileDown className="w-4 h-4" />
-                  <span>Transferir PDF</span>
-                </button>
+                  Transferir PDF
+                </ActionProgressButton>
 
                 <button
                   type="submit"
-                  className="h-11 px-6 rounded-full bg-[#F3F5F8] hover:bg-[#E1E3E8] text-[#1F1F1F] text-xs sm:text-sm font-semibold inline-flex items-center gap-2 transition-colors cursor-pointer"
+                  className="h-11 px-6 rounded-full bg-[#E05A4F] hover:brightness-95 text-white text-xs sm:text-sm font-semibold inline-flex items-center gap-2 shadow-[var(--shadow-soft-cta)] transition-all active:scale-[0.97] cursor-pointer"
                 >
-                  <Check className="w-4 h-4" />
+                  <SigreIcon name="check" size={16} />
                   <span>
                     {formData.id ? 'Actualizar Registo Docente' : 'Guardar Registo Docente'}
                   </span>
@@ -2944,13 +2993,14 @@ export const CadastroDocenteVagaSection: React.FC<CadastroDocenteVagaSectionProp
               <button
                 type="button"
                 onClick={() => setRecordToDelete(null)}
-                className="w-full sm:w-auto h-11 px-4 rounded-full border border-[#E1E3E8] bg-white hover:bg-[#F3F5F8] text-xs sm:text-sm font-semibold text-[#1F1F1F] cursor-pointer transition-colors"
+                className="w-full sm:w-auto h-11 px-4 rounded-full border border-[#E8E8ED] bg-white hover:bg-[#F3F5F8] text-xs sm:text-sm font-semibold text-[#1E2024] cursor-pointer transition-all active:scale-[0.97]"
               >
                 Cancelar
               </button>
               <button
                 type="button"
                 onClick={() => {
+                  triggerHaptic('warning');
                   const target = recordToDelete;
                   setRecordToDelete(null);
                   deleteCadastroDocenteFromFirestore(target.id).catch(() => {});
@@ -2962,7 +3012,7 @@ export const CadastroDocenteVagaSection: React.FC<CadastroDocenteVagaSectionProp
                   }
                   showToast(`Registo de ${target.nome} eliminado.`);
                 }}
-                className="w-full sm:w-auto h-11 px-5 rounded-full bg-[#E05A4F] hover:brightness-95 text-white text-xs sm:text-sm font-semibold cursor-pointer transition-all"
+                className="w-full sm:w-auto h-11 px-5 rounded-full bg-[#E05A4F] hover:brightness-95 text-white text-xs sm:text-sm font-semibold shadow-[var(--shadow-soft-cta)] cursor-pointer transition-all active:scale-[0.97]"
               >
                 Sim, Eliminar
               </button>
@@ -2970,13 +3020,13 @@ export const CadastroDocenteVagaSection: React.FC<CadastroDocenteVagaSectionProp
           }
         >
           <div className="flex items-start gap-3">
-            <div className="w-10 h-10 rounded-full bg-[#E05A4F]/10 flex items-center justify-center text-[#E05A4F] shrink-0">
-              <Trash2 className="w-5 h-5" />
+            <div className="w-10 h-10 rounded-full bg-[#FDECEB] flex items-center justify-center text-[#C94237] shrink-0">
+              <SigreIcon name="delete" size={20} />
             </div>
-            <p className="text-xs sm:text-sm text-[#1F1F1F] leading-relaxed">
+            <p className="text-xs sm:text-sm text-[#1E2024] leading-relaxed">
               Tem a certeza de que pretende eliminar o pedido de vaga de{' '}
-              <strong className="text-[#1F1F1F]">{recordToDelete.nome}</strong> (Agente n.º{' '}
-              <strong className="text-[#1F1F1F]">{recordToDelete.agente}</strong>)?
+              <strong className="text-[#1E2024]">{recordToDelete.nome}</strong> (Agente n.º{' '}
+              <strong className="text-[#1E2024]">{recordToDelete.agente}</strong>)?
             </p>
           </div>
         </ModalShell>

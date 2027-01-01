@@ -1,6 +1,7 @@
 import {
   saveAttendanceToFirestore,
   saveBatchAttendanceToFirestore,
+  deleteAttendanceFromFirestore,
 } from './firestoreSync';
 
 export interface StudentAttendanceRecord {
@@ -180,6 +181,29 @@ export function saveBatchStudentAttendance(records: StudentAttendanceRecord[]): 
   return updated;
 }
 
+/**
+ * Reverte registos de assiduidade de alunos dentro da janela de segurança ("Desfazer").
+ */
+export function revertStudentAttendanceRecords(
+  studentIds: string[],
+  date: string
+): StudentAttendanceRecord[] {
+  const idSet = new Set(studentIds.filter(Boolean));
+  if (idSet.size === 0 || !date) return getStoredStudentAttendance();
+  const current = getStoredStudentAttendance();
+  const updated = current.filter((r) => !(r.date === date && idSet.has(r.studentId)));
+  try {
+    localStorage.setItem(STUDENT_ATTENDANCE_STORAGE_KEY, JSON.stringify(updated));
+    idSet.forEach((studentId) => {
+      void deleteAttendanceFromFirestore(studentId, date, 'student').catch(() => {});
+    });
+    emitAttendanceUpdated('student');
+  } catch (err) {
+    console.warn('Erro ao reverter presença de alunos:', err);
+  }
+  return updated;
+}
+
 export function getStoredTeacherAttendance(): TeacherAttendanceRecord[] {
   if (typeof localStorage === 'undefined') return [];
   try {
@@ -276,6 +300,29 @@ export function saveBatchTeacherAttendance(records: TeacherAttendanceRecord[]): 
     emitAttendanceUpdated('teacher');
   } catch (err) {
     console.warn('Erro ao persistir lote de presenças de professores:', err);
+  }
+  return updated;
+}
+
+/**
+ * Reverte registos de assiduidade docente dentro da janela de segurança ("Desfazer").
+ */
+export function revertTeacherAttendanceRecords(
+  teacherIds: string[],
+  date: string
+): TeacherAttendanceRecord[] {
+  const idSet = new Set(teacherIds.filter(Boolean));
+  if (idSet.size === 0 || !date) return getStoredTeacherAttendance();
+  const current = getStoredTeacherAttendance();
+  const updated = current.filter((r) => !(r.date === date && idSet.has(r.teacherId)));
+  try {
+    localStorage.setItem(TEACHER_ATTENDANCE_STORAGE_KEY, JSON.stringify(updated));
+    idSet.forEach((teacherId) => {
+      void deleteAttendanceFromFirestore(teacherId, date, 'teacher').catch(() => {});
+    });
+    emitAttendanceUpdated('teacher');
+  } catch (err) {
+    console.warn('Erro ao reverter presença de docentes:', err);
   }
   return updated;
 }

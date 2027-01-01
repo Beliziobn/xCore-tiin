@@ -80,7 +80,7 @@ export const SigreCheckbox: React.FC<SigreCheckboxProps> = ({
         // Borda base que transiciona suavemente ao seleccionar / deseleccionar
         'border transition-[border-color,background-color,box-shadow,transform] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)]',
         checked
-          ? 'border-[#E05A4F] bg-[#FFFFFF] shadow-[0_2px_8px_rgba(247,81,66,0.22)]'
+          ? 'border-[#E05A4F] bg-[#FFFFFF] shadow-[0_2px_8px_rgba(224, 90, 79,0.22)]'
           : 'border-[#232529]/22 bg-[#FFFFFF] group-hover/sigre-cb:border-[#232529]/45 group-hover/sigre-cb:bg-[#F8F9FA]',
         // Micro-reacção física ao clicar
         'group-active/sigre-cb:scale-[0.86]',
@@ -210,7 +210,7 @@ export const SigreCheckbox: React.FC<SigreCheckboxProps> = ({
       className={cn(
         'group/sigre-cb flex items-center gap-3 rounded-[14px] px-3.5 py-3 select-none cursor-pointer border transition-[background-color,border-color,box-shadow,transform] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)]',
         checked
-          ? 'bg-[#E05A4F]/[0.045] border-[#E05A4F]/28 shadow-[0_2px_10px_rgba(247,81,66,0.08)]'
+          ? 'bg-[#E05A4F]/[0.045] border-[#E05A4F]/28 shadow-[0_2px_10px_rgba(224, 90, 79,0.08)]'
           : 'bg-[#F3F5F8]/75 border-transparent hover:bg-[#E8E8ED]/70 hover:border-[#232529]/10',
         disabled && 'cursor-not-allowed opacity-60 pointer-events-none',
         containerClassName,

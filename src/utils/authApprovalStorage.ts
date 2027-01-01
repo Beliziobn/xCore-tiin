@@ -11,7 +11,13 @@ import { getLoadedCanonicalSeedSync } from './canonicalSeedLoader';
 import { buildSigreAuthHeaders } from './authHeaders';
 import { directorTeachersData } from '../data/directorData';
 import { saveApplicationToFirestore, fetchApplicationsFromFirestoreWithStatus, fetchApplicationsByStatusPage, fetchCollectionCount, fetchDashboardStats, type CloudPageCursor, type FirestorePageResult, PAGINATION_PAGE_SIZE, deleteApplicationFromFirestore, clearApprovedApplicationsFromFirestore, subscribeToApplications, saveSchoolToFirestore, saveTeacherToFirestore, saveDirectorToFirestore, saveDmeStaffToFirestore, saveStaffToFirestore, saveUserToFirestore, deleteUserFromFirestore, deleteTeacherFromFirestore, deleteDirectorFromFirestore, deleteDmeStaffFromFirestore, deleteStaffFromFirestore, isBannedSchoolOrEntity, isEntityTombstoned, removeEntityTombstone } from './firestoreSync';
-import { encodePasswordVerifier, deleteUserCredentials } from './passwordService';
+import {
+  encodePasswordVerifier,
+  deleteUserCredentials,
+  getUserPassword,
+  cachePasswordVerifierLocally,
+} from './passwordService';
+import { getSupabaseClient, isSupabaseConfigured, isSupabaseFirebaseJwtEnabled } from '../supabase';
 import { isExpressApiAvailable, checkExpressApiResponse } from './apiAvailability';
 import { isPlaceholderSchoolName, resolveCanonicalSchool } from './schoolMatcher';
 import { postSigreBroadcast } from './realtimeBroadcast';
@@ -2733,6 +2739,43 @@ export function approveApplication(
  * (applications, users, and role collections across ALL devices) and /api/network/applications
  * BEFORE returning, eliminating any race condition where an approved user still lands on 'pendente'.
  */
+async function callApproveUserAccountRpc(params: {
+  targetUserId?: string;
+  decision: 'aprovado' | 'rejeitado';
+  role?: string | null;
+}): Promise<{ ok: boolean; skipped?: boolean; error?: string }> {
+  const targetUserId = String(params.targetUserId || '').trim();
+  if (!targetUserId) return { ok: false, skipped: true };
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    return { ok: false, skipped: true };
+  }
+  if (!isSupabaseConfigured() || !isSupabaseFirebaseJwtEnabled()) {
+    return { ok: false, skipped: true };
+  }
+  const client = getSupabaseClient();
+  if (!client) return { ok: false, skipped: true };
+
+  try {
+    const { error } = await client.rpc('sigre_approve_user_account', {
+      p_target_user_id: targetUserId,
+      p_decision: params.decision,
+      p_role: params.role ? String(params.role).trim().toLowerCase() : null,
+    });
+    if (error) {
+      const code = String((error as any)?.code || '');
+      const msg = String(error.message || '');
+      // Fallback seguro apenas se a RPC ainda não existir no ambiente local/dev
+      if (code === 'PGRST202' || code === '42883' || msg.includes('Could not find the function')) {
+        return { ok: false, skipped: true };
+      }
+      return { ok: false, error: msg };
+    }
+    return { ok: true };
+  } catch (err: any) {
+    return { ok: false, error: err?.message || 'Falha ao invocar sigre_approve_user_account.' };
+  }
+}
+
 export async function approveApplicationAsync(
   applicationId: string,
   approverName: string = 'Administrador Sigre',
@@ -2746,6 +2789,21 @@ export async function approveApplicationAsync(
   const updatedApp = res.app;
   const activatedUser = res.activatedUser;
   const roleSyncPromises = res.roleSyncPromises || [];
+
+  const targetUserId = activatedUser?.id || updatedApp.userId;
+  const assignedRole =
+    complementaryData?.assignedSchoolRole ||
+    complementaryData?.assignedAdminRole ||
+    activatedUser?.role ||
+    updatedApp.type;
+  const rpcResult = await callApproveUserAccountRpc({
+    targetUserId,
+    decision: 'aprovado',
+    role: assignedRole,
+  });
+  if (!rpcResult.ok && !rpcResult.skipped) {
+    console.warn('[SIGRE Security] RPC sigre_approve_user_account recusou aprovação:', rpcResult.error);
+  }
 
   const postToServer = async () => {
     if (!isExpressApiAvailable()) return;
@@ -3037,6 +3095,14 @@ export async function rejectApplicationAsync(
   const updatedApp = res.app;
   const deactivatedUser = res.deactivatedUser;
   const roleSyncPromises = res.roleSyncPromises || [];
+  const rpcResult = await callApproveUserAccountRpc({
+    targetUserId: deactivatedUser?.id || updatedApp.userId,
+    decision: 'rejeitado',
+    role: deactivatedUser?.role || updatedApp.type,
+  });
+  if (!rpcResult.ok && !rpcResult.skipped) {
+    console.warn('[SIGRE Security] RPC sigre_approve_user_account recusou rejeição:', rpcResult.error);
+  }
   await Promise.allSettled([
     Promise.race([
       saveApplicationToFirestore(updatedApp).then((ok) => {
@@ -4634,22 +4700,20 @@ export function syncUpdatedUserProfileAcrossSystem(
     ...(updates.autoApplySignatureOnPdf !== undefined ? { autoApplySignatureOnPdf: updates.autoApplySignatureOnPdf } : {}),
   };
 
-  // 1. If email changed, migrate stored password and recompute passwordVerifier
+  // 1. If email changed, migrate in-memory cached verifier (never persists password map in localStorage)
   let newVerifier: string | undefined;
   try {
-    const rawPasswords = localStorage.getItem('ucore_user_passwords');
-    if (rawPasswords) {
-      const pwMap = JSON.parse(rawPasswords);
-      const existingPw = pwMap[oldEmail] || pwMap[normNewEmail];
-      if (existingPw && typeof existingPw === 'string') {
-        if (oldEmail && oldEmail !== normNewEmail) {
-          delete pwMap[oldEmail];
-        }
-        pwMap[normNewEmail] = existingPw;
-        localStorage.setItem('ucore_user_passwords', JSON.stringify(pwMap));
-        if (!existingPw.startsWith('v2_')) {
-          newVerifier = encodePasswordVerifier(normNewEmail, existingPw);
-        }
+    const existingPw = getUserPassword(oldEmail) || getUserPassword(normNewEmail);
+    if (existingPw && typeof existingPw === 'string') {
+      if (oldEmail && oldEmail !== normNewEmail) {
+        deleteUserCredentials(oldEmail);
+      }
+      if (existingPw.startsWith('v3_') || existingPw.startsWith('v2_')) {
+        cachePasswordVerifierLocally(normNewEmail, existingPw);
+        newVerifier = existingPw;
+      } else {
+        newVerifier = encodePasswordVerifier(normNewEmail, existingPw);
+        cachePasswordVerifierLocally(normNewEmail, newVerifier);
       }
     }
   } catch {}
@@ -5261,16 +5325,11 @@ export async function assignUserCargoAsync(
       ? 'funcionario'
       : 'diretor';
 
-  // Compute optional passwordVerifier if passwordPlain provided
+  // Compute optional passwordVerifier if passwordPlain provided (cached in memory only)
   let passwordVerifier: string | undefined;
   if (params.passwordPlain && params.passwordPlain.length >= 6 && normEmail) {
     passwordVerifier = encodePasswordVerifier(normEmail, params.passwordPlain);
-    try {
-      const rawPw = localStorage.getItem('ucore_user_passwords');
-      const pwMap = rawPw ? JSON.parse(rawPw) : {};
-      pwMap[normEmail] = passwordVerifier;
-      localStorage.setItem('ucore_user_passwords', JSON.stringify(pwMap));
-    } catch {}
+    cachePasswordVerifierLocally(normEmail, passwordVerifier);
   }
 
   // Locate existing user & application to preserve identity details

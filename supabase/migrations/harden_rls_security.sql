@@ -17,7 +17,7 @@
 -- FASE A — ENDURECIMENTO IMEDIATO (SEM QUEBRAR O LOGIN ATUAL)
 -- ----------------------------------------------------------------------------
 
--- A.1. Garantir função de validação segura de escolas (bloqueia SVG com script)
+-- A.1. Garantir função de validação segura de escolas (bloqueia SVG com script e handlers inline)
 CREATE OR REPLACE FUNCTION public.sigre_safe_school_payload(payload jsonb)
 RETURNS boolean
 LANGUAGE sql
@@ -36,25 +36,53 @@ AS $$
       OR (
         jsonb_typeof(payload -> 'logoSvg') = 'string'
         AND length(payload ->> 'logoSvg') <= 32768
-        AND (payload ->> 'logoSvg') !~* '(<script|<foreignObject|<iframe|javascript:)'
+        AND (payload ->> 'logoSvg') !~* '(<script|<foreignObject|<iframe|javascript:|on[a-z]+\s*=)'
       )
     );
 $$;
 
--- A.2. Função helper para identificar administradores via JWT Firebase/Supabase
+-- A.2. Função helper para identificar administradores via tabela `public.admins` + JWT verificado
 CREATE OR REPLACE FUNCTION public.sigre_is_verified_admin()
 RETURNS boolean
-LANGUAGE sql
+LANGUAGE plpgsql
 STABLE
+SECURITY DEFINER
+SET search_path = public
 AS $$
-  SELECT auth.role() = 'service_role'
-    OR (
-      auth.role() = 'authenticated'
-      AND lower(coalesce(auth.jwt() ->> 'email', '')) IN (
-        'dmedoquessua@gmail.com'
-      )
-      AND coalesce((auth.jwt() ->> 'email_verified')::boolean, false) = true
+DECLARE
+  v_email text;
+  v_uid text;
+BEGIN
+  IF auth.role() = 'service_role' THEN
+    RETURN TRUE;
+  END IF;
+
+  IF auth.role() <> 'authenticated' THEN
+    RETURN FALSE;
+  END IF;
+
+  IF coalesce((auth.jwt() ->> 'email_verified')::boolean, false) <> true THEN
+    RETURN FALSE;
+  END IF;
+
+  v_email := nullif(lower(trim(coalesce(auth.jwt() ->> 'email', ''))), '');
+  v_uid := nullif(trim(coalesce(auth.jwt() ->> 'sub', auth.jwt() ->> 'user_id', '')), '');
+
+  IF v_email IS NULL THEN
+    RETURN FALSE;
+  END IF;
+
+  IF to_regclass('public.admins') IS NOT NULL THEN
+    RETURN EXISTS (
+      SELECT 1
+      FROM public.admins a
+      WHERE (v_uid IS NOT NULL AND a.id = v_uid)
+         OR lower(coalesce(a.email, a.data ->> 'email', '')) = v_email
     );
+  END IF;
+
+  RETURN FALSE;
+END;
 $$;
 
 -- A.3. Imutabilidade estrita de registos de auditoria e backups (sem UPDATE/DELETE)
@@ -121,82 +149,20 @@ DROP POLICY IF EXISTS sigre_global_delete_system_health ON public.system_health;
 NOTIFY pgrst, 'reload schema';
 
 -- ----------------------------------------------------------------------------
--- FASE B — BLOQUEIO TOTAL POR JWT (ATIVAR APÓS LIGAR FIREBASE THIRD-PARTY AUTH)
+-- FASE B — BLOQUEIO TOTAL MULTI-ESCOLA POR JWT (SUBSTITUÍDO POR 20270101)
 -- ----------------------------------------------------------------------------
--- PASSOS ANTES DE DESCOMENTAR:
---   1. No painel do Supabase: Authentication -> Third-Party Auth -> Add Provider -> Firebase
---      Informe o Firebase Project ID: sigre-7b309
---   2. Nas variáveis de ambiente (AI Studio Secrets + Cloudflare):
+-- ATENÇÃO: NÃO utilize o antigo bloco genérico `auth.role() = 'authenticated'`
+-- sem isolamento por `school_id`, pois não impede fuga de dados entre escolas.
+--
+-- Para activar a blindagem completa (revogação total de `anon`, RLS multi-escola,
+-- triggers de protecção de privilégios em `users`, RPC `sigre_approve_user_account`,
+-- escala legal 0..20 sem NaN, imutabilidade de pautas homologadas, auditoria
+-- append-only, chat sem bypass e buckets privados `chat-media`/`sigre-uploads`):
+--   1. No Supabase Dashboard: Authentication -> Third-Party Auth -> Firebase
+--      (Project ID: sigre-7b309)
+--   2. Defina no ambiente:
 --      VITE_SUPABASE_FIREBASE_AUTH=true
---   3. Garanta que todos os utilizadores fazem login com Firebase Auth (Google ou Email/Senha).
---   4. Só então descomente e execute o bloco DO $$ abaixo no SQL Editor:
-/*
-DO $$
-DECLARE
-  tbl text;
-  auth_tables text[] := ARRAY[
-    'schools', 'directors', 'dme_staff', 'staff', 'teachers', 'students',
-    'users', 'applications', 'homologacoes', 'quick_requests', 'efectividade',
-    'declaracao_servico', 'grades', 'notas_alunos', 'mini_pautas_trimestrais',
-    'mini_pautas_disciplinas', 'pautas_finais', 'attendance', 'student_attendance',
-    'teacher_attendance', 'attendance_notes', 'announcements', 'rooms', 'classes',
-    'periodos', 'turmas', 'chat_channels', 'chat_messages', 'guias_ferias',
-    'guias_colocacao', 'fichas_avaliacao', 'cadastro_docente',
-    'tombstones', 'stats', 'meetings', 'meeting_participants',
-    'meeting_signals', 'meeting_chat', 'notificacoes_operacionais',
-    'rag_documents', 'system_health'
-  ];
-  admin_only_delete text[] := ARRAY[
-    'schools', 'directors', 'dme_staff', 'staff', 'teachers', 'students',
-    'users', 'efectividade', 'declaracao_servico', 'guias_ferias',
-    'guias_colocacao', 'fichas_avaliacao', 'cadastro_docente'
-  ];
-BEGIN
-  FOREACH tbl IN ARRAY auth_tables
-  LOOP
-    IF to_regclass('public.' || tbl) IS NULL THEN
-      CONTINUE;
-    END IF;
-    EXECUTE format('REVOKE ALL ON TABLE public.%I FROM anon;', tbl);
-    EXECUTE format('DROP POLICY IF EXISTS sigre_global_select_%I ON public.%I;', tbl, tbl);
-    EXECUTE format('DROP POLICY IF EXISTS sigre_global_insert_%I ON public.%I;', tbl, tbl);
-    EXECUTE format('DROP POLICY IF EXISTS sigre_global_update_%I ON public.%I;', tbl, tbl);
-    EXECUTE format('DROP POLICY IF EXISTS sigre_global_delete_%I ON public.%I;', tbl, tbl);
+--   3. Execute integralmente:
+--      supabase/migrations/20270101_security_lockdown.sql
+-- ----------------------------------------------------------------------------
 
-    EXECUTE format(
-      'CREATE POLICY sigre_global_select_%I ON public.%I FOR SELECT USING (auth.role() = ''authenticated'' AND public.sigre_valid_id(id));',
-      tbl, tbl
-    );
-    EXECUTE format(
-      'CREATE POLICY sigre_global_insert_%I ON public.%I FOR INSERT WITH CHECK (auth.role() = ''authenticated'' AND public.sigre_valid_id(id) AND public.sigre_bounded_jsonb(data));',
-      tbl, tbl
-    );
-    EXECUTE format(
-      'CREATE POLICY sigre_global_update_%I ON public.%I FOR UPDATE USING (auth.role() = ''authenticated'' AND public.sigre_valid_id(id)) WITH CHECK (auth.role() = ''authenticated'' AND public.sigre_valid_id(id) AND public.sigre_bounded_jsonb(data));',
-      tbl, tbl
-    );
-    IF tbl = ANY(admin_only_delete) THEN
-      EXECUTE format(
-        'CREATE POLICY sigre_global_delete_%I ON public.%I FOR DELETE USING (public.sigre_is_verified_admin());',
-        tbl, tbl
-      );
-    ELSIF tbl NOT IN ('stats', 'system_health') THEN
-      EXECUTE format(
-        'CREATE POLICY sigre_global_delete_%I ON public.%I FOR DELETE USING (auth.role() = ''authenticated'' AND public.sigre_valid_id(id));',
-        tbl, tbl
-      );
-    END IF;
-  END LOOP;
-
-  -- Auditoria e Backups: apenas admins verificados podem ler; ninguém pode apagar/alterar
-  REVOKE ALL ON TABLE public.audit_logs FROM anon;
-  REVOKE ALL ON TABLE public.backups FROM anon;
-  DROP POLICY IF EXISTS sigre_global_select_audit_logs ON public.audit_logs;
-  DROP POLICY IF EXISTS sigre_global_select_backups ON public.backups;
-  CREATE POLICY sigre_global_select_audit_logs ON public.audit_logs
-    FOR SELECT USING (public.sigre_is_verified_admin());
-  CREATE POLICY sigre_global_select_backups ON public.backups
-    FOR SELECT USING (public.sigre_is_verified_admin());
-END $$;
-NOTIFY pgrst, 'reload schema';
-*/

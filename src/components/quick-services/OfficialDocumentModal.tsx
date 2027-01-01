@@ -1,8 +1,18 @@
 import React, { useRef, useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { SigreIcon } from '../ui/SigreIcon';
+import { ActionProgressButton } from '../ui/SigrePrimitives';
+import { useSaveFeedback } from '../ui/SaveFeedbackProvider';
+import { triggerHaptic } from '../../utils/haptics';
 import { formatDateTimeNoSeconds } from '../ui/ValidatedField';
 import { NativeBottomSheet } from '../mobile-native';
+import { A4ScaledPreviewShell } from '../documents/A4ScaledPreviewShell';
+import {
+  InstitutionalSealCard,
+  generateSigreAuthenticityCode,
+} from '../common/InstitutionalSealCard';
+import { useVisualViewportKeyboard } from '../../hooks/useVisualViewportKeyboard';
+import { getUserFriendlyExportError } from '../../utils/safeDynamicImport';
 import emblemAngolaImg from '../../assets/images/Emblem_of_Angola.svg.webp';
 import directorSignatureImg from '../../assets/images/assinatura_director_black.webp';
 import {
@@ -181,14 +191,22 @@ export const OfficialDocumentModal: React.FC<OfficialDocumentModalProps> = ({
   onEditRequest,
 }) => {
   const printRef = useRef<HTMLDivElement>(null);
+  const { notifySuccess, notifyError } = useSaveFeedback();
+  const { isKeyboardOpen } = useVisualViewportKeyboard();
   const [genderOverride, setGenderOverride] = useState<'M' | 'F' | null>(null);
   const [showQuickEdit, setShowQuickEdit] = useState(false);
   const [viewMode, setViewMode] = useState<'requerimento' | 'emissao'>(initialViewMode);
   const [editableEfectividade, setEditableEfectividade] =
     useState<CadastramentoEfectividadeRecord | null>(null);
+  const [isDownloadingPdf, setIsDownloadingPdf] = useState(false);
+  const [issuedSeal, setIssuedSeal] = useState<{
+    timestampIso: string;
+    authenticityCode: string;
+  } | null>(null);
 
   useEffect(() => {
     setViewMode(initialViewMode);
+    if (!isOpen) setIssuedSeal(null);
   }, [isOpen, request?.id, initialViewMode]);
 
   useEffect(() => {
@@ -229,7 +247,31 @@ export const OfficialDocumentModal: React.FC<OfficialDocumentModalProps> = ({
   };
 
   const handleDownloadPdf = async () => {
-    await downloadQuickServiceDocumentPdf(request, genderOverride);
+    if (isDownloadingPdf || !canPrintOrDownloadCurrentView) return;
+    setIsDownloadingPdf(true);
+    try {
+      await downloadQuickServiceDocumentPdf(request, genderOverride);
+      const timestampIso = new Date().toISOString();
+      const authenticityCode = generateSigreAuthenticityCode({
+        classe: request.serviceType,
+        turma: request.id.slice(-4),
+        schoolName: request.targetSchoolName || 'SIGRE',
+        timestampIso,
+      });
+      setIssuedSeal({ timestampIso, authenticityCode });
+      triggerHaptic('seal');
+      notifySuccess('Documento oficial em PDF transferido com sucesso.');
+    } catch (err) {
+      triggerHaptic('warning');
+      notifyError(
+        getUserFriendlyExportError(
+          err,
+          'Não foi possível gerar o PDF neste momento. Utilize Imprimir A4.'
+        )
+      );
+    } finally {
+      setIsDownloadingPdf(false);
+    }
   };
 
   const details = request.details || {};
@@ -344,7 +386,7 @@ export const OfficialDocumentModal: React.FC<OfficialDocumentModalProps> = ({
           color: #000000;
         }
         #official-modal-print-sheet .a4-cadastrado-nome {
-          color: #c00000 !important;
+          color: #C94237 !important;
           font-weight: 700 !important;
         }
         #official-modal-print-sheet .a4-header-block {
@@ -560,7 +602,7 @@ export const OfficialDocumentModal: React.FC<OfficialDocumentModalProps> = ({
         {/* Top Control Bar (Hidden during print) — Clean Light Header */}
         <div className="px-5 sm:px-6 py-4 bg-white border-b border-[#E8E8ED] flex flex-wrap items-center justify-between gap-3 shrink-0 print:hidden">
           <div className="flex items-center gap-3 min-w-0">
-            <div className="w-10 h-10 rounded-full bg-[#f75142]/10 text-[#f75142] flex items-center justify-center shrink-0">
+            <div className="w-10 h-10 rounded-full bg-[#E05A4F]/10 text-[#E05A4F] flex items-center justify-center shrink-0">
               <SigreIcon name="description" size={20} filled />
             </div>
             <div className="min-w-0">
@@ -657,7 +699,7 @@ export const OfficialDocumentModal: React.FC<OfficialDocumentModalProps> = ({
                 onClick={() => setShowQuickEdit((prev) => !prev)}
                 className={`h-9 px-3.5 rounded-full text-[12px] font-semibold inline-flex items-center gap-1.5 transition-all cursor-pointer ${
                   showQuickEdit
-                    ? 'bg-[#f75142]/10 text-[#f75142]'
+                    ? 'bg-[#E05A4F]/10 text-[#E05A4F]'
                     : 'bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#232529]'
                 }`}
               >
@@ -673,21 +715,23 @@ export const OfficialDocumentModal: React.FC<OfficialDocumentModalProps> = ({
                 className="h-9 px-3.5 bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#232529] rounded-full text-[12px] font-semibold inline-flex items-center gap-1.5 transition-all cursor-pointer"
                 title="Editar informações do formulário e dados do documento"
               >
-                <SigreIcon name="edit" size={15} className="text-[#f75142]" />
+                <SigreIcon name="edit" size={15} className="text-[#E05A4F]" />
                 <span>Editar Pedido</span>
               </button>
             )}
 
-            <button
+            <ActionProgressButton
               type="button"
+              variant="primary"
+              size="sm"
+              actionKey={`official-doc-pdf-${request.id}`}
               disabled={!canPrintOrDownloadCurrentView}
               onClick={handleDownloadPdf}
-              className="h-9 px-4 bg-[#f75142] hover:brightness-95 active:scale-[0.97] disabled:opacity-45 disabled:cursor-not-allowed text-white rounded-full text-[12px] font-semibold inline-flex items-center gap-1.5 transition-all cursor-pointer"
-              title="Transferir documento em PDF (1 página A4)"
-            >
-              <SigreIcon name="download" size={16} />
-              <span>Transferir PDF</span>
-            </button>
+              busy={isDownloadingPdf}
+              label="Transferir PDF"
+              busyLabel="A gerar PDF..."
+              icon={<SigreIcon name="download" size={16} />}
+            />
 
             <button
               type="button"
@@ -733,7 +777,7 @@ export const OfficialDocumentModal: React.FC<OfficialDocumentModalProps> = ({
                 type="text"
                 value={editableEfectividade.nome}
                 onChange={(e) => setEditableEfectividade({ ...editableEfectividade, nome: e.target.value })}
-                className="w-full h-9 max-md:min-h-[48px] max-md:text-[16px] px-3 rounded-[14px] max-md:rounded-[10px] bg-[#F2F2F7] max-md:bg-white border-0 max-md:border max-md:border-[#C4C7C5] text-[#232529] text-xs focus:outline-none focus:ring-2 focus:ring-[#f75142]/25"
+                className="w-full h-9 max-md:min-h-[48px] max-md:text-[16px] px-3 rounded-[14px] max-md:rounded-[10px] bg-[#F2F2F7] max-md:bg-white border-0 max-md:border max-md:border-[#C4C7C5] text-[#232529] text-xs focus:outline-none focus:ring-2 focus:ring-[#E05A4F]/25"
               />
             </div>
             <div>
@@ -742,7 +786,7 @@ export const OfficialDocumentModal: React.FC<OfficialDocumentModalProps> = ({
                 type="text"
                 value={editableEfectividade.pai}
                 onChange={(e) => setEditableEfectividade({ ...editableEfectividade, pai: e.target.value })}
-                className="w-full h-9 max-md:min-h-[48px] max-md:text-[16px] px-3 rounded-[14px] max-md:rounded-[10px] bg-[#F2F2F7] max-md:bg-white border-0 max-md:border max-md:border-[#C4C7C5] text-[#232529] text-xs focus:outline-none focus:ring-2 focus:ring-[#f75142]/25"
+                className="w-full h-9 max-md:min-h-[48px] max-md:text-[16px] px-3 rounded-[14px] max-md:rounded-[10px] bg-[#F2F2F7] max-md:bg-white border-0 max-md:border max-md:border-[#C4C7C5] text-[#232529] text-xs focus:outline-none focus:ring-2 focus:ring-[#E05A4F]/25"
               />
             </div>
             <div>
@@ -751,7 +795,7 @@ export const OfficialDocumentModal: React.FC<OfficialDocumentModalProps> = ({
                 type="text"
                 value={editableEfectividade.mae}
                 onChange={(e) => setEditableEfectividade({ ...editableEfectividade, mae: e.target.value })}
-                className="w-full h-9 max-md:min-h-[48px] max-md:text-[16px] px-3 rounded-[14px] max-md:rounded-[10px] bg-[#F2F2F7] max-md:bg-white border-0 max-md:border max-md:border-[#C4C7C5] text-[#232529] text-xs focus:outline-none focus:ring-2 focus:ring-[#f75142]/25"
+                className="w-full h-9 max-md:min-h-[48px] max-md:text-[16px] px-3 rounded-[14px] max-md:rounded-[10px] bg-[#F2F2F7] max-md:bg-white border-0 max-md:border max-md:border-[#C4C7C5] text-[#232529] text-xs focus:outline-none focus:ring-2 focus:ring-[#E05A4F]/25"
               />
             </div>
             <div>
@@ -761,7 +805,7 @@ export const OfficialDocumentModal: React.FC<OfficialDocumentModalProps> = ({
                   type="text"
                   value={editableEfectividade.naturalidade}
                   onChange={(e) => setEditableEfectividade({ ...editableEfectividade, naturalidade: e.target.value })}
-                  className="w-full h-9 max-md:min-h-[48px] max-md:text-[16px] px-3 rounded-[14px] max-md:rounded-[10px] bg-[#F2F2F7] max-md:bg-white border-0 max-md:border max-md:border-[#C4C7C5] text-[#232529] text-xs focus:outline-none focus:ring-2 focus:ring-[#f75142]/25"
+                  className="w-full h-9 max-md:min-h-[48px] max-md:text-[16px] px-3 rounded-[14px] max-md:rounded-[10px] bg-[#F2F2F7] max-md:bg-white border-0 max-md:border max-md:border-[#C4C7C5] text-[#232529] text-xs focus:outline-none focus:ring-2 focus:ring-[#E05A4F]/25"
                   placeholder="Naturalidade"
                 />
                 <SigreLocationSelect
@@ -790,7 +834,7 @@ export const OfficialDocumentModal: React.FC<OfficialDocumentModalProps> = ({
                   type="text"
                   value={editableEfectividade.bi}
                   onChange={(e) => setEditableEfectividade({ ...editableEfectividade, bi: e.target.value })}
-                  className="w-full h-10 max-md:min-h-[48px] max-md:text-[16px] px-3 rounded-[14px] max-md:rounded-[10px] bg-[#F2F2F7] max-md:bg-white border-0 max-md:border max-md:border-[#C4C7C5] text-[#232529] font-mono text-xs focus:outline-none focus:ring-2 focus:ring-[#f75142]/25"
+                  className="w-full h-10 max-md:min-h-[48px] max-md:text-[16px] px-3 rounded-[14px] max-md:rounded-[10px] bg-[#F2F2F7] max-md:bg-white border-0 max-md:border max-md:border-[#C4C7C5] text-[#232529] font-mono text-xs focus:outline-none focus:ring-2 focus:ring-[#E05A4F]/25"
                 />
                 <SigreDatePicker
                   value={editableEfectividade.biEmissao}
@@ -806,13 +850,13 @@ export const OfficialDocumentModal: React.FC<OfficialDocumentModalProps> = ({
                   type="text"
                   value={editableEfectividade.categoria}
                   onChange={(e) => setEditableEfectividade({ ...editableEfectividade, categoria: e.target.value })}
-                  className="w-full h-9 max-md:min-h-[48px] max-md:text-[16px] px-3 rounded-[14px] max-md:rounded-[10px] bg-[#F2F2F7] max-md:bg-white border-0 max-md:border max-md:border-[#C4C7C5] text-[#232529] text-xs focus:outline-none focus:ring-2 focus:ring-[#f75142]/25"
+                  className="w-full h-9 max-md:min-h-[48px] max-md:text-[16px] px-3 rounded-[14px] max-md:rounded-[10px] bg-[#F2F2F7] max-md:bg-white border-0 max-md:border max-md:border-[#C4C7C5] text-[#232529] text-xs focus:outline-none focus:ring-2 focus:ring-[#E05A4F]/25"
                 />
                 <input
                   type="text"
                   value={editableEfectividade.grau}
                   onChange={(e) => setEditableEfectividade({ ...editableEfectividade, grau: e.target.value })}
-                  className="w-full h-9 max-md:min-h-[48px] max-md:text-[16px] px-3 rounded-[14px] max-md:rounded-[10px] bg-[#F2F2F7] max-md:bg-white border-0 max-md:border max-md:border-[#C4C7C5] text-[#232529] text-xs focus:outline-none focus:ring-2 focus:ring-[#f75142]/25"
+                  className="w-full h-9 max-md:min-h-[48px] max-md:text-[16px] px-3 rounded-[14px] max-md:rounded-[10px] bg-[#F2F2F7] max-md:bg-white border-0 max-md:border max-md:border-[#C4C7C5] text-[#232529] text-xs focus:outline-none focus:ring-2 focus:ring-[#E05A4F]/25"
                 />
               </div>
             </div>
@@ -823,13 +867,13 @@ export const OfficialDocumentModal: React.FC<OfficialDocumentModalProps> = ({
                   type="text"
                   value={editableEfectividade.agente}
                   onChange={(e) => setEditableEfectividade({ ...editableEfectividade, agente: e.target.value })}
-                  className="w-full h-9 max-md:min-h-[48px] max-md:text-[16px] px-3 rounded-[14px] max-md:rounded-[10px] bg-[#F2F2F7] max-md:bg-white border-0 max-md:border max-md:border-[#C4C7C5] text-[#232529] font-mono text-xs focus:outline-none focus:ring-2 focus:ring-[#f75142]/25"
+                  className="w-full h-9 max-md:min-h-[48px] max-md:text-[16px] px-3 rounded-[14px] max-md:rounded-[10px] bg-[#F2F2F7] max-md:bg-white border-0 max-md:border max-md:border-[#C4C7C5] text-[#232529] font-mono text-xs focus:outline-none focus:ring-2 focus:ring-[#E05A4F]/25"
                 />
                 <input
                   type="text"
                   value={editableEfectividade.escola}
                   onChange={(e) => setEditableEfectividade({ ...editableEfectividade, escola: e.target.value })}
-                  className="w-full h-9 max-md:min-h-[48px] max-md:text-[16px] px-3 rounded-[14px] max-md:rounded-[10px] bg-[#F2F2F7] max-md:bg-white border-0 max-md:border max-md:border-[#C4C7C5] text-[#232529] text-xs focus:outline-none focus:ring-2 focus:ring-[#f75142]/25"
+                  className="w-full h-9 max-md:min-h-[48px] max-md:text-[16px] px-3 rounded-[14px] max-md:rounded-[10px] bg-[#F2F2F7] max-md:bg-white border-0 max-md:border max-md:border-[#C4C7C5] text-[#232529] text-xs focus:outline-none focus:ring-2 focus:ring-[#E05A4F]/25"
                 />
               </div>
             </div>
@@ -837,13 +881,48 @@ export const OfficialDocumentModal: React.FC<OfficialDocumentModalProps> = ({
         )}
 
         {/* Document Printable Sheet */}
-        <div className="flex-1 overflow-y-auto overflow-x-auto p-3 sm:p-10 bg-[#F2F2F7] print:bg-white print:p-0 print:overflow-visible">
-          <div
-            id="official-modal-print-sheet"
-            ref={printRef}
-            className="bg-white mx-auto w-full max-w-[210mm] min-h-[297mm] p-6 sm:p-10 md:px-[20mm] md:py-[15mm] border border-[#E8E8ED] print:border-0 outline-none shadow-xs print:p-0 print:shadow-none text-black leading-relaxed"
-            style={{ fontFamily: "'Times New Roman', Times, Georgia, serif" }}
+        <div className="flex-1 overflow-y-auto overflow-x-auto p-2.5 sm:p-6 bg-[#F3F5F8] print:bg-white print:p-0 print:overflow-visible space-y-4">
+          {issuedSeal && (
+            <div className="no-print print:hidden max-w-3xl mx-auto">
+              <InstitutionalSealCard
+                variant="success"
+                badgeLabel="DOCUMENTO OFICIAL EMITIDO"
+                title={viewMode === 'requerimento' ? 'Requerimento Exportado em PDF' : 'Documento Oficial Exportado em PDF'}
+                subtitle={`${targetPersonName} · ${request.targetSchoolName || 'Direcção Municipal'}`}
+                metrics={[
+                  { label: 'Tipo', value: request.serviceType.replace(/_/g, ' '), tone: 'neutral' },
+                  { label: 'Requerente', value: request.requesterName.split(' ')[0] || 'Utente', tone: 'neutral' },
+                ]}
+                signerName={resolveSchoolDirectorName(null, request.targetSchoolName)}
+                signerRole="Direcção Escolar"
+                schoolName={request.targetSchoolName || 'SIGRE · Quêssua'}
+                timestampIso={issuedSeal.timestampIso}
+                authenticityCode={issuedSeal.authenticityCode}
+                primaryAction={{
+                  label: 'Imprimir A4',
+                  icon: 'print',
+                  onClick: handlePrint,
+                }}
+                secondaryAction={{
+                  label: 'Concluir',
+                  icon: 'check',
+                  onClick: onClose,
+                }}
+              />
+            </div>
+          )}
+
+          <A4ScaledPreviewShell
+            orientation="portrait"
+            title={viewMode === 'requerimento' ? 'Requerimento (A4)' : 'Documento Oficial (A4)'}
+            onPrint={handlePrint}
           >
+            <div
+              id="official-modal-print-sheet"
+              ref={printRef}
+              className="bg-white mx-auto w-[794px] max-w-none min-h-[297mm] p-10 md:px-[20mm] md:py-[15mm] border border-[#E8E8ED] print:border-0 print:w-full print:max-w-none outline-none shadow-[var(--shadow-soft-card)] print:p-0 print:shadow-none text-black leading-relaxed"
+              style={{ fontFamily: "'Times New Roman', Times, Georgia, serif" }}
+            >
             {/* ================================================================= */}
             {/* MODO 0A: DOCUMENTO FORMAL DO PEDIDO RECEBIDO (REQUERIMENTO A4)    */}
             {/* ================================================================= */}
@@ -989,9 +1068,9 @@ export const OfficialDocumentModal: React.FC<OfficialDocumentModalProps> = ({
                       <h1 style={{ fontSize: '12pt' }}>REQUERIMENTO OFICIAL DE SERVIÇO SIGRE</h1>
                       <p style={{ fontSize: '10pt', fontWeight: 700, marginTop: '4pt' }}>
                         PROTOCOLO N.º{' '}
-                        <span style={{ color: '#0044cc', fontWeight: 700 }}>{request.protocol}</span>
+                        <span style={{ color: '#1E2024', fontWeight: 700 }}>{request.protocol}</span>
                         {request.status === 'CANCELADO' && (
-                          <span style={{ color: '#c00000', marginLeft: '8pt' }}>
+                          <span style={{ color: '#C94237', marginLeft: '8pt' }}>
                             (PEDIDO CANCELADO PELO REQUERENTE)
                           </span>
                         )}
@@ -1002,14 +1081,14 @@ export const OfficialDocumentModal: React.FC<OfficialDocumentModalProps> = ({
                       <p style={{ fontSize: '10pt', lineHeight: 1.45, marginBottom: '8pt' }}>
                         Excelentíssimo(a) Senhor(a) Responsável da <strong>{recipientEntity}</strong>,
                         o(a) cidadão(ã){' '}
-                        <strong style={{ color: '#c00000' }}>
+                        <strong style={{ color: '#C94237' }}>
                           {details.tratamento ? `${details.tratamento} ` : ''}
                           {request.requesterName}
                         </strong>
                         {details.studentName ? (
                           <>
                             , na qualidade de encarregado(a) / representante do(a) estudante{' '}
-                            <strong style={{ color: '#c00000' }}>{details.studentName}</strong>
+                            <strong style={{ color: '#C94237' }}>{details.studentName}</strong>
                           </>
                         ) : null}
                         , vem mui respeitosamente requerer a V. Ex.ª se digne autorizar a tramitação e emissão do expediente referente a{' '}
@@ -1067,9 +1146,9 @@ export const OfficialDocumentModal: React.FC<OfficialDocumentModalProps> = ({
                                 fontWeight: row.tone ? 700 : 400,
                                 color:
                                   row.tone === 'red'
-                                    ? '#c00000'
+                                    ? '#C94237'
                                     : row.tone === 'blue'
-                                    ? '#0044cc'
+                                    ? '#1E2024'
                                     : '#000000',
                               }}
                             >
@@ -1095,7 +1174,7 @@ export const OfficialDocumentModal: React.FC<OfficialDocumentModalProps> = ({
                       <div>
                         <p style={{ fontWeight: 700, marginBottom: '28pt' }}>O(A) Requerente</p>
                         <div style={{ borderBottom: '1.5px solid #000000', width: '90%', margin: '0 auto 5pt auto', height: '2px' }}></div>
-                        <p style={{ color: '#c00000', fontWeight: 700 }}>{request.requesterName}</p>
+                        <p style={{ color: '#C94237', fontWeight: 700 }}>{request.requesterName}</p>
                       </div>
                       <div>
                         <p style={{ fontWeight: 700, marginBottom: '28pt' }}>
@@ -1127,9 +1206,9 @@ export const OfficialDocumentModal: React.FC<OfficialDocumentModalProps> = ({
                   />
                 </div>
                 <p className="text-sm font-bold uppercase">REPÚBLICA DE ANGOLA, DIRECÇÃO MUNICIPAL DA EDUCAÇÃO DO QUÊSSUA</p>
-                <div className="max-w-xl mx-auto p-6 rounded-2xl border-2 border-red-300 bg-red-50 space-y-2 text-left">
+                <div className="max-w-xl mx-auto p-6 rounded-2xl border border-[#E05A4F]/25 bg-[#FDECEB] space-y-2 text-left">
                   <div className="flex items-center gap-2 text-[#232529] font-bold text-base">
-                    <SigreIcon name="block" size={20} className="text-[#f75142] shrink-0" />
+                    <SigreIcon name="block" size={20} className="text-[#E05A4F] shrink-0" />
                     <span>Emissão de Documento Oficial Bloqueada</span>
                   </div>
                   <p className="text-sm text-[#383B42] leading-relaxed">
@@ -1144,7 +1223,7 @@ export const OfficialDocumentModal: React.FC<OfficialDocumentModalProps> = ({
                     <button
                       type="button"
                       onClick={() => setViewMode('requerimento')}
-                      className="h-9 px-4 bg-[#f75142] hover:brightness-95 text-white text-xs font-semibold rounded-full cursor-pointer print:hidden transition-all"
+                      className="h-9 px-4 bg-[#E05A4F] hover:brightness-95 text-white text-xs font-semibold rounded-full cursor-pointer print:hidden transition-all"
                     >
                       Ver Documento Formal do Pedido (Requerimento)
                     </button>
@@ -1235,7 +1314,7 @@ export const OfficialDocumentModal: React.FC<OfficialDocumentModalProps> = ({
                         Para os devidos efeitos legais e administrativos, a Direcção Municipal da
                         Educação do Quêssua declara, para os fins a que se destina, que{' '}
                         {artigoTratamento}{' '}
-                        <strong className="a4-cadastrado-nome" style={{ color: '#c00000' }}>
+                        <strong className="a4-cadastrado-nome" style={{ color: '#C94237' }}>
                           {rec.nome}
                         </strong>
                         , {filhoFilha} de <strong>{rec.pai}</strong> e de <strong>{rec.mae}</strong>
@@ -1395,7 +1474,7 @@ export const OfficialDocumentModal: React.FC<OfficialDocumentModalProps> = ({
                     <p style={{ lineHeight: 1.75, marginBottom: '18pt' }}>
                       Para os devidos efeitos achados convenientes, declara-se que{' '}
                       {f ? 'a senhora ' : 'o senhor '}
-                      <strong className="a4-cadastrado-nome" style={{ color: '#c00000' }}>{rec.nome}</strong>, {fil}, natural de{' '}
+                      <strong className="a4-cadastrado-nome" style={{ color: '#C94237' }}>{rec.nome}</strong>, {fil}, natural de{' '}
                       {rec.naturalidade}, Província de {rec.provNat}, {f ? 'nascida' : 'nascido'} aos{' '}
                       {fmtDateDeclaracaoServico(rec.nascimento)}, {f ? 'portadora' : 'portador'} do BI nº{' '}
                       <strong>{rec.bi}</strong>, emitido aos {fmtDateDeclaracaoServico(rec.biData)},{' '}
@@ -1542,7 +1621,7 @@ export const OfficialDocumentModal: React.FC<OfficialDocumentModalProps> = ({
                       quem o conhecimento desta competir que segue viagem deste Município em gozo de{' '}
                       <strong>{rec.tipolic}</strong> (<strong>{rec.dias} dias</strong>) referente ao ano
                       económico de <strong>{rec.ano}</strong>, {rec.trat}{' '}
-                      <strong className="a4-cadastrado-nome" style={{ color: '#c00000' }}>{rec.nome}</strong>,{' '}
+                      <strong className="a4-cadastrado-nome" style={{ color: '#C94237' }}>{rec.nome}</strong>,{' '}
                       {rec.cat} {rec.grau}, sob o agente nº <strong>{rec.agente}</strong>, com a função de{' '}
                       <strong>{rec.funcao}</strong>, colocado(a) na <strong>{col}</strong>, a partir do dia{' '}
                       <strong>{iniExtenso}</strong> com término a <strong>{fimExtenso}</strong>.
@@ -1678,7 +1757,7 @@ export const OfficialDocumentModal: React.FC<OfficialDocumentModalProps> = ({
                     <p style={{ lineHeight: 1.5 }}>
                       Por esta Direcção, se faz constar às autoridades a quem o conhecimento desta competir
                       que, segue viagem desta Direcção para <strong>{rec.escola}</strong>, {tratTexto}{' '}
-                      <strong className="a4-cadastrado-nome" style={{ color: '#c00000' }}>{rec.nome}</strong>, com a categoria de{' '}
+                      <strong className="a4-cadastrado-nome" style={{ color: '#C94237' }}>{rec.nome}</strong>, com a categoria de{' '}
                       <strong>{catGrau}</strong>, titular de agente nº <strong>{rec.agente}</strong>, para
                       reiniciar as suas funções de {tratInfo.funcao}.
                     </p>
@@ -1802,7 +1881,7 @@ export const OfficialDocumentModal: React.FC<OfficialDocumentModalProps> = ({
                     <div className="bg-[#FBFBFD] print:bg-white p-3 print:p-0 rounded-xl border border-[#E8E8ED] print:border-0 grid grid-cols-2 sm:grid-cols-4 gap-2">
                       <div>
                         <span className="text-[#6E6E73] print:text-black block">{isFeminino ? 'Aluna:' : 'Aluno:'}</span>
-                        <strong className="a4-cadastrado-nome text-[#c00000]" style={{ color: '#c00000' }}>{details.studentName || 'Nome do Estudante'}</strong>
+                        <strong className="a4-cadastrado-nome text-[#C94237]" style={{ color: '#C94237' }}>{details.studentName || 'Nome do Estudante'}</strong>
                       </div>
                       <div>
                         <span className="text-[#6E6E73] print:text-black block">Classe / Turma:</span>
@@ -1894,7 +1973,7 @@ export const OfficialDocumentModal: React.FC<OfficialDocumentModalProps> = ({
                     <div className="bg-[#FBFBFD] print:bg-white p-3 print:p-0 rounded-xl border border-[#E8E8ED] print:border-0 space-y-1.5">
                       <div>
                         <span className="text-[#6E6E73] print:text-black">{isFeminino ? 'Nome da Aluna:' : 'Nome do Aluno:'}</span>{' '}
-                        <strong className="a4-cadastrado-nome text-[#c00000]" style={{ color: '#c00000' }}>{details.studentName || request.requesterName}</strong>
+                        <strong className="a4-cadastrado-nome text-[#C94237]" style={{ color: '#C94237' }}>{details.studentName || request.requesterName}</strong>
                       </div>
                       <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
                         <div>
@@ -1929,7 +2008,7 @@ export const OfficialDocumentModal: React.FC<OfficialDocumentModalProps> = ({
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                         <div>
                           <span className="text-[#6E6E73] print:text-black">{isFeminino ? 'Aluna:' : 'Aluno:'}</span>{' '}
-                          <strong className="a4-cadastrado-nome text-[#c00000]" style={{ color: '#c00000' }}>{details.studentName || request.requesterName}</strong>
+                          <strong className="a4-cadastrado-nome text-[#C94237]" style={{ color: '#C94237' }}>{details.studentName || request.requesterName}</strong>
                         </div>
                         <div>
                           <span className="text-[#6E6E73] print:text-black">N.º Matrícula / BI:</span>{' '}
@@ -2011,25 +2090,33 @@ export const OfficialDocumentModal: React.FC<OfficialDocumentModalProps> = ({
                 </div>
               </>
             )}
-          </div>
+            </div>
+          </A4ScaledPreviewShell>
         </div>
 
-        {/* Footer Actions (Hidden during print) */}
-        <div className="px-5 sm:px-6 pt-3.5 pb-[calc(14px+env(safe-area-inset-bottom,0px))] md:py-4 bg-[#FBFBFD] border-t border-[#E8E8ED] flex flex-wrap items-center justify-between gap-3 shrink-0 print:hidden">
+        {/* Footer Actions (Hidden during print and while mobile keyboard is open) */}
+        <div
+          className={`px-5 sm:px-6 pt-3.5 pb-[calc(14px+env(safe-area-inset-bottom,0px))] md:py-4 bg-white border-t border-[#E8E8ED] flex flex-wrap items-center justify-between gap-3 shrink-0 print:hidden ${
+            isKeyboardOpen ? 'max-md:hidden' : ''
+          }`}
+        >
           <div className="text-[12.5px] text-[#6E6E73]">
-            Requerente: <strong className="text-[#232529]">{request.requesterName}</strong> ({request.requesterPhone})
+            Requerente: <strong className="text-[#1E2024]">{request.requesterName}</strong> ({request.requesterPhone})
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <button
+            <ActionProgressButton
               type="button"
+              variant="primary"
+              size="sm"
+              actionKey={`official-doc-pdf-footer-${request.id}`}
               disabled={!canPrintOrDownloadCurrentView}
               onClick={handleDownloadPdf}
-              className="h-9 max-md:h-10 px-4 bg-[#f75142] hover:brightness-95 disabled:opacity-45 disabled:cursor-not-allowed text-white text-[12.5px] font-semibold rounded-full inline-flex items-center gap-1.5 cursor-pointer transition-all"
-            >
-              <SigreIcon name="download" size={16} />
-              <span>{viewMode === 'requerimento' ? 'Transferir Requerimento (PDF)' : 'Transferir Declaração (PDF)'}</span>
-            </button>
+              busy={isDownloadingPdf}
+              label={viewMode === 'requerimento' ? 'Transferir Requerimento (PDF)' : 'Transferir Declaração (PDF)'}
+              busyLabel="A gerar PDF..."
+              icon={<SigreIcon name="download" size={16} />}
+            />
 
             <button
               type="button"

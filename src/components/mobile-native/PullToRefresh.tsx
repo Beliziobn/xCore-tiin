@@ -266,7 +266,7 @@ const PullToRefreshIndicator: React.FC<{
     >
       <div className="w-10 h-10 rounded-full bg-white shadow-[0_6px_20px_rgba(31,31,31,0.16)] border border-[#E5E5EA] flex items-center justify-center">
         <svg
-          className={`w-5 h-5 text-[#f75142] ${spinning ? 'animate-spin' : ''}`}
+          className={`w-5 h-5 text-[#E05A4F] ${spinning ? 'animate-spin' : ''}`}
           viewBox="0 0 24 24"
           fill="none"
           style={
@@ -280,7 +280,7 @@ const PullToRefreshIndicator: React.FC<{
             cx="12"
             cy="12"
             r="8.5"
-            stroke="#f75142"
+            stroke="#E05A4F"
             strokeWidth="2.6"
             strokeLinecap="round"
             strokeDasharray="53.4"

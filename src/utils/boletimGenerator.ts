@@ -222,10 +222,10 @@ export function generateBoletimHTML(
     .map(
       (s, idx) => `
       <tr>
-        <td style="padding: 5px 8px; border: 1px solid #cbd5e1; text-align: center; font-size: 11px;">${idx + 1}</td>
-        <td style="padding: 5px 8px; border: 1px solid #cbd5e1; font-size: 11px; font-weight: 600;">${s.nome}</td>
-        <td style="padding: 5px 8px; border: 1px solid #cbd5e1; text-align: center; font-size: 11px;">${s.cargaHoraria}</td>
-        <td style="padding: 5px 8px; border: 1px solid #cbd5e1; text-align: center; font-size: 11px; color: #0284c7; font-weight: 700;">Activa</td>
+        <td style="padding: 5px 8px; border: 1px solid #E8E8ED; text-align: center; font-size: 11px;">${idx + 1}</td>
+        <td style="padding: 5px 8px; border: 1px solid #E8E8ED; font-size: 11px; font-weight: 600;">${s.nome}</td>
+        <td style="padding: 5px 8px; border: 1px solid #E8E8ED; text-align: center; font-size: 11px;">${s.cargaHoraria}</td>
+        <td style="padding: 5px 8px; border: 1px solid #E8E8ED; text-align: center; font-size: 11px; color: #383B42; font-weight: 700;">Activa</td>
       </tr>
     `
     )
@@ -250,8 +250,8 @@ export function generateBoletimHTML(
       font-family: 'Times New Roman', Times, serif;
       margin: 0;
       padding: 16px;
-      color: #0f172a;
-      background-color: #f8fafc;
+      color: #1E2024;
+      background-color: #F3F5F8;
       display: flex;
       justify-content: center;
     }
@@ -260,7 +260,7 @@ export function generateBoletimHTML(
       max-width: 800px;
       background: #ffffff;
       padding: 20px 24px;
-      border: 2px solid #0b3d5c;
+      border: 2px solid #1E2024;
       border-radius: 8px;
       box-shadow: 0 4px 15px rgba(0,0,0,0.06);
     }
@@ -277,7 +277,7 @@ export function generateBoletimHTML(
       margin: 0;
       font-size: 10.5px;
       font-weight: 700;
-      color: #64748b;
+      color: #6E6E73;
       text-transform: uppercase;
       letter-spacing: 0.5px;
     }
@@ -285,21 +285,21 @@ export function generateBoletimHTML(
       margin: 2px 0;
       font-size: 12px;
       font-weight: 700;
-      color: #0b3d5c;
+      color: #1E2024;
       text-transform: uppercase;
     }
     .header-text h2 {
       margin: 2px 0;
       font-size: 14px;
       font-weight: 700;
-      color: #0b3d5c;
+      color: #1E2024;
       text-transform: uppercase;
     }
     .header-badge {
       display: inline-block;
       margin-top: 4px;
       padding: 3px 14px;
-      background: #0b3d5c;
+      background: #1E2024;
       color: #ffffff;
       font-size: 11px;
       font-weight: 700;
@@ -310,8 +310,8 @@ export function generateBoletimHTML(
     .meta-bar {
       display: flex;
       justify-content: space-between;
-      background: #f1f5f9;
-      border: 1px solid #cbd5e1;
+      background: #F3F5F8;
+      border: 1px solid #E8E8ED;
       padding: 5px 10px;
       border-radius: 4px;
       margin: 8px 0 10px 0;
@@ -319,18 +319,18 @@ export function generateBoletimHTML(
       font-weight: 600;
     }
     .meta-bar span strong {
-      color: #0b3d5c;
+      color: #1E2024;
     }
     .section-title {
       font-size: 10.5px;
       font-weight: 700;
       text-transform: uppercase;
-      background: #e2e8f0;
-      color: #0b3d5c;
+      background: #E8E8ED;
+      color: #1E2024;
       padding: 3px 8px;
       margin-top: 8px;
       margin-bottom: 5px;
-      border-left: 4px solid #0891b2;
+      border-left: 4px solid #383B42;
       border-radius: 2px;
     }
     .info-grid {
@@ -346,17 +346,17 @@ export function generateBoletimHTML(
     }
     .info-label {
       font-size: 8.5px;
-      color: #64748b;
+      color: #6E6E73;
       text-transform: uppercase;
       font-weight: 700;
       margin-bottom: 1px;
     }
     .info-value {
       font-weight: 600;
-      color: #0f172a;
-      background: #f8fafc;
+      color: #1E2024;
+      background: #F3F5F8;
       padding: 2.5px 6px;
-      border: 1px solid #e2e8f0;
+      border: 1px solid #E8E8ED;
       border-radius: 3px;
       min-height: 20px;
     }
@@ -366,12 +366,12 @@ export function generateBoletimHTML(
       margin-top: 4px;
     }
     .table-disciplinas th {
-      background: #0b3d5c;
+      background: #1E2024;
       color: #ffffff;
       padding: 5px 8px;
       font-size: 10px;
       text-transform: uppercase;
-      border: 1px solid #0b3d5c;
+      border: 1px solid #1E2024;
     }
     .checklist-container {
       display: grid;
@@ -379,9 +379,9 @@ export function generateBoletimHTML(
       gap: 6px;
       font-size: 10px;
       margin-top: 4px;
-      background: #f8fafc;
+      background: #F3F5F8;
       padding: 5px 8px;
-      border: 1px solid #e2e8f0;
+      border: 1px solid #E8E8ED;
       border-radius: 4px;
     }
     .checklist-item {
@@ -389,12 +389,12 @@ export function generateBoletimHTML(
       align-items: center;
       gap: 4px;
       font-weight: 600;
-      color: #1e293b;
+      color: #1E2024;
     }
     .director-sig-block {
-      border: 1.5px dashed #0b3d5c;
+      border: 1.5px dashed #1E2024;
       border-radius: 6px;
-      background: #f8fafc;
+      background: #F3F5F8;
       padding: 8px 12px;
       margin: 8px 0;
       display: flex;
@@ -405,7 +405,7 @@ export function generateBoletimHTML(
     .director-stamp {
       width: 74px;
       height: 74px;
-      border: 1.5px dashed #0b3d5c;
+      border: 1.5px dashed #1E2024;
       border-radius: 50%;
       display: flex;
       flex-direction: column;
@@ -415,19 +415,19 @@ export function generateBoletimHTML(
       padding: 3px;
       font-size: 6px;
       font-weight: 700;
-      color: #0b3d5c;
+      color: #1E2024;
       text-transform: uppercase;
       line-height: 1.1;
       background: #ffffff;
     }
     .director-seal {
       background: #ffffff;
-      border: 1px solid #a7f3d0;
+      border: 1px solid #F3F5F8;
       border-radius: 6px;
       padding: 6px 8px;
       font-size: 7.5px;
       font-family: monospace;
-      color: #065f46;
+      color: #1E2024;
       max-width: 220px;
     }
     .signatures-block {
@@ -440,18 +440,18 @@ export function generateBoletimHTML(
     }
     .sig-line {
       margin-top: 24px;
-      border-top: 1px dashed #475569;
+      border-top: 1px dashed #383B42;
       padding-top: 3px;
       font-weight: 700;
-      color: #1e293b;
+      color: #1E2024;
     }
     .footer-note {
       text-align: center;
       font-size: 8px;
-      color: #64748b;
+      color: #6E6E73;
       margin-top: 10px;
       padding-top: 4px;
-      border-top: 1px solid #e2e8f0;
+      border-top: 1px solid #E8E8ED;
     }
     @media print {
       body {
@@ -471,7 +471,7 @@ export function generateBoletimHTML(
 </head>
 <body>
   <div class="boletim-container">
-    <div style="display: flex; align-items: center; justify-content: space-between; border-bottom: 2px solid #0b3d5c; padding-bottom: 6px;">
+    <div style="display: flex; align-items: center; justify-content: space-between; border-bottom: 2px solid #1E2024; padding-bottom: 6px;">
       <!-- INSÍGNIA NACIONAL -->
       <div style="width: 70px; text-align: center;">
         <img
@@ -491,10 +491,10 @@ export function generateBoletimHTML(
       <!-- LOGOTIPO DA ESCOLA / FOTO -->
       <div style="width: 70px; text-align: right;">
         <svg width="44" height="44" viewBox="0 0 100 100" fill="none" style="margin-left: auto;">
-          <path d="M50 6L84 20V50C84 72 50 94 50 94C50 94 16 72 16 50V20L50 6Z" fill="#0B3D5C" stroke="#0891B2" stroke-width="3"/>
-          <path d="M50 12L78 24V48C78 66 50 86 50 86C50 86 22 66 22 48V24L50 12Z" fill="#07273C" stroke="#FBBF24" stroke-width="1.5"/>
-          <polygon points="50,26 68,34 50,42 32,34" fill="#38BDF8"/>
-          <circle cx="50" cy="74" r="3" fill="#FBBF24"/>
+          <path d="M50 6L84 20V50C84 72 50 94 50 94C50 94 16 72 16 50V20L50 6Z" fill="#1E2024" stroke="#383B42" stroke-width="3"/>
+          <path d="M50 12L78 24V48C78 66 50 86 50 86C50 86 22 66 22 48V24L50 12Z" fill="#1E2024" stroke="#383B42" stroke-width="1.5"/>
+          <polygon points="50,26 68,34 50,42 32,34" fill="#6E6E73"/>
+          <circle cx="50" cy="74" r="3" fill="#383B42"/>
         </svg>
       </div>
     </div>
@@ -503,7 +503,7 @@ export function generateBoletimHTML(
       <span><strong>N.º DE MATRÍCULA:</strong> ${student.codigoMatricula || 'MAT-2026'}</span>
       <span><strong>ANO LECTIVO:</strong> 2026 / 2027</span>
       <span><strong>EMISSÃO:</strong> ${dataExtensoEmissao}</span>
-      <span><strong>SITUAÇÃO:</strong> <span style="color: #059669; font-weight: 700;">CONFIRMADA</span></span>
+      <span><strong>SITUAÇÃO:</strong> <span style="color: #1E2024; font-weight: 700;">CONFIRMADA</span></span>
     </div>
 
     <!-- 1. Identificação do Aluno -->
@@ -511,7 +511,7 @@ export function generateBoletimHTML(
     <div class="info-grid">
       <div class="info-item" style="grid-column: span 2;">
         <span class="info-label">Nome Completo do Aluno</span>
-        <div class="info-value" style="font-weight: 700; color: #0b3d5c;">${student.nomeCompleto || student.name}</div>
+        <div class="info-value" style="font-weight: 700; color: #1E2024;">${student.nomeCompleto || student.name}</div>
       </div>
       <div class="info-item">
         <span class="info-label">Sexo / Género</span>
@@ -544,7 +544,7 @@ export function generateBoletimHTML(
     <div class="info-grid">
       <div class="info-item">
         <span class="info-label">Classe / Etapa / Módulo</span>
-        <div class="info-value" style="font-weight: 700; color: #0e7490;">${student.classeEtapaModulo || student.classe || '1.ª Classe'}</div>
+        <div class="info-value" style="font-weight: 700; color: #383B42;">${student.classeEtapaModulo || student.classe || '1.ª Classe'}</div>
       </div>
       <div class="info-item">
         <span class="info-label">Turma Atribuída</span>
@@ -628,39 +628,39 @@ export function generateBoletimHTML(
       <!-- Carimbo Oficial Circular -->
       <div class="director-stamp">
         <span style="font-size: 5.5px;">REPÚBLICA DE ANGOLA</span>
-        <span style="font-size: 5px; color: #64748b;">DME, QUÉSSUA</span>
-        <span style="color: #d97706; margin: 1px 0;">★ ★ ★</span>
-        <span style="font-size: 6px; color: #0891b2;">DIRECÇÃO GERAL</span>
+        <span style="font-size: 5px; color: #6E6E73;">DME, QUÉSSUA</span>
+        <span style="color: #383B42; margin: 1px 0;">★ ★ ★</span>
+        <span style="font-size: 6px; color: #383B42;">DIRECÇÃO GERAL</span>
         <span style="font-size: 5px;">HOMOLOGADO</span>
       </div>
 
       <!-- Assinatura Manuscrita Vetorial -->
       <div style="flex: 1; text-align: center;">
-        <span style="font-size: 8.5px; font-weight: 700; text-transform: uppercase; color: #0b3d5c;">
+        <span style="font-size: 8.5px; font-weight: 700; text-transform: uppercase; color: #1E2024;">
           Despacho de Deferimento da Matrícula
         </span>
         <div style="height: 38px; display: flex; align-items: center; justify-content: center; margin: 2px 0;">
           <svg viewBox="0 0 240 60" style="width: 180px; height: 36px;" fill="none">
-            <path d="M15 42C35 25 55 12 75 22C95 32 110 50 130 30C150 10 165 45 185 28C205 11 220 38 230 25" stroke="#1E3A8A" stroke-width="2.4" stroke-linecap="round"/>
-            <path d="M45 48C75 42 120 44 195 40" stroke="#1E3A8A" stroke-width="1.8" stroke-linecap="round"/>
-            <path d="M25 30C30 15 42 8 50 18C58 28 62 48 70 38" stroke="#2563EB" stroke-width="1.6"/>
+            <path d="M15 42C35 25 55 12 75 22C95 32 110 50 130 30C150 10 165 45 185 28C205 11 220 38 230 25" stroke="#1E2024" stroke-width="2.4" stroke-linecap="round"/>
+            <path d="M45 48C75 42 120 44 195 40" stroke="#1E2024" stroke-width="1.8" stroke-linecap="round"/>
+            <path d="M25 30C30 15 42 8 50 18C58 28 62 48 70 38" stroke="#1E2024" stroke-width="1.6"/>
           </svg>
         </div>
-        <div style="border-top: 1.5px solid #334155; padding-top: 2px; max-width: 240px; margin: 0 auto;">
-          <span style="font-size: 10px; font-weight: 700; color: #0f172a; display: block;">${schoolDirectorName}</span>
-          <span style="font-size: 8px; font-weight: 700; color: #475569; text-transform: uppercase;">O Director da Escola</span>
+        <div style="border-top: 1.5px solid #383B42; padding-top: 2px; max-width: 240px; margin: 0 auto;">
+          <span style="font-size: 10px; font-weight: 700; color: #1E2024; display: block;">${schoolDirectorName}</span>
+          <span style="font-size: 8px; font-weight: 700; color: #383B42; text-transform: uppercase;">O Director da Escola</span>
         </div>
       </div>
 
       <!-- Selo Institucional de Verificação -->
       <div class="director-seal">
-        <div style="font-weight: 700; border-bottom: 1px solid #a7f3d0; padding-bottom: 2px; margin-bottom: 3px; display: flex; align-items: center; gap: 4px;">
+        <div style="font-weight: 700; border-bottom: 1px solid #F3F5F8; padding-bottom: 2px; margin-bottom: 3px; display: flex; align-items: center; gap: 4px;">
           <span>🔒 REGISTO OFICIAL VERIFICADO</span>
         </div>
         <div>Sistema: SIGRE, DME Quêssua</div>
         <div>Processo: ${student.codigoMatricula || student.id || 'MAT-2026'}</div>
         <div>Emissão: ${new Date().toLocaleDateString('pt-AO')} ${new Date().toLocaleTimeString('pt-AO', { hour: '2-digit', minute: '2-digit' })}</div>
-        <div style="color: #059669; font-weight: 700; margin-top: 2px;">● DOCUMENTO AUTÊNTICO</div>
+        <div style="color: #1E2024; font-weight: 700; margin-top: 2px;">● DOCUMENTO AUTÊNTICO</div>
       </div>
     </div>
 
@@ -668,17 +668,17 @@ export function generateBoletimHTML(
     <div class="signatures-block">
       <div>
         <div class="sig-line">${guardianDisplayName}</div>
-        <div style="font-size: 8px; color: #64748b; margin-top: 2px;">O(A) Encarregado(a) de Educação</div>
+        <div style="font-size: 8px; color: #6E6E73; margin-top: 2px;">O(A) Encarregado(a) de Educação</div>
       </div>
       <div>
         <div class="sig-line">${schoolDirectorName}</div>
-        <div style="font-size: 8px; color: #64748b; margin-top: 2px;">O(A) Director(a) da Escola</div>
+        <div style="font-size: 8px; color: #6E6E73; margin-top: 2px;">O(A) Director(a) da Escola</div>
       </div>
       <div style="display: flex; flex-direction: column; align-items: center; justify-content: center;">
-        <div style="padding: 4px 6px; border: 1px solid #cbd5e1; background: #f8fafc; border-radius: 4px; font-size: 7.5px; font-mono: monospace; color: #0b3d5c; font-weight: 700; text-align: center;">
+        <div style="padding: 4px 6px; border: 1px solid #E8E8ED; background: #F3F5F8; border-radius: 4px; font-size: 7.5px; font-mono: monospace; color: #1E2024; font-weight: 700; text-align: center;">
           CÓD. VERIFICAÇÃO<br>${(student.codigoMatricula || student.id || 'SIGRE').slice(0, 14).toUpperCase()}
         </div>
-        <span style="font-size: 7px; color: #64748b; margin-top: 2px;">Autenticidade SIGRE</span>
+        <span style="font-size: 7px; color: #6E6E73; margin-top: 2px;">Autenticidade SIGRE</span>
       </div>
     </div>
 
@@ -689,7 +689,7 @@ export function generateBoletimHTML(
   </div>
 
   <div class="no-print" style="position: fixed; bottom: 20px; right: 20px; display: flex; gap: 10px;">
-    <button onclick="window.print()" style="padding: 10px 20px; background: #0b3d5c; color: white; border: none; border-radius: 8px; font-weight: 700; cursor: pointer; font-size: 13px; box-shadow: 0 4px 10px rgba(0,0,0,0.15);">
+    <button onclick="window.print()" style="padding: 10px 20px; background: #1E2024; color: white; border: none; border-radius: 8px; font-weight: 700; cursor: pointer; font-size: 13px; box-shadow: 0 4px 10px rgba(0,0,0,0.15);">
       🖨️ Imprimir Boletim (A4)
     </button>
   </div>
