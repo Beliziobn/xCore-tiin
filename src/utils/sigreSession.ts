@@ -58,13 +58,18 @@ export function setSigreInMemorySession(
   actor?: SigreClientActor | null
 ): void {
   const clean = typeof token === 'string' && token.trim() ? token.trim() : null;
+  const hadActiveToken = Boolean(inMemorySessionToken);
+  const prevUid = String(inMemorySessionActor?.uid || inMemorySessionActor?.email || '').trim().toLowerCase();
   inMemorySessionToken = clean;
   if (actor) {
     inMemorySessionActor = actor;
   } else if (!clean) {
     inMemorySessionActor = null;
   }
-  if (clean) {
+  const nextUid = String(inMemorySessionActor?.uid || inMemorySessionActor?.email || '').trim().toLowerCase();
+  // Only dispatch session-ready when transitioning from unauthenticated -> authenticated or switching user,
+  // preventing silent token renewals from tearing down live subscriptions & oscillating UI state.
+  if (clean && (!hadActiveToken || (nextUid && prevUid && nextUid !== prevUid))) {
     notifySigreSessionReady('session-set');
   }
 }
@@ -245,7 +250,9 @@ export async function refreshSigreServerSession(): Promise<boolean> {
       // Cookie absent/expired — ensure Firebase Auth state finished hydrating before concluding unauthenticated
       await waitAuthStateIfAvailable(2500);
       if (auth?.currentUser) {
-        return await exchangeFirebaseTokenForSigreSession(false);
+        const exchanged = await exchangeFirebaseTokenForSigreSession(false);
+        if (exchanged) return true;
+        return await exchangeFirebaseTokenForSigreSession(true);
       }
       return false;
     } catch {
@@ -279,6 +286,55 @@ export async function ensureRelaySessionIfExpress(timeoutMs = 2500): Promise<boo
   if (!isExpressApiAvailable()) return false;
   await ensureSigreSessionReady(timeoutMs);
   return shouldUseServerSupabaseRelay();
+}
+
+/**
+ * Keeps the Express SIGRE session silently warm while a tab stays open for long periods
+ * (every 15 min when visible and when returning after >= 10 min hidden), without tearing down UI subscriptions.
+ */
+export function startSigreSessionKeepAlive(intervalMs = 15 * 60_000): () => void {
+  if (typeof window === 'undefined' || !isExpressApiAvailable()) {
+    return () => {};
+  }
+  let active = true;
+  let lastRefreshAt = Date.now();
+
+  const silentRefresh = () => {
+    if (!active) return;
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+    if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+    lastRefreshAt = Date.now();
+    void refreshSigreServerSession().catch(() => false);
+  };
+
+  const timer = window.setInterval(silentRefresh, Math.max(5 * 60_000, intervalMs));
+
+  const onVisibility = () => {
+    if (!active || typeof document === 'undefined' || document.visibilityState !== 'visible') return;
+    if (Date.now() - lastRefreshAt >= 10 * 60_000 || !inMemorySessionToken) {
+      silentRefresh();
+    }
+  };
+  const onOnline = () => {
+    if (!active) return;
+    if (!inMemorySessionToken || Date.now() - lastRefreshAt >= 5 * 60_000) {
+      silentRefresh();
+    }
+  };
+
+  if (typeof document !== 'undefined') {
+    document.addEventListener('visibilitychange', onVisibility);
+  }
+  window.addEventListener('online', onOnline);
+
+  return () => {
+    active = false;
+    window.clearInterval(timer);
+    if (typeof document !== 'undefined') {
+      document.removeEventListener('visibilitychange', onVisibility);
+    }
+    window.removeEventListener('online', onOnline);
+  };
 }
 
 export async function registerAccountViaServer(payload: {
@@ -400,15 +456,30 @@ export async function callSupabaseRelay<T = any>(
       });
 
       if (res.status === 401 && allowReauthRetry) {
+        const prevToken = inMemorySessionToken;
         clearSigreInMemorySession();
-        const refreshed = await refreshSigreServerSession();
+        let refreshed = await refreshSigreServerSession();
+        if (!refreshed && auth?.currentUser) {
+          refreshed = await exchangeFirebaseTokenForSigreSession(true);
+        }
         if (refreshed) {
           return executeAttempt(false);
         }
+        // Keep previous token cleared if server explicitly rejected it
+        void prevToken;
       }
 
       const json = await res.json().catch(() => null);
       if (json && typeof json === 'object') {
+        if (json.ok === false && !json.error) {
+          return {
+            ...json,
+            error: {
+              code: json.staticCdnMode ? 'STATIC_CDN_MODE' : String(res.status || 'RELAY_ERROR'),
+              message: json.message || `Erro HTTP ${res.status} no servidor SIGRE.`,
+            },
+          } as unknown as T;
+        }
         return json as T;
       }
       if (!res.ok) {

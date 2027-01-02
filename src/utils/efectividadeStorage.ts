@@ -4,9 +4,48 @@ import {
   clearAllEfectividadeFromFirestore,
   fetchEfectividadeFromFirestore,
 } from './firestoreSync';
+import {
+  applyLocalWriteShieldToList,
+  clearOptimisticLocalWrite,
+  registerOptimisticLocalWrite,
+} from './supabaseSync';
 import { isExpressApiAvailable } from './apiAvailability';
 import { buildSigreAuthHeaders } from './authHeaders';
 import { ANGOLA_PROVINCIAS_NAMES } from '../data/angolaLocations';
+
+function extractEfectividadeTs(record: any): number {
+  if (!record || typeof record !== 'object') return 0;
+  const num = Number(record._updatedAt || 0);
+  if (Number.isFinite(num) && num > 0) return num;
+  const candidates = [record.updatedAt, record.updated_at, record.actualizadoEm, record.cadastradoEm];
+  for (const c of candidates) {
+    if (!c) continue;
+    if (typeof c === 'number' && Number.isFinite(c) && c > 0) return c;
+    const parsed = Date.parse(String(c));
+    if (Number.isFinite(parsed) && parsed > 0) return parsed;
+  }
+  return 0;
+}
+
+function mergeEfectividadeCandidate(
+  map: Map<string, CadastramentoEfectividadeRecord>,
+  incoming: CadastramentoEfectividadeRecord
+): void {
+  const existing = map.get(incoming.id);
+  if (!existing) {
+    map.set(incoming.id, incoming);
+    return;
+  }
+  const existingTs = extractEfectividadeTs(existing);
+  const incomingTs = extractEfectividadeTs(incoming);
+  if (existingTs > 0 && incomingTs > 0 && existingTs > incomingTs) {
+    return;
+  }
+  if (existingTs > 0 && incomingTs === 0) {
+    return;
+  }
+  map.set(incoming.id, { ...existing, ...incoming });
+}
 
 export interface CadastramentoEfectividadeRecord {
   id: string;
@@ -188,6 +227,13 @@ export async function syncEfectividadeFromServer(
     const recordMap = new Map<string, CadastramentoEfectividadeRecord>();
     let cloudSucceeded = false;
 
+    // 0. Seed with non-deleted local records first so freshly saved entries NEVER vanish during cloud lag
+    existingLocal.forEach((lr) => {
+      if (lr && lr.id && !deletedIds.has(lr.id)) {
+        recordMap.set(lr.id, lr);
+      }
+    });
+
     // 1. Pull FULL authoritative dataset directly from Supabase PostgreSQL
     try {
       const cloudRecords = await fetchEfectividadeFromFirestore(5000, { fromServer: forceServer });
@@ -195,7 +241,7 @@ export async function syncEfectividadeFromServer(
         cloudSucceeded = true;
         cloudRecords.forEach((cr: any) => {
           if (cr && cr.id && !deletedIds.has(cr.id)) {
-            recordMap.set(cr.id, cr as CadastramentoEfectividadeRecord);
+            mergeEfectividadeCandidate(recordMap, cr as CadastramentoEfectividadeRecord);
           }
         });
       }
@@ -216,7 +262,7 @@ export async function syncEfectividadeFromServer(
             cloudSucceeded = true;
             data.records.forEach((sr: CadastramentoEfectividadeRecord) => {
               if (sr && sr.id && !deletedIds.has(sr.id)) {
-                recordMap.set(sr.id, sr);
+                mergeEfectividadeCandidate(recordMap, sr);
               }
             });
           }
@@ -227,8 +273,11 @@ export async function syncEfectividadeFromServer(
     }
 
     if (cloudSucceeded && recordMap.size > 0) {
-      // Merge with existing local records only if not explicitly deleted, preserving newest edits
-      const authoritative = Array.from(recordMap.values());
+      // Apply local write shield so any record created seconds ago stays pinned in place
+      const authoritative = applyLocalWriteShieldToList(
+        'efectividade',
+        Array.from(recordMap.values())
+      ).filter((r) => r && r.id && !deletedIds.has(r.id));
       const prevFlag = Boolean((window as any).__SIGRE_APPLYING_SERVER_STATE);
       (window as any).__SIGRE_APPLYING_SERVER_STATE = true;
       try {
@@ -306,7 +355,9 @@ export async function saveEfectividadeRecordAsync(
     }
   }
 
-  const nowStr = new Date().toLocaleString('pt-PT', { dateStyle: 'short', timeStyle: 'short' });
+  const nowTs = Date.now();
+  const nowIso = new Date(nowTs).toISOString();
+  const nowStr = new Date(nowTs).toLocaleString('pt-PT', { dateStyle: 'short', timeStyle: 'short' });
 
   let savedRecord: CadastramentoEfectividadeRecord;
   let nextRecords: CadastramentoEfectividadeRecord[];
@@ -319,7 +370,9 @@ export async function saveEfectividadeRecordAsync(
         ...record,
         id: record.id,
         actualizadoEm: nowStr,
-      };
+        updatedAt: nowIso,
+        _updatedAt: nowTs,
+      } as CadastramentoEfectividadeRecord;
       nextRecords = [...records];
       nextRecords[existingIndex] = savedRecord;
     } else {
@@ -327,20 +380,25 @@ export async function saveEfectividadeRecordAsync(
         ...record,
         id: record.id,
         cadastradoEm: nowStr,
+        updatedAt: nowIso,
+        _updatedAt: nowTs,
         status: record.status || 'ativo',
-      };
+      } as CadastramentoEfectividadeRecord;
       nextRecords = [savedRecord, ...records];
     }
   } else {
     savedRecord = {
       ...record,
-      id: `efec-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+      id: `efec-${nowTs}-${Math.floor(Math.random() * 1000)}`,
       cadastradoEm: nowStr,
+      updatedAt: nowIso,
+      _updatedAt: nowTs,
       status: record.status || 'ativo',
-    };
+    } as CadastramentoEfectividadeRecord;
     nextRecords = [savedRecord, ...records];
   }
 
+  registerOptimisticLocalWrite('efectividade', savedRecord);
   // CRITICAL: Confirm Supabase write FIRST; return success immediately without blocking on secondary APIs.
   const cloudRes = await saveEfectividadeToFirestore(savedRecord);
 
@@ -415,7 +473,9 @@ export function saveEfectividadeRecord(
     }
   }
 
-  const nowStr = new Date().toLocaleString('pt-PT', { dateStyle: 'short', timeStyle: 'short' });
+  const nowTs = Date.now();
+  const nowIso = new Date(nowTs).toISOString();
+  const nowStr = new Date(nowTs).toLocaleString('pt-PT', { dateStyle: 'short', timeStyle: 'short' });
 
   let savedRecord: CadastramentoEfectividadeRecord;
   let nextRecords: CadastramentoEfectividadeRecord[];
@@ -428,7 +488,9 @@ export function saveEfectividadeRecord(
         ...record,
         id: record.id,
         actualizadoEm: nowStr,
-      };
+        updatedAt: nowIso,
+        _updatedAt: nowTs,
+      } as CadastramentoEfectividadeRecord;
       nextRecords = [...records];
       nextRecords[existingIndex] = savedRecord;
     } else {
@@ -436,23 +498,28 @@ export function saveEfectividadeRecord(
         ...record,
         id: record.id,
         cadastradoEm: nowStr,
+        updatedAt: nowIso,
+        _updatedAt: nowTs,
         status: record.status || 'ativo',
-      };
+      } as CadastramentoEfectividadeRecord;
       nextRecords = [savedRecord, ...records];
     }
   } else {
     savedRecord = {
       ...record,
-      id: `efec-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+      id: `efec-${nowTs}-${Math.floor(Math.random() * 1000)}`,
       cadastradoEm: nowStr,
+      updatedAt: nowIso,
+      _updatedAt: nowTs,
       status: record.status || 'ativo',
-    };
+    } as CadastramentoEfectividadeRecord;
     nextRecords = [savedRecord, ...records];
   }
 
   try {
     if (savedRecord && savedRecord.id) {
       removeDeletedId(savedRecord.id);
+      registerOptimisticLocalWrite('efectividade', savedRecord);
     }
     localStorage.setItem(STORAGE_KEY_EFECTIVIDADE, JSON.stringify(nextRecords));
     window.dispatchEvent(new CustomEvent('sigre-efectividade-updated', { detail: savedRecord }));
@@ -481,6 +548,7 @@ export function saveEfectividadeRecord(
 export function deleteEfectividadeRecord(id: string): boolean {
   if (!id) return false;
   addDeletedId(id);
+  clearOptimisticLocalWrite('efectividade', id);
   const records = getStoredEfectividadeRecords();
   const next = records.filter((r) => r.id !== id && r.bi !== id && r.agente !== id);
   try {

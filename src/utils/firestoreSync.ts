@@ -46,6 +46,7 @@ import {
 import { buildSigreAuthHeaders } from './authHeaders';
 import { ensureSigreSessionReady, exchangeFirebaseTokenForSigreSession, hasActiveSigreServerSession } from './sigreSession';
 import {
+  applyLocalWriteShieldToList,
   clearReadErrorBackoff,
   supabaseGetDoc,
   supabaseSetDoc,
@@ -875,7 +876,8 @@ async function cachedSupabaseCollectionRead<T extends Record<string, any>>(
     }
 
     if (localItems && isSyncReceiptFresh(table, swrKey)) {
-      return options?.sortFn ? [...localItems].sort(options.sortFn) : localItems;
+      const shieldedLocal = applyLocalWriteShieldToList(table, localItems);
+      return options?.sortFn ? [...shieldedLocal].sort(options.sortFn) : shieldedLocal;
     }
 
     if (localItems && localItems.length > 0 && receipt?.cursorUpdatedAt) {
@@ -907,51 +909,54 @@ async function cachedSupabaseCollectionRead<T extends Record<string, any>>(
             }
           }
           merged = merged.filter(Boolean);
-          if (options?.maxItems && merged.length > options.maxItems) {
-            merged = merged.slice(0, options.maxItems);
-          }
-          if (options?.sortFn) {
-            merged.sort(options.sortFn);
-          }
+        }
+        merged = applyLocalWriteShieldToList(table, merged);
+        if (options?.maxItems && merged.length > options.maxItems) {
+          merged = merged.slice(0, options.maxItems);
+        }
+        if (options?.sortFn) {
+          merged.sort(options.sortFn);
         }
         const nextCursor =
           deltaRes.maxUpdatedAtIso ||
           extractMaxUpdatedAtIso(merged) ||
           receipt.cursorUpdatedAt;
-        void setSwrCache(table, swrKey, merged);
-        recordSyncReceipt(table, {
-          scopeId: swrKey,
-          cursorUpdatedAt: nextCursor,
-          etag: computeCollectionReceiptEtag(merged, nextCursor),
-          count: merged.length,
-        });
+        if (merged.length > 0) {
+          void setSwrCache(table, swrKey, merged);
+          recordSyncReceipt(table, {
+            scopeId: swrKey,
+            cursorUpdatedAt: nextCursor,
+            etag: computeCollectionReceiptEtag(merged, nextCursor),
+            count: merged.length,
+          });
+        }
         return merged;
       }
       // Se o delta falhou por erro transitório de rede, preserva os dados locais!
-      return options?.sortFn ? [...localItems].sort(options.sortFn) : localItems;
+      const shieldedFallback = applyLocalWriteShieldToList(table, localItems);
+      return options?.sortFn ? [...shieldedFallback].sort(options.sortFn) : shieldedFallback;
     }
   }
 
   const fresh = await fetcher();
-  const safeList = Array.isArray(fresh) ? fresh : [];
-  // Nunca substituir cache local não-vazio por [] quando não há sessão autenticada confirmada
-  if (safeList.length === 0 && localItems && localItems.length > 0 && !hasActiveSupabaseAuthSession()) {
-    return options?.sortFn ? [...localItems].sort(options.sortFn) : localItems;
+  const safeList = applyLocalWriteShieldToList(table, Array.isArray(fresh) ? fresh : []);
+  // Zero-Wipe Guard: nunca substituir cache local não-vazio por [] numa leitura transitória/vazia
+  if (safeList.length === 0 && localItems && localItems.length > 0) {
+    const shieldedLocal = applyLocalWriteShieldToList(table, localItems);
+    return options?.sortFn ? [...shieldedLocal].sort(options.sortFn) : shieldedLocal;
   }
-  if (safeList.length > 0 || !localItems || localItems.length === 0) {
+  if (safeList.length > 0) {
     const serverCursorIso = extractMaxUpdatedAtIso(safeList);
-    if (safeList.length > 0 || hasActiveSupabaseAuthSession()) {
-      void setSwrCache(table, swrKey, safeList);
-      recordSyncReceipt(table, {
-        scopeId: swrKey,
-        ...(serverCursorIso ? { cursorUpdatedAt: serverCursorIso } : {}),
-        etag: computeCollectionReceiptEtag(safeList, serverCursorIso || ''),
-        count: safeList.length,
-      });
-    }
+    void setSwrCache(table, swrKey, safeList);
+    recordSyncReceipt(table, {
+      scopeId: swrKey,
+      ...(serverCursorIso ? { cursorUpdatedAt: serverCursorIso } : {}),
+      etag: computeCollectionReceiptEtag(safeList, serverCursorIso || ''),
+      count: safeList.length,
+    });
     return options?.sortFn ? [...safeList].sort(options.sortFn) : safeList;
   }
-  return localItems;
+  return safeList;
 }
 
 async function cachedFirestoreRead<T>(
@@ -5386,14 +5391,26 @@ function hydrateOnceWithTtl<T>(
     key: swrKey,
     fetcher: async () => {
       const freshData = await fetcher();
-      const itemsArr = Array.isArray(freshData) ? (freshData as Array<Record<string, any>>) : [];
-      const cursorIso = extractMaxUpdatedAtIso(itemsArr) || new Date().toISOString();
-      recordSyncReceipt(table, {
-        scopeId: scopeTag,
-        cursorUpdatedAt: cursorIso,
-        etag: computeCollectionReceiptEtag(itemsArr, cursorIso),
-        count: itemsArr.length,
-      });
+      if (Array.isArray(freshData)) {
+        const shieldedArr = applyLocalWriteShieldToList(
+          table,
+          freshData as Array<Record<string, any>>
+        );
+        // Nunca gravar recibo de 0 registos: uma falha transitória ou atraso de RLS jamais deve
+        // congelar a coleção como vazia durante o TTL!
+        if (shieldedArr.length > 0) {
+          const cursorIso = extractMaxUpdatedAtIso(shieldedArr) || new Date().toISOString();
+          recordSyncReceipt(table, {
+            scopeId: scopeTag,
+            cursorUpdatedAt: cursorIso,
+            etag: computeCollectionReceiptEtag(shieldedArr, cursorIso),
+            count: shieldedArr.length,
+          });
+        } else {
+          hydratedCollectionAt.delete(cacheKey);
+        }
+        return shieldedArr as unknown as T;
+      }
       return freshData;
     },
     freshTtlMs: receiptFresh ? effectiveTtlMs : 0,
@@ -6047,12 +6064,8 @@ export function initViewScopedRealtimeSync(
                 extractRecordUpdatedTs(existingReg),
                 extractRecordUpdatedTs(existingDir)
               );
-              const isRecentlySyncedLocally = Boolean(
-                (existingAdmin?.id && wasEntityRecentlyCloudSynced(TEACHERS_COL, String(existingAdmin.id), 30_000)) ||
-                (id && wasEntityRecentlyCloudSynced(TEACHERS_COL, id, 30_000))
-              );
+              // Precedência rigorosa por timestamp: um snapshot remoto antigo JAMAIS reverte uma edição local mais recente
               if (
-                (!isSupabaseConfigured() || isRecentlySyncedLocally) &&
                 existingAdmin &&
                 existingTeacherTs > 0 &&
                 itemTeacherTs > 0 &&
@@ -7991,7 +8004,8 @@ export async function forceCloudFullSync(scope?: {
         health,
       });
 
-      const authReadyAfterSync = authReadyForWrite || hasActiveSupabaseAuthSession();
+      const authReadyAfterSync =
+        authReadyForWrite || hasActiveSupabaseAuthSession() || hasActiveSigreServerSession();
       let diagnosticMsg =
         'O servidor central não respondeu agora — os seus dados locais permanecem protegidos e não foram apagados.';
       if (!authReadyAfterSync && isSupabaseFirebaseJwtEnabled()) {
@@ -8001,12 +8015,15 @@ export async function forceCloudFullSync(scope?: {
         errCode === '401' ||
         errLower.includes('jwt') ||
         errLower.includes('jws') ||
-        errLower.includes('unauthorized') ||
-        (health?.connected && health.authRequired)
+        errLower.includes('unauthorized')
       ) {
-        diagnosticMsg = `O Supabase recusou a autenticação (${errCode || 'JWT'}). Confirme no painel do Supabase: Authentication → Third-Party Auth → Firebase (sigre-7b309).`;
+        diagnosticMsg =
+          'A autenticação segura com o servidor central precisa de ser renovada. Os seus dados locais permanecem protegidos; tente sincronizar novamente.';
       } else if (errCode === '42501' || errCode === '403' || errLower.includes('permission denied') || errLower.includes('row-level security')) {
-        diagnosticMsg = `Acesso bloqueado pelas regras RLS do Supabase (${errCode || '42501'}). Verifique se esta conta está registada e verificada em public.admins ou public.users.`;
+        diagnosticMsg =
+          health?.connected && health.authRequired
+            ? 'A sessão segura de sincronização com o Supabase ainda não estava ativa neste navegador. Recarregue ou inicie sessão novamente — os seus dados locais continuam protegidos.'
+            : `Acesso bloqueado pelas regras de segurança do Supabase (${errCode || '42501'}). Verifique se esta conta está registada e verificada em public.admins ou public.users.`;
       } else if (errCode === '42P01' || errCode === 'PGRST205') {
         diagnosticMsg = `Tabela em falta no esquema do Supabase (${errCode}).`;
       } else if (errCode === 'ETIMEDOUT' || errLower.includes('timeout') || errLower.includes('failed to fetch') || errLower.includes('network')) {

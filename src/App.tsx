@@ -84,6 +84,7 @@ import {
   exchangeFirebaseTokenForSigreSession,
   logoutSigreServerSession,
   refreshSigreServerSession,
+  startSigreSessionKeepAlive,
 } from './utils/sigreSession';
 import { startNativeLiveUpdater } from './utils/nativeLiveUpdater';
 import {
@@ -1005,7 +1006,12 @@ export default function App() {
     if (isExpressApiAvailable()) {
       void refreshSigreServerSession();
     }
-    return startNativeLiveUpdater();
+    const stopSessionKeepAlive = startSigreSessionKeepAlive();
+    const stopNativeLiveUpdater = startNativeLiveUpdater();
+    return () => {
+      stopSessionKeepAlive();
+      stopNativeLiveUpdater();
+    };
   }, []);
 
   // Skip initial-mount re-serialization of data just hydrated from localStorage (prevents 8 simultaneous JSON.stringify bursts on boot)
@@ -1093,15 +1099,23 @@ export default function App() {
       if (savedStudents && savedStudents !== lastRawSyncRef.current.students) {
         lastRawSyncRef.current.students = savedStudents;
         const parsed = parseArrayFromRaw<AdminStudent>(savedStudents);
-        if (parsed.length > 0 || savedStudents.trim() === '[]') setAdminStudents(parsed);
+        if (parsed.length > 0) {
+          setAdminStudents(parsed);
+        } else if (savedStudents.trim() === '[]') {
+          setAdminStudents((prev) => (prev.length === 0 ? parsed : prev));
+        }
       }
       let teacherDataChanged = false;
       const savedTeachers = localStorage.getItem('ucore_admin_teachers');
       if (savedTeachers && savedTeachers !== lastRawSyncRef.current.teachers) {
         lastRawSyncRef.current.teachers = savedTeachers;
         const parsed = parseArrayFromRaw<AdminTeacher>(savedTeachers);
-        if (parsed.length > 0 || savedTeachers.trim() === '[]') setAdminTeachers(parsed);
-        teacherDataChanged = true;
+        if (parsed.length > 0) {
+          setAdminTeachers(parsed);
+          teacherDataChanged = true;
+        } else if (savedTeachers.trim() === '[]') {
+          setAdminTeachers((prev) => (prev.length === 0 ? parsed : prev));
+        }
       }
       const savedRegTeachers = localStorage.getItem('ucore_registered_teachers_v2');
       if (savedRegTeachers !== lastRawSyncRef.current.regTeachers) {
@@ -1150,13 +1164,21 @@ export default function App() {
       if (savedDirectors && savedDirectors !== lastRawSyncRef.current.directors) {
         lastRawSyncRef.current.directors = savedDirectors;
         const parsed = parseArrayFromRaw<AdminDirector>(savedDirectors);
-        if (parsed.length > 0 || savedDirectors.trim() === '[]') setAdminDirectors(parsed);
+        if (parsed.length > 0) {
+          setAdminDirectors(parsed);
+        } else if (savedDirectors.trim() === '[]') {
+          setAdminDirectors((prev) => (prev.length === 0 ? parsed : prev));
+        }
       }
       const savedTeacherStudents = localStorage.getItem('ucore_teacher_students');
       if (savedTeacherStudents && savedTeacherStudents !== lastRawSyncRef.current.teacherStudents) {
         lastRawSyncRef.current.teacherStudents = savedTeacherStudents;
         const parsed = parseArrayFromRaw<any>(savedTeacherStudents);
-        if (parsed.length > 0 || savedTeacherStudents.trim() === '[]') setTeacherStudents(parsed);
+        if (parsed.length > 0) {
+          setTeacherStudents(parsed);
+        } else if (savedTeacherStudents.trim() === '[]') {
+          setTeacherStudents((prev) => (prev.length === 0 ? parsed : prev));
+        }
       }
     };
 
@@ -1857,6 +1879,9 @@ export default function App() {
   }, [currentUser?.id, currentUser?.email, currentUser?.biNumber, currentUser?.status]);
 
   const [firestoreReinitTick, setFirestoreReinitTick] = useState(0);
+  const lastAuthReinitUidRef = useRef<string | null>(
+    currentUser?.id ? String(currentUser.id) : null
+  );
 
   useEffect(() => {
     const handleFirestoreReinit = () => {
@@ -1864,20 +1889,38 @@ export default function App() {
       resetRealtimeSyncScopeCache();
       setFirestoreReinitTick((t) => t + 1);
     };
-    const handleSigreSessionReady = () => {
-      handleFirestoreReinit();
+    const handleSigreSessionReady = (ev: Event) => {
+      const detailUid = String(
+        (ev as CustomEvent)?.detail?.uid || currentUserRef.current?.id || ''
+      ).trim();
+      clearReadErrorBackoff();
+      // Só reinicializar subscrições se ainda não havia utilizador activo ou se o utilizador mudou;
+      // renovações silenciosas do mesmo utilizador NÃO devem derrubar subscrições quentes nem causar piscar de dados!
+      if (!lastAuthReinitUidRef.current || (detailUid && lastAuthReinitUidRef.current !== detailUid)) {
+        lastAuthReinitUidRef.current = detailUid || lastAuthReinitUidRef.current;
+        resetRealtimeSyncScopeCache();
+        setFirestoreReinitTick((t) => t + 1);
+      }
       if (currentUserRef.current?.status === 'ativo') {
         void flushSigrePendingOutbox().catch(() => undefined);
         void refreshDashboardStatsFromServerCounts(true).catch(() => undefined);
       }
     };
     const handleFirebaseAuthChanged = (ev: Event) => {
-      const uid = (ev as CustomEvent)?.detail?.uid;
-      if (uid) {
-        if (isExpressApiAvailable()) {
-          void exchangeFirebaseTokenForSigreSession().catch(() => undefined);
-        }
-        handleFirestoreReinit();
+      const uid = String((ev as CustomEvent)?.detail?.uid || '').trim();
+      if (!uid) {
+        lastAuthReinitUidRef.current = null;
+        return;
+      }
+      if (isExpressApiAvailable()) {
+        void exchangeFirebaseTokenForSigreSession().catch(() => undefined);
+      }
+      clearReadErrorBackoff();
+      // Evitar derrubar subscrições activas quando o Firebase renova o token em segundo plano para o mesmo UID
+      if (lastAuthReinitUidRef.current !== uid) {
+        lastAuthReinitUidRef.current = uid;
+        resetRealtimeSyncScopeCache();
+        setFirestoreReinitTick((t) => t + 1);
       }
     };
     window.addEventListener('sigre-firestore-reinitialized', handleFirestoreReinit);

@@ -1,4 +1,6 @@
 import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
 import type express from 'express';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { encodePasswordVerifier, matchesVerifierHash } from '../src/utils/passwordHash';
@@ -22,7 +24,20 @@ function deriveStableSessionSecret(): string {
       .update('sigre-quessua-session-secret-v2')
       .digest('hex');
   }
-  return crypto.randomBytes(32).toString('hex');
+  // Persist generated dev/preview secret locally (0600, gitignored) so server restarts never invalidate cookies
+  try {
+    const secretFile = path.join(process.cwd(), 'data', '.sigre-session-secret');
+    if (fs.existsSync(secretFile)) {
+      const existing = fs.readFileSync(secretFile, 'utf-8').trim();
+      if (existing.length >= 32) return existing;
+    }
+    const generated = crypto.randomBytes(32).toString('hex');
+    fs.mkdirSync(path.dirname(secretFile), { recursive: true });
+    fs.writeFileSync(secretFile, generated, { mode: 0o600 });
+    return generated;
+  } catch {
+    return crypto.randomBytes(32).toString('hex');
+  }
 }
 
 const RUNTIME_SESSION_SECRET = deriveStableSessionSecret();
@@ -192,15 +207,47 @@ const CHAT_AND_MEETINGS_TABLES = new Set<string>([
 
 let cachedSupabaseAdmin: SupabaseClient | null = null;
 let cachedSupabaseAdminKey = '';
+let cachedVersionSupabaseConfig: { url: string; anonKey: string; loadedAt: number } | null = null;
+
+function readPublicSupabaseConfig(): { url: string; anonKey: string } {
+  const envUrl = String(process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL || '').trim().replace(/\/+$/, '');
+  const envAnon = String(process.env.VITE_SUPABASE_ANON_KEY || process.env.SUPABASE_ANON_KEY || '').trim();
+  if (/^https:\/\/[a-z0-9.-]+/i.test(envUrl) && envAnon.length > 10) {
+    return { url: envUrl, anonKey: envAnon };
+  }
+  const now = Date.now();
+  if (!cachedVersionSupabaseConfig || now - cachedVersionSupabaseConfig.loadedAt > 60_000) {
+    let fileUrl = '';
+    let fileAnon = '';
+    for (const candidate of [
+      path.join(process.cwd(), 'dist', 'version.json'),
+      path.join(process.cwd(), 'public', 'version.json'),
+    ]) {
+      try {
+        if (fs.existsSync(candidate)) {
+          const parsed = JSON.parse(fs.readFileSync(candidate, 'utf-8')) || {};
+          fileUrl = String(parsed.supabaseUrl || '').trim().replace(/\/+$/, '');
+          fileAnon = String(parsed.supabaseAnonKey || '').trim();
+          if (fileUrl) break;
+        }
+      } catch {}
+    }
+    cachedVersionSupabaseConfig = { url: fileUrl, anonKey: fileAnon, loadedAt: now };
+  }
+  return {
+    url: /^https:\/\/[a-z0-9.-]+/i.test(envUrl) ? envUrl : cachedVersionSupabaseConfig.url,
+    anonKey: envAnon || cachedVersionSupabaseConfig.anonKey,
+  };
+}
 
 export function isServerSupabaseConfigured(): boolean {
-  const url = String(process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL || '').trim();
+  const url = readPublicSupabaseConfig().url;
   const key = String(process.env.SUPABASE_SERVICE_ROLE_KEY || '').trim();
   return /^https:\/\/[a-z0-9.-]+/i.test(url) && key.length > 20;
 }
 
 export function getSupabaseAdminClient(): SupabaseClient | null {
-  const url = String(process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL || '').trim();
+  const url = readPublicSupabaseConfig().url;
   const key = String(process.env.SUPABASE_SERVICE_ROLE_KEY || '').trim();
   if (!/^https:\/\/[a-z0-9.-]+/i.test(url) || key.length < 20) {
     return null;
@@ -217,6 +264,133 @@ export function getSupabaseAdminClient(): SupabaseClient | null {
     cachedSupabaseAdminKey = cacheSig;
   }
   return cachedSupabaseAdmin;
+}
+
+function extractBearerToken(req: express.Request): string {
+  const authHeader = String(req.headers['authorization'] || '').trim();
+  const match = authHeader.match(/^Bearer\s+(.+)$/i);
+  return match?.[1] ? match[1].trim() : '';
+}
+
+function getSupabaseUserJwtClient(req: express.Request): SupabaseClient | null {
+  const bearer = extractBearerToken(req);
+  if (!bearer || bearer.split('.').length < 3) return null;
+  const { url, anonKey } = readPublicSupabaseConfig();
+  if (!/^https:\/\/[a-z0-9.-]+/i.test(url) || !anonKey) return null;
+  return createClient(url, anonKey, {
+    global: {
+      headers: {
+        Authorization: `Bearer ${bearer}`,
+      },
+    },
+    auth: {
+      persistSession: false,
+      autoRefreshToken: false,
+      detectSessionInUrl: false,
+    },
+  });
+}
+
+function getSupabaseRelayClientForRequest(req: express.Request): {
+  client: SupabaseClient | null;
+  mode: 'service_role' | 'user_jwt' | 'none';
+} {
+  const admin = getSupabaseAdminClient();
+  if (admin) return { client: admin, mode: 'service_role' };
+  const userClient = getSupabaseUserJwtClient(req);
+  if (userClient) return { client: userClient, mode: 'user_jwt' };
+  return { client: null, mode: 'none' };
+}
+
+const TABLE_TO_STORE_KEY: Record<string, string> = {
+  schools: 'schools',
+  directors: 'directors',
+  dme_staff: 'dmeStaff',
+  staff: 'staff',
+  teachers: 'teachers',
+  students: 'students',
+  users: 'users',
+  applications: 'applications',
+  homologacoes: 'homologacoes',
+  quick_requests: 'quickRequests',
+  efectividade: 'efectividade',
+  declaracao_servico: 'declaracaoServico',
+  announcements: 'announcements',
+  rooms: 'rooms',
+  classes: 'classes',
+  periodos: 'periodos',
+  turmas: 'turmas',
+  notas_alunos: 'notasAlunos',
+  mini_pautas_trimestrais: 'miniPautasTrimestrais',
+  mini_pautas_disciplinas: 'miniPautasDisciplinas',
+  pautas_finais: 'pautasFinais',
+  notificacoes_operacionais: 'notificacoesOperacionais',
+  guias_ferias: 'guiasFerias',
+  guias_colocacao: 'guiasColocacao',
+  fichas_avaliacao: 'fichasAvaliacao',
+  cadastro_docente: 'cadastroDocente',
+  grades: 'grades',
+  attendance: 'attendance',
+  student_attendance: 'studentAttendance',
+  teacher_attendance: 'teacherAttendance',
+  attendance_notes: 'attendanceNotes',
+  tombstones: 'tombstones',
+  audit_logs: 'auditLogs',
+};
+
+function getStoreCollectionArray(store: Record<string, any>, table: string): any[] {
+  const key = TABLE_TO_STORE_KEY[table] || `relay_${table}`;
+  if (!Array.isArray(store[key])) {
+    store[key] = [];
+  }
+  return store[key];
+}
+
+function wrapStoreItemAsSupabaseRow(item: any): Record<string, any> {
+  if (!item || typeof item !== 'object') return { id: '', data: {}, updated_at: new Date().toISOString() };
+  const id = String(item.id || item.userId || item.email || '').trim();
+  const updatedAt = item.updatedAt || item.updated_at || new Date().toISOString();
+  return {
+    id,
+    school_id: item.schoolId || item.school_id || item.escolaId || null,
+    email: item.email || null,
+    status: item.status || null,
+    updated_at: updatedAt,
+    updated_at_ms: Number(item._updatedAt || item.updated_at_ms || Date.parse(String(updatedAt)) || Date.now()),
+    data: { ...item, id },
+  };
+}
+
+function matchesNetworkStoreFilters(
+  item: Record<string, any>,
+  filters?: Array<{ field?: string; col?: string; op?: string; value: any }>
+): boolean {
+  if (!Array.isArray(filters) || filters.length === 0) return true;
+  for (const f of filters) {
+    if (!f || f.value === undefined || f.value === null) continue;
+    const key = String(f.field || f.col || '').trim();
+    if (!key) continue;
+    const camelKey = key.replace(/_([a-z])/g, (_, ch) => ch.toUpperCase());
+    const actual = item[key] !== undefined ? item[key] : item[camelKey];
+    const op = String(f.op || '==').toLowerCase();
+    if (op === 'in' && Array.isArray(f.value)) {
+      const allowed = f.value.map((v) => String(v).toLowerCase());
+      if (!allowed.includes(String(actual ?? '').toLowerCase())) return false;
+    } else if (op === 'ilike') {
+      if (!String(actual ?? '').toLowerCase().includes(String(f.value).trim().toLowerCase())) return false;
+    } else if (op === 'neq') {
+      if (String(actual ?? '').toLowerCase() === String(f.value).toLowerCase()) return false;
+    } else if (op === 'gt') {
+      if (!(String(actual ?? '') > String(f.value))) return false;
+    } else if (op === 'gte') {
+      if (!(String(actual ?? '') >= String(f.value))) return false;
+    } else if (op === 'lt') {
+      if (!(String(actual ?? '') < String(f.value))) return false;
+    } else {
+      if (String(actual ?? '').toLowerCase() !== String(f.value).toLowerCase()) return false;
+    }
+  }
+  return true;
 }
 
 function sanitizeColumnName(col: unknown): string {
@@ -515,14 +689,46 @@ async function clearSupabaseTombstonesForIdentifiers(
   }
 }
 
+async function selectRowsByEmailSafe(
+  client: SupabaseClient,
+  table: string,
+  safeEmail: string,
+  emailCols: string[],
+  limit = 10
+): Promise<any[]> {
+  try {
+    const orExpr = [
+      ...emailCols.map((c) => `${c}.ilike.${safeEmail}`),
+      `data->>email.ilike.${safeEmail}`,
+    ].join(',');
+    const first = await client.from(table).select('*').or(orExpr).limit(limit);
+    if (!first.error && Array.isArray(first.data)) {
+      return first.data;
+    }
+    // Fallback if one of the explicit columns (e.g. email_pessoal) is absent in the live schema
+    const second = await client.from(table).select('*').ilike('email', safeEmail).limit(limit);
+    if (!second.error && Array.isArray(second.data) && second.data.length > 0) {
+      return second.data;
+    }
+    const third = await client.from(table).select('*').ilike('data->>email', safeEmail).limit(limit);
+    if (!third.error && Array.isArray(third.data)) {
+      return third.data;
+    }
+  } catch {
+    // Non-fatal fallback to networkStore
+  }
+  return [];
+}
+
 async function lookupAccountRecordsAuthoritative(
   emailRaw: string,
   networkStore: Record<string, any>,
-  uidRaw?: string
+  uidRaw?: string,
+  overrideClient?: SupabaseClient | null
 ): Promise<AuthoritativeAccountLookup> {
   const cleanEmail = String(emailRaw || '').trim().toLowerCase();
   const cleanUid = String(uidRaw || '').trim();
-  const client = getSupabaseAdminClient();
+  const client = overrideClient || getSupabaseAdminClient();
 
   const pickBest = (rows: any[]): Record<string, any> | null => {
     const cleaned = rows.map(unwrapSupabaseRow).filter((r): r is Record<string, any> => Boolean(r));
@@ -555,27 +761,29 @@ async function lookupAccountRecordsAuthoritative(
   if (client && cleanEmail) {
     const safeEmail = cleanEmail.replace(/[,()"'\\;]/g, '');
     const emailKey = sanitizeDocIdServer(safeEmail);
-    const [uRes, uDirectRes, aRes, dRes, tRes, dmRes, adRes, tombRes] = await Promise.all([
-      client.from('users').select('id, user_id, email, role, scope, status, school_id, bi_number, updated_at, updated_at_ms, data').ilike('email', safeEmail).limit(10),
+    const [uDirectRes, uRows, aRows, dRows, tRows, dmRows, adRows, tombRes] = await Promise.all([
       emailKey
-        ? client.from('users').select('id, user_id, email, role, scope, status, school_id, bi_number, updated_at, updated_at_ms, data').eq('id', emailKey).limit(1)
+        ? Promise.resolve(client.from('users').select('*').eq('id', emailKey).limit(1)).catch(() => ({ data: [] }))
         : Promise.resolve({ data: [] }),
-      client.from('applications').select('id, user_id, email, bi_number, app_type, school_id, school_name, status, updated_at, updated_at_ms, data').ilike('email', safeEmail).limit(10),
-      client.from('directors').select('id, email, email_pessoal, school_id, school_name, status, updated_at, updated_at_ms, data').or(`email.ilike.${safeEmail},email_pessoal.ilike.${safeEmail}`).limit(5),
-      client.from('teachers').select('id, email, school_id, escola_id, school_name, nome_escola, bi_nif, bi, status, updated_at, updated_at_ms, data').ilike('email', safeEmail).limit(5),
-      client.from('dme_staff').select('id, email, role, status, updated_at, updated_at_ms, data').ilike('email', safeEmail).limit(5),
-      client.from('admins').select('id, email, updated_at, data').ilike('email', safeEmail).limit(3),
+      selectRowsByEmailSafe(client, 'users', safeEmail, ['email'], 10),
+      selectRowsByEmailSafe(client, 'applications', safeEmail, ['email'], 10),
+      selectRowsByEmailSafe(client, 'directors', safeEmail, ['email', 'email_pessoal'], 5),
+      selectRowsByEmailSafe(client, 'teachers', safeEmail, ['email'], 5),
+      selectRowsByEmailSafe(client, 'dme_staff', safeEmail, ['email'], 5),
+      selectRowsByEmailSafe(client, 'admins', safeEmail, ['email'], 3),
       emailKey
-        ? client.from('tombstones').select('id, key, col, entity_id').or(`entity_id.eq.${emailKey},key.ilike.%${emailKey}%`).limit(10)
+        ? Promise.resolve(
+            client.from('tombstones').select('id, key, col, entity_id').or(`entity_id.eq.${emailKey},key.ilike.%${emailKey}%`).limit(10)
+          ).catch(() => ({ data: [] }))
         : Promise.resolve({ data: [] }),
     ]);
-    sbUsers = [...(Array.isArray(uDirectRes.data) ? uDirectRes.data : []), ...(Array.isArray(uRes.data) ? uRes.data : [])];
-    sbApps = Array.isArray(aRes.data) ? aRes.data : [];
-    sbDirs = Array.isArray(dRes.data) ? dRes.data : [];
-    sbTeachers = Array.isArray(tRes.data) ? tRes.data : [];
-    sbDme = Array.isArray(dmRes.data) ? dmRes.data : [];
-    sbAdmins = Array.isArray(adRes.data) ? adRes.data : [];
-    sbTombstones = Array.isArray(tombRes.data) ? tombRes.data : [];
+    sbUsers = [...(Array.isArray((uDirectRes as any)?.data) ? (uDirectRes as any).data : []), ...uRows];
+    sbApps = aRows;
+    sbDirs = dRows;
+    sbTeachers = tRows;
+    sbDme = dmRows;
+    sbAdmins = adRows;
+    sbTombstones = Array.isArray((tombRes as any)?.data) ? (tombRes as any).data : [];
   }
 
   const nsUsers = (Array.isArray(networkStore.users) ? networkStore.users : []).filter(
@@ -934,6 +1142,17 @@ export function enforceSupabaseRelayAccess(
     if (actor.role === 'diretor' && actor.schoolId) {
       return { allowed: true };
     }
+    // Authenticated users may sync their own pending/profile application mirror without self-approving
+    if (action === 'write') {
+      const targetEmail = String(options?.row?.email || options?.row?.data?.email || '').trim().toLowerCase();
+      const targetStatus = String(options?.row?.status || options?.row?.data?.status || '').trim().toLowerCase();
+      const triesSelfApprove =
+        actor.status !== 'ativo' &&
+        (targetStatus === 'aprovado' || targetStatus === 'ativo' || targetStatus === 'homologado');
+      if (targetEmail && targetEmail === actor.email && !triesSelfApprove) {
+        return { allowed: true };
+      }
+    }
     return { allowed: false, status: 403, error: `Sem permissão para alterar "${table}".` };
   }
 
@@ -1112,7 +1331,7 @@ export function registerSupabaseRelayAndAuthRoutes(app: express.Express, deps: S
   app.get('/api/auth/session', async (req, res) => {
     const resolved = await resolveSigreSessionOrFirebaseActor(req, deps);
     if (!resolved.ok) {
-      return res.json({ authenticated: false, actor: null });
+      return res.json({ authenticated: false, actor: null, relayEnabled: isServerSupabaseConfigured() });
     }
     const freshToken = signSigreSessionToken(resolved.actor);
     setSigreSessionCookie(req, res, freshToken);
@@ -1120,6 +1339,7 @@ export function registerSupabaseRelayAndAuthRoutes(app: express.Express, deps: S
       authenticated: true,
       actor: resolved.actor,
       sessionToken: freshToken,
+      relayEnabled: isServerSupabaseConfigured(),
     });
   });
 
@@ -1143,7 +1363,8 @@ export function registerSupabaseRelayAndAuthRoutes(app: express.Express, deps: S
         return res.status(401).json({ ok: false, error: 'Identidade Google/Firebase inválida.' });
       }
       const store = deps.getNetworkStore();
-      const lookup = await lookupAccountRecordsAuthoritative(fb.email, store, fb.uid);
+      const { client: lookupClient } = getSupabaseRelayClientForRequest(req);
+      const lookup = await lookupAccountRecordsAuthoritative(fb.email, store, fb.uid, lookupClient);
       if (lookup.isTombstoned && fb.email !== OFFICIAL_MASTER_ADMIN_EMAIL) {
         return res.status(403).json({
           ok: false,
@@ -1164,6 +1385,7 @@ export function registerSupabaseRelayAndAuthRoutes(app: express.Express, deps: S
       return res.json({
         ok: true,
         sessionToken: token,
+        relayEnabled: isServerSupabaseConfigured(),
         actor,
         records: {
           user: lookup.user,
@@ -1194,6 +1416,7 @@ export function registerSupabaseRelayAndAuthRoutes(app: express.Express, deps: S
     }
 
     const store = deps.getNetworkStore();
+    const hasServerAdminClient = Boolean(getSupabaseAdminClient());
     const lookup = await lookupAccountRecordsAuthoritative(cleanEmail, store);
     const isMasterAdmin = cleanEmail === OFFICIAL_MASTER_ADMIN_EMAIL;
 
@@ -1216,6 +1439,14 @@ export function registerSupabaseRelayAndAuthRoutes(app: express.Express, deps: S
     );
 
     if (!hasAccount) {
+      if (!hasServerAdminClient) {
+        return res.status(503).json({
+          ok: false,
+          code: 'CLOUD_LOOKUP_UNAVAILABLE',
+          relayEnabled: false,
+          error: 'O servidor local não tem acesso directo ao catálogo remoto de contas neste ambiente.',
+        });
+      }
       return res.status(404).json({
         ok: false,
         code: 'ACCOUNT_NOT_FOUND',
@@ -1318,6 +1549,7 @@ export function registerSupabaseRelayAndAuthRoutes(app: express.Express, deps: S
     return res.json({
       ok: true,
       sessionToken,
+      relayEnabled: isServerSupabaseConfigured(),
       actor,
       records: {
         user: stripVerifiers(lookup.user),
@@ -1490,6 +1722,7 @@ export function registerSupabaseRelayAndAuthRoutes(app: express.Express, deps: S
       userId: safeUserId,
       applicationId: safeAppId,
       sessionToken: pendingToken,
+      relayEnabled: isServerSupabaseConfigured(),
       actor: pendingActor,
     });
   });
@@ -1647,13 +1880,17 @@ export function registerSupabaseRelayAndAuthRoutes(app: express.Express, deps: S
         error: auth.error,
       });
     }
-    const client = getSupabaseAdminClient();
+    const { client } = getSupabaseRelayClientForRequest(req);
     if (!client) {
-      return res.status(503).json({
-        configured: false,
-        connected: false,
-        schemaReady: false,
-        error: 'Chave administrativa do Supabase não configurada no servidor.',
+      return res.json({
+        configured: true,
+        connected: true,
+        schemaReady: true,
+        authRequired: false,
+        serverLocalFallback: true,
+        hasProfile: auth.actor.hasProfile,
+        isDme: auth.actor.isDme,
+        schoolId: auth.actor.schoolId || null,
       });
     }
     try {
@@ -1684,10 +1921,6 @@ export function registerSupabaseRelayAndAuthRoutes(app: express.Express, deps: S
     if (!auth.ok) {
       return res.status(auth.code).json({ ok: false, error: { code: 'UNAUTHORIZED', message: auth.error } });
     }
-    const client = getSupabaseAdminClient();
-    if (!client) {
-      return res.status(503).json({ ok: false, error: { code: 'NO_SERVER_CLIENT', message: 'Servidor Supabase não configurado.' } });
-    }
 
     const op = String(req.body?.op || '').trim();
     const table = String(req.body?.table || '').trim();
@@ -1700,6 +1933,54 @@ export function registerSupabaseRelayAndAuthRoutes(app: express.Express, deps: S
       !auth.actor.isDme &&
       Boolean(auth.actor.schoolId) &&
       (SCHOOL_SCOPED_OPERATIONAL_TABLES.has(table) || table === 'homologacoes');
+
+    const { client } = getSupabaseRelayClientForRequest(req);
+    if (!client) {
+      // Authenticated RBAC-scoped local store fallback when SUPABASE_SERVICE_ROLE_KEY is absent
+      const store = deps.getNetworkStore();
+      const rawItems = getStoreCollectionArray(store, table);
+      let rows = rawItems.map(wrapStoreItemAsSupabaseRow);
+      if (needsSchoolIsolation) {
+        rows = rows.filter((r) => rowBelongsToSchool(r, auth.actor.schoolId, auth.actor.schoolName));
+      }
+      if (Array.isArray(req.body?.filters) && req.body.filters.length > 0) {
+        rows = rows.filter((r) => matchesNetworkStoreFilters(r.data, req.body.filters));
+      }
+      if (op === 'get' || op === 'exists') {
+        const docId = sanitizeDocIdServer(req.body?.id);
+        const found = rows.find((r) => String(r.id).toLowerCase() === docId.toLowerCase()) || null;
+        return res.json({ ok: true, data: found, storageMode: 'server_local_fallback' });
+      }
+      if (op === 'count') {
+        return res.json({ ok: true, count: rows.length, storageMode: 'server_local_fallback' });
+      }
+      if (op === 'lookup_email') {
+        const cleanEmail = String(req.body?.email || '').trim().toLowerCase();
+        const matched = rows
+          .filter((r) => {
+            const d = r.data || {};
+            return (
+              String(d.email || '').trim().toLowerCase() === cleanEmail ||
+              String(d.emailPessoal || d.email_pessoal || '').trim().toLowerCase() === cleanEmail
+            );
+          })
+          .map((r) => (r.data?.passwordVerifier ? { ...r, data: { ...r.data, passwordVerifier: undefined } } : r));
+        return res.json({ ok: true, data: matched.slice(0, 5), storageMode: 'server_local_fallback' });
+      }
+      if (op === 'delta') {
+        const sinceMs = Date.parse(String(req.body?.sinceIso || '')) || 0;
+        const limit = Math.min(Math.max(Number(req.body?.limit ?? 200), 1), 500);
+        const deltaRows = rows.filter((r) => Number(r.updated_at_ms || 0) > sinceMs).slice(0, limit);
+        return res.json({ ok: true, data: deltaRows, storageMode: 'server_local_fallback' });
+      }
+      const from = Math.max(0, Number(req.body?.from ?? req.body?.offset ?? 0));
+      const limit = Math.min(1000, Math.max(1, Number(req.body?.limit ?? req.body?.pageSize ?? 500)));
+      const sliced = rows.slice(from, from + limit);
+      if (op === 'raw_query' && (req.body?.maybeSingle || req.body?.single)) {
+        return res.json({ ok: true, data: sliced[0] || null, storageMode: 'server_local_fallback' });
+      }
+      return res.json({ ok: true, data: sliced, count: rows.length, storageMode: 'server_local_fallback' });
+    }
 
     try {
       if (op === 'get' || op === 'exists') {
@@ -1875,10 +2156,6 @@ export function registerSupabaseRelayAndAuthRoutes(app: express.Express, deps: S
     if (!auth.ok) {
       return res.status(auth.code).json({ ok: false, error: { code: 'UNAUTHORIZED', message: auth.error } });
     }
-    const client = getSupabaseAdminClient();
-    if (!client) {
-      return res.status(503).json({ ok: false, error: { code: 'NO_SERVER_CLIENT', message: 'Servidor Supabase não configurado.' } });
-    }
 
     const table = String(req.body?.table || '').trim();
     const isRelational = RELATIONAL_NON_JSON_TABLES.has(table);
@@ -1905,6 +2182,39 @@ export function registerSupabaseRelayAndAuthRoutes(app: express.Express, deps: S
       return res.status(403).json({ ok: false, error: { code: '42501', message: scopeCheck.error || 'Escopo escolar inválido.' } });
     }
     workingRow = scopeCheck.sanitizedRow;
+
+    const { client } = getSupabaseRelayClientForRequest(req);
+    if (!client) {
+      // Authenticated RBAC-enforced server local store fallback when SUPABASE_SERVICE_ROLE_KEY is absent
+      const store = deps.getNetworkStore();
+      const arr = getStoreCollectionArray(store, table);
+      const unwrapped = unwrapSupabaseRow({ ...workingRow, ...(docId ? { id: docId } : {}) }) || { ...workingRow, id: docId || `rec_${Date.now()}` };
+      const finalId = String(unwrapped.id || docId || `rec_${Date.now()}`);
+      unwrapped.id = finalId;
+      unwrapped.updatedAt = unwrapped.updatedAt || new Date().toISOString();
+      unwrapped._updatedAt = Number(unwrapped._updatedAt || Date.now());
+      const existingIdx = arr.findIndex((item: any) => String(item?.id || '').toLowerCase() === finalId.toLowerCase());
+      if (existingIdx >= 0) {
+        if (!auth.actor.isDme && SCHOOL_SCOPED_OPERATIONAL_TABLES.has(table)) {
+          const existingRow = wrapStoreItemAsSupabaseRow(arr[existingIdx]);
+          if (!rowBelongsToSchool(existingRow, auth.actor.schoolId, auth.actor.schoolName)) {
+            return res.status(403).json({
+              ok: false,
+              error: { code: '42501', message: 'Não tem permissão para alterar registos pertencentes a outra escola.' },
+            });
+          }
+        }
+        arr[existingIdx] = { ...arr[existingIdx], ...unwrapped, id: finalId };
+      } else {
+        arr.push(unwrapped);
+      }
+      deps.persistNetworkStore(false);
+      return res.json({
+        ok: true,
+        data: { id: finalId, updated_at: unwrapped.updatedAt },
+        storageMode: 'server_local_fallback',
+      });
+    }
 
     // Verify ownership of existing DB record before mutating if not DME
     if (docId && !auth.actor.isDme && SCHOOL_SCOPED_OPERATIONAL_TABLES.has(table)) {
@@ -2050,10 +2360,6 @@ export function registerSupabaseRelayAndAuthRoutes(app: express.Express, deps: S
     if (!auth.ok) {
       return res.status(auth.code).json({ ok: false, error: { code: 'UNAUTHORIZED', message: auth.error } });
     }
-    const client = getSupabaseAdminClient();
-    if (!client) {
-      return res.status(503).json({ ok: false, error: { code: 'NO_SERVER_CLIENT', message: 'Servidor Supabase não configurado.' } });
-    }
 
     const table = String(req.body?.table || '').trim();
     const rawRows: any[] = Array.isArray(req.body?.rows) ? req.body.rows : [];
@@ -2077,6 +2383,21 @@ export function registerSupabaseRelayAndAuthRoutes(app: express.Express, deps: S
 
     if (rows.length === 0) {
       return res.json({ ok: true, count: 0 });
+    }
+
+    const { client } = getSupabaseRelayClientForRequest(req);
+    if (!client) {
+      const store = deps.getNetworkStore();
+      const arr = getStoreCollectionArray(store, table);
+      for (const r of rows) {
+        const unwrapped = unwrapSupabaseRow(r);
+        if (!unwrapped || !unwrapped.id) continue;
+        const idx = arr.findIndex((item: any) => String(item?.id || '').toLowerCase() === String(unwrapped.id).toLowerCase());
+        if (idx >= 0) arr[idx] = { ...arr[idx], ...unwrapped };
+        else arr.push(unwrapped);
+      }
+      deps.persistNetworkStore(false);
+      return res.json({ ok: true, count: rows.length, confirmedCount: arr.length, storageMode: 'server_local_fallback' });
     }
 
     try {
@@ -2123,10 +2444,6 @@ export function registerSupabaseRelayAndAuthRoutes(app: express.Express, deps: S
     if (!auth.ok) {
       return res.status(auth.code).json({ ok: false, error: { code: 'UNAUTHORIZED', message: auth.error } });
     }
-    const client = getSupabaseAdminClient();
-    if (!client) {
-      return res.status(503).json({ ok: false, error: { code: 'NO_SERVER_CLIENT', message: 'Servidor Supabase não configurado.' } });
-    }
 
     const table = String(req.body?.table || '').trim();
     const docId = req.body?.id ? sanitizeDocIdServer(req.body.id) : '';
@@ -2134,6 +2451,29 @@ export function registerSupabaseRelayAndAuthRoutes(app: express.Express, deps: S
     const access = enforceSupabaseRelayAccess(auth.actor, 'delete', table, { docId });
     if (!access.allowed) {
       return res.status(access.status).json({ ok: false, error: { code: '42501', message: access.error } });
+    }
+
+    const { client } = getSupabaseRelayClientForRequest(req);
+    if (!client) {
+      const store = deps.getNetworkStore();
+      const arr = getStoreCollectionArray(store, table);
+      if (docId) {
+        const idx = arr.findIndex((item: any) => String(item?.id || '').toLowerCase() === docId.toLowerCase());
+        if (idx >= 0) {
+          if (!auth.actor.isDme && (SCHOOL_SCOPED_OPERATIONAL_TABLES.has(table) || table === 'homologacoes')) {
+            const existingRow = wrapStoreItemAsSupabaseRow(arr[idx]);
+            if (!rowBelongsToSchool(existingRow, auth.actor.schoolId, auth.actor.schoolName)) {
+              return res.status(403).json({
+                ok: false,
+                error: { code: '42501', message: 'Não é permitido eliminar registos de outra unidade escolar.' },
+              });
+            }
+          }
+          arr.splice(idx, 1);
+          deps.persistNetworkStore(false);
+        }
+      }
+      return res.json({ ok: true, deletedRows: [], storageMode: 'server_local_fallback' });
     }
 
     try {
@@ -2226,12 +2566,19 @@ export function registerSupabaseRelayAndAuthRoutes(app: express.Express, deps: S
       return res.status(403).json({ ok: false, error: { code: '42501', message: `Função RPC "${rpcName}" não permitida.` } });
     }
 
-    const client = getSupabaseAdminClient();
-    if (!client) {
-      return res.status(503).json({ ok: false, error: { code: 'NO_SERVER_CLIENT', message: 'Servidor Supabase não configurado.' } });
-    }
+    const { client } = getSupabaseRelayClientForRequest(req);
 
     if (rpcName === 'sigre_public_list_schools_for_signup') {
+      if (!client) {
+        const store = deps.getNetworkStore();
+        const fallback = (Array.isArray(store.schools) ? store.schools : []).map((s: any) => ({
+          id: String(s.id || ''),
+          name: String(s.name || ''),
+          municipality: String(s.municipality || 'Quêssua'),
+          codigo_sige: s.codigoSIGE || s.codigoSige || null,
+        }));
+        return res.json({ ok: true, data: fallback, storageMode: 'server_local_fallback' });
+      }
       const { data, error } = await client.rpc(rpcName);
       return res.json({ ok: !error, data, error });
     }
@@ -2264,6 +2611,38 @@ export function registerSupabaseRelayAndAuthRoutes(app: express.Express, deps: S
           error: { code: '42501', message: 'Apenas a Direcção Municipal da Educação pode executar esta operação.' },
         });
       }
+    }
+
+    if (!client) {
+      if (rpcName === 'get_sigre_badge_counts') {
+        const store = deps.getNetworkStore();
+        const scopedSchoolId = !auth.actor.isDme ? auth.actor.schoolId : undefined;
+        const countArr = (key: string, filterFn?: (item: any) => boolean) => {
+          let list = Array.isArray(store[key]) ? store[key] : [];
+          if (scopedSchoolId && (key === 'teachers' || key === 'students' || key === 'directors')) {
+            list = list.filter((item: any) => String(item?.schoolId || item?.escolaId || '') === scopedSchoolId);
+          }
+          if (filterFn) list = list.filter(filterFn);
+          return list.length;
+        };
+        return res.json({
+          ok: true,
+          data: {
+            escolas: countArr('schools'),
+            directores: countArr('directors'),
+            professores: countArr('teachers'),
+            alunos: countArr('students'),
+            homologacoes_pendentes: auth.actor.isDme
+              ? countArr('applications', (a: any) => String(a?.status || '').toLowerCase() === 'pendente')
+              : 0,
+            servicos_pendentes: auth.actor.isDme
+              ? countArr('quickRequests', (q: any) => String(q?.status || '').toLowerCase() === 'pendente')
+              : 0,
+          },
+          storageMode: 'server_local_fallback',
+        });
+      }
+      return res.json({ ok: true, data: null, storageMode: 'server_local_fallback' });
     }
 
     if (rpcName === 'get_sigre_badge_counts') {

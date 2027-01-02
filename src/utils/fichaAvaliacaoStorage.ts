@@ -10,7 +10,26 @@ import {
   isEntityTombstoned,
   isBannedSchoolOrEntity,
 } from './firestoreSync';
+import {
+  applyLocalWriteShieldToList,
+  clearOptimisticLocalWrite,
+  registerOptimisticLocalWrite,
+} from './supabaseSync';
 import { isExpressApiAvailable } from './apiAvailability';
+
+function extractFichaAvaliacaoTs(record: any): number {
+  if (!record || typeof record !== 'object') return 0;
+  const num = Number(record._updatedAt || 0);
+  if (Number.isFinite(num) && num > 0) return num;
+  const candidates = [record.updatedAt, record.updated_at, record.criado];
+  for (const c of candidates) {
+    if (!c) continue;
+    if (typeof c === 'number' && Number.isFinite(c) && c > 0) return c;
+    const parsed = Date.parse(String(c));
+    if (Number.isFinite(parsed) && parsed > 0) return parsed;
+  }
+  return 0;
+}
 
 export const INDICADORES_AVALIACAO = [
   'Qualidade do processo de ensino e aprendizagem',
@@ -278,10 +297,28 @@ export function mergeFichaAvaliacaoCloudSnapshot(cloudRecords: any[]): FichaAval
       !isEntityTombstoned('fichas_avaliacao', r.id) &&
       !isBannedSchoolOrEntity(r)
     ) {
-      mergedMap.set(r.id, r);
+      const existing = mergedMap.get(r.id);
+      if (existing) {
+        const existingTs = extractFichaAvaliacaoTs(existing);
+        const incomingTs = extractFichaAvaliacaoTs(r);
+        if (existingTs > 0 && (incomingTs === 0 || existingTs > incomingTs)) {
+          return;
+        }
+      }
+      mergedMap.set(r.id, existing ? { ...existing, ...r } : r);
     }
   });
-  const merged = Array.from(mergedMap.values());
+  const merged = applyLocalWriteShieldToList(
+    'fichas_avaliacao',
+    Array.from(mergedMap.values())
+  ).filter(
+    (r) =>
+      r &&
+      r.id &&
+      r.id !== 'ficha-avaliacao-default-1' &&
+      !isEntityTombstoned('fichas_avaliacao', r.id) &&
+      !isBannedSchoolOrEntity(r)
+  );
   if (typeof window !== 'undefined') {
     const prevRaw = localStorage.getItem(STORAGE_KEY);
     const nextRaw = JSON.stringify(merged);
@@ -347,21 +384,27 @@ export function saveFichaAvaliacaoRecord(
   record: FichaAvaliacaoRecord;
 } {
   const existing = getStoredFichaAvaliacaoRecords();
-  const nowIso = new Date().toISOString();
+  const nowTs = Date.now();
+  const nowIso = new Date(nowTs).toISOString();
 
   const targetId =
-    record.id || `ficha-avaliacao-${Date.now()}-${Math.floor(100 + Math.random() * 900)}`;
+    record.id || `ficha-avaliacao-${nowTs}-${Math.floor(100 + Math.random() * 900)}`;
 
+  const previousRecord = record.id ? existing.find((r) => r.id === record.id) : undefined;
   const finalRecord: FichaAvaliacaoRecord = {
+    ...(previousRecord || {}),
     ...record,
     id: targetId,
-    criado: record.criado || nowIso,
-  };
+    criado: record.criado || previousRecord?.criado || nowIso,
+    updatedAt: nowIso,
+    _updatedAt: nowTs,
+  } as FichaAvaliacaoRecord;
 
   const filtered = existing.filter((r) => r.id !== targetId);
   const updated = [finalRecord, ...filtered];
 
   try {
+    registerOptimisticLocalWrite('fichas_avaliacao', finalRecord);
     localStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
     saveFichaAvaliacaoToFirestore(finalRecord).catch((err) =>
       console.error('[FichaAvaliacaoStorage] Erro ao gravar no Firestore:', err)
@@ -384,6 +427,7 @@ export function saveFichaAvaliacaoRecord(
 export function deleteFichaAvaliacaoRecord(id: string): boolean {
   const existing = getStoredFichaAvaliacaoRecords();
   const filtered = existing.filter((r) => r.id !== id);
+  clearOptimisticLocalWrite('fichas_avaliacao', id);
   try {
     deleteFichaAvaliacaoFromFirestore(id).catch((err) =>
       console.error('[FichaAvaliacaoStorage] Erro ao eliminar no Firestore:', err)

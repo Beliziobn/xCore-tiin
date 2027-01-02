@@ -328,7 +328,7 @@ export const BackupManagerModal: React.FC<BackupManagerModalProps> = ({
                   busyLabel="A restaurar..."
                   disabled={confirmationInput.trim().length < 4}
                   variant="primary"
-                  icon="restore"
+                  icon="settings_backup_restore"
                 >
                   Confirmar e Restaurar Agora
                 </ActionProgressButton>
@@ -417,7 +417,7 @@ export const BackupManagerModal: React.FC<BackupManagerModalProps> = ({
                         }}
                         className="px-4 py-2 rounded-full bg-[var(--sigre-accent)] hover:bg-[var(--sigre-accent-hover)] text-white text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer"
                       >
-                        <SigreIcon name="restore" size={14} className="text-white" />
+                        <SigreIcon name="settings_backup_restore" size={14} className="text-white" />
                         <span>Restaurar Este Ponto</span>
                       </button>
                     </div>

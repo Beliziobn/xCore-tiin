@@ -156,6 +156,7 @@ const PROTECTED_LOCAL_STORAGE_KEYS = new Set<string>([
   'ucore_session_settings',
   'sigre_theme',
   'sigre_pending_offline_queue',
+  'sigre_pending_outbox',
   'sigre_deleted_entities_tombstones_v1',
   'ucore_registered_users',
   'sigre_cookie_consent_v1',
@@ -164,6 +165,30 @@ const PROTECTED_LOCAL_STORAGE_KEYS = new Set<string>([
   'ucore_admin_teachers',
   'ucore_admin_directors',
   'ucore_admin_students',
+  'ucore_registered_students_v2',
+  'ucore_director_students',
+  'ucore_teacher_students',
+  'ucore_registered_teachers_v2',
+  'ucore_director_teachers_v1',
+  'ucore_registered_directors_v2',
+  'ucore_pending_applications',
+  'ucore_dme_staff_list',
+  'ucore_registered_staff_v1',
+  'ucore_director_classes',
+  'ucore_director_rooms',
+  'sigre_real_rooms_v1',
+  'sigre_real_turmas_v1',
+  'sigre_cadastramento_efectividade_v2',
+  'sigre_declaracao_servico_v1',
+  'sigre_guias_ferias_records_v1',
+  'sigre_guias_colocacao_records_v1',
+  'sigre_fichas_avaliacao_records_v1',
+  'cadastro-docente-registos',
+  'sigre_teacher_mini_pautas_v5_blank',
+  'sigre_minipauta_workflow_v1',
+  'sigre_quick_services_local_cache',
+  'ucore_student_attendance_records_v2',
+  'ucore_teacher_attendance_records_v2',
 ]);
 
 const OBSOLETE_LOCAL_STORAGE_KEYS = [
@@ -172,7 +197,26 @@ const OBSOLETE_LOCAL_STORAGE_KEYS = [
   'ucore_legacy_backup_v1',
 ];
 
-const MAX_SAFE_LOCAL_STORAGE_CHARS = 1_200_000;
+const MAX_SAFE_LOCAL_STORAGE_CHARS = 2_500_000;
+
+function compactOversizedValueForStorage(value: unknown): string | null {
+  try {
+    const compacted = JSON.stringify(value, (k, v) => {
+      if (
+        typeof v === 'string' &&
+        v.length > 20_000 &&
+        (v.startsWith('data:') ||
+          /anexo|foto|photo|avatar|image|document|pdf|base64/i.test(k))
+      ) {
+        return '';
+      }
+      return v;
+    });
+    return compacted && compacted.length <= MAX_SAFE_LOCAL_STORAGE_CHARS ? compacted : null;
+  } catch {
+    return null;
+  }
+}
 
 /**
  * Remove chaves obsoletas e caches gigantes (> 350 KB de texto UTF-16) no arranque
@@ -245,9 +289,12 @@ export function scheduleIdleLocalStorageWrite(
         }
         return;
       }
-      const serialized = JSON.stringify(getValue());
+      const rawValue = getValue();
+      let serialized = JSON.stringify(rawValue);
       if (serialized.length > MAX_SAFE_LOCAL_STORAGE_CHARS) {
-        return;
+        const compacted = compactOversizedValueForStorage(rawValue);
+        if (!compacted) return;
+        serialized = compacted;
       }
       if (currentRaw === serialized || lastIdleWrittenValues.get(key) === serialized) {
         lastIdleWrittenValues.set(key, serialized);

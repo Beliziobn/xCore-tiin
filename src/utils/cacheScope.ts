@@ -12,7 +12,6 @@ export const GUEST_CACHE_UID = 'guest';
 type UidChangeListener = (nextUid: string, prevUid: string) => void;
 
 let explicitUid: string | null = null;
-let lastResolvedUid: string = GUEST_CACHE_UID;
 const listeners = new Set<UidChangeListener>();
 
 export function sanitizeCacheUid(raw: unknown): string {
@@ -39,6 +38,8 @@ function readPassiveActiveUserUid(): string {
     return GUEST_CACHE_UID;
   }
 }
+
+let lastResolvedUid: string = readPassiveActiveUserUid();
 
 function notifyUidChangeIfNeeded(nextUid: string): void {
   if (nextUid === lastResolvedUid) return;

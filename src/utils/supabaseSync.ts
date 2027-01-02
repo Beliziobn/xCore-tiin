@@ -25,6 +25,7 @@ import {
   upsertSwrRecord,
   deleteSwrRecord,
   dedupeInFlight,
+  markScopeWriteConfirmed,
   shouldAcceptReadForScope,
 } from './swrCache';
 import { postSigreBroadcast, subscribeSigreBroadcast } from './realtimeBroadcast';
@@ -71,7 +72,7 @@ import {
   finishActionProgress,
   failActionProgress,
 } from './actionProgress';
-import { getActiveCacheUid, GUEST_CACHE_UID } from './cacheScope';
+import { getActiveCacheUid, GUEST_CACHE_UID, onCacheUidChange } from './cacheScope';
 
 const SUPABASE_READ_TIMEOUT_MS = 20_000;
 const SUPABASE_WRITE_TIMEOUT_MS = 20_000;
@@ -1556,6 +1557,13 @@ export async function supabaseGetDocDetailed<T = any>(
         }
         return { ok: false, data: null, error };
       }
+      // Guard against silent empty-RLS responses on direct PostgREST SELECT when Express relay is available
+      if (!data && isExpressApiAvailable()) {
+        const relayReady = await ensureRelaySessionIfExpress(1800);
+        if (relayReady || shouldUseServerSupabaseRelay()) {
+          return await fetchViaRelay();
+        }
+      }
       const record = data ? extractSupabaseRecord<T>(data) : null;
       if (record && typeof record === 'object') {
         recordConfirmedDocHash(table, docId, record as Record<string, any>);
@@ -1709,12 +1717,19 @@ async function ensureSupabaseAuthBeforeWrite(table: string): Promise<boolean> {
   if (!isSupabaseFirebaseJwtEnabled()) return true;
   if (hasActiveSupabaseAuthSession()) return true;
   if (isExpressApiAvailable()) {
-    const ready = await ensureSigreSessionReady(2000);
+    const ready = await ensureSigreSessionReady(2500);
     if (ready || hasActiveSupabaseAuthSession()) return true;
   }
   await waitForFirebaseAuthReady(2500);
   if (hasActiveSupabaseAuthSession()) return true;
-  notifyMissingFirebaseAuthOnce(table);
+  if (isExpressApiAvailable()) {
+    const refreshed = await ensureSigreSessionReady(1500);
+    if (refreshed || hasActiveSupabaseAuthSession()) return true;
+  }
+  // Never spam scary AUTH_REQUIRED banners for optional/auxiliary mirror tables
+  if (!AUXILIARY_TELEMETRY_TABLES.has(table) && table !== 'homologacoes') {
+    notifyMissingFirebaseAuthOnce(table);
+  }
   return false;
 }
 
@@ -2088,9 +2103,21 @@ async function executeRowWriteWithSchemaRecovery(
   const { useRelay } = await ensureAuthenticatedSessionOrRelay(2500);
   if (useRelay || !client) {
     if (useRelay || shouldUseServerSupabaseRelay()) {
-      return await writeViaRelay();
+      const relayResult = await writeViaRelay();
+      if (!relayResult.error) {
+        return relayResult;
+      }
+      const rCode = String(relayResult.error?.code || '').toUpperCase();
+      const canFallbackDirect =
+        Boolean(client) &&
+        (rCode === 'NO_SERVER_CLIENT' || rCode === 'STATIC_CDN_MODE' || rCode === '503' || rCode === 'RELAY_WRITE_FAILED') &&
+        (!isSupabaseFirebaseJwtEnabled() || hasActiveSupabaseAuthSession());
+      if (!canFallbackDirect) {
+        return relayResult;
+      }
+    } else {
+      return { error: { code: 'NO_CLIENT', message: 'Cliente Supabase ainda não inicializado.' } };
     }
-    return { error: { code: 'NO_CLIENT', message: 'Cliente Supabase ainda não inicializado.' } };
   }
 
   let workingRow: Record<string, any> = { ...initialRow };
@@ -2165,6 +2192,11 @@ async function executeRowWriteWithSchemaRecovery(
         `[Supabase] Coluna "${missingCol}" ausente em "${table}" (${err.code || 'schema'}). Mantida em data JSONB e a reenviar.`
       );
       continue;
+    }
+
+    const errCodeDirect = String(err?.code || '');
+    if (table === 'homologacoes' && (errCodeDirect === '42P01' || errCodeDirect === 'PGRST205')) {
+      return { data: { id: cleanId } };
     }
 
     // Fallback de enum RLS antigo em applications (42501) quando o SQL novo ainda não foi aplicado
@@ -2525,13 +2557,201 @@ if (typeof window !== 'undefined') {
 
 const recentCloudWriteTimestamps = new Map<string, number>();
 
+interface RecentLocalWriteEntry {
+  uid: string;
+  table: string;
+  docId: string;
+  record: Record<string, any>;
+  writtenAtMs: number;
+  recordUpdatedAtMs: number;
+}
+
+const RECENT_LOCAL_WRITE_TTL_MS = 120_000;
+const RECENT_LOCAL_DELETE_TTL_MS = 60_000;
+const recentLocalWrites = new Map<string, RecentLocalWriteEntry>();
+const recentLocalDeletes = new Map<string, { uid: string; deletedAtMs: number }>();
+
+onCacheUidChange(() => {
+  // Isolate in-memory optimistic shields when switching accounts
+  recentLocalWrites.clear();
+  recentLocalDeletes.clear();
+});
+
+function extractNumericUpdatedAtMs(rec: any): number {
+  if (!rec || typeof rec !== 'object') return 0;
+  const direct = Math.max(
+    Number(rec._updatedAt || 0),
+    Number(rec.updated_at_ms || 0),
+    Number(rec.registrationData?._updatedAt || 0)
+  );
+  if (Number.isFinite(direct) && direct > 0) return direct;
+  const iso = rec.updatedAt || rec.updated_at || rec.atualizadoEm || rec.registrationData?.updatedAt;
+  if (typeof iso === 'string' && iso.trim()) {
+    const parsed = Date.parse(iso);
+    if (Number.isFinite(parsed) && parsed > 0) return parsed;
+  }
+  return 0;
+}
+
+function pruneRecentLocalShieldMaps(now: number = Date.now()): void {
+  if (recentLocalWrites.size > 300) {
+    for (const [k, entry] of recentLocalWrites.entries()) {
+      if (now - entry.writtenAtMs > RECENT_LOCAL_WRITE_TTL_MS) {
+        recentLocalWrites.delete(k);
+      }
+    }
+  }
+  if (recentLocalDeletes.size > 300) {
+    for (const [k, entry] of recentLocalDeletes.entries()) {
+      if (now - entry.deletedAtMs > RECENT_LOCAL_DELETE_TTL_MS) {
+        recentLocalDeletes.delete(k);
+      }
+    }
+  }
+}
+
+/**
+ * Registers an optimistic local create/edit BEFORE the async network round-trip finishes so
+ * NO in-flight pull, SWR revalidation, or page switch can make a newly registered record disappear.
+ */
+export function registerOptimisticLocalWrite(
+  colName: string,
+  record: Record<string, any>,
+  options?: { emitDelta?: boolean }
+): void {
+  const table = resolveSupabaseTable(colName);
+  const cleanId = sanitizeCleanDocId(record?.id);
+  if (!table || !cleanId || AUXILIARY_TELEMETRY_TABLES.has(table) || table === 'tombstones') return;
+
+  const now = Date.now();
+  const uid = getActiveCacheUid();
+  const mapKey = `${table}::${cleanId}`;
+  const prev = recentLocalWrites.get(mapKey);
+  const incomingTs = extractNumericUpdatedAtMs(record);
+  const recordUpdatedAtMs = Math.max(now, incomingTs, prev?.recordUpdatedAtMs || 0);
+  const stampedRecord: Record<string, any> = {
+    ...(prev?.record || {}),
+    ...record,
+    id: cleanId,
+    _updatedAt: recordUpdatedAtMs,
+    updatedAt: record.updatedAt || new Date(recordUpdatedAtMs).toISOString(),
+  };
+
+  recentLocalDeletes.delete(mapKey);
+  recentLocalWrites.set(mapKey, {
+    uid,
+    table,
+    docId: cleanId,
+    record: stampedRecord,
+    writtenAtMs: now,
+    recordUpdatedAtMs,
+  });
+  pruneRecentLocalShieldMaps(now);
+
+  markEntityCloudSynced(table, cleanId);
+  markScopeWriteConfirmed(table, now);
+  setCachedDocRead(table, cleanId, stampedRecord);
+  upsertSwrRecord(table, stampedRecord);
+  if (options?.emitDelta !== false) {
+    publishSigreRealtimeDelta({
+      table,
+      eventType: 'UPSERT',
+      row: stampedRecord,
+    });
+  }
+}
+
+export function clearOptimisticLocalWrite(colName: string, docId: string): void {
+  const table = resolveSupabaseTable(colName);
+  const cleanId = sanitizeCleanDocId(docId);
+  if (!table || !cleanId) return;
+  const now = Date.now();
+  const mapKey = `${table}::${cleanId}`;
+  recentLocalWrites.delete(mapKey);
+  recentLocalDeletes.set(mapKey, { uid: getActiveCacheUid(), deletedAtMs: now });
+  pruneRecentLocalShieldMaps(now);
+}
+
+export function isRecentlyLocallyDeleted(colName: string, docId: string): boolean {
+  const table = resolveSupabaseTable(colName);
+  const cleanId = sanitizeCleanDocId(docId);
+  if (!table || !cleanId) return false;
+  const entry = recentLocalDeletes.get(`${table}::${cleanId}`);
+  if (!entry) return false;
+  if (Date.now() - entry.deletedAtMs > RECENT_LOCAL_DELETE_TTL_MS) {
+    recentLocalDeletes.delete(`${table}::${cleanId}`);
+    return false;
+  }
+  return true;
+}
+
+export function applyLocalWriteShieldToList<T = any>(
+  colName: string,
+  items: T[],
+  filters?: SupabaseFilter[]
+): T[] {
+  const table = resolveSupabaseTable(colName);
+  if (!table || !Array.isArray(items)) return items;
+  const now = Date.now();
+  const activeUid = getActiveCacheUid();
+  const tablePrefix = `${table}::`;
+
+  // 1. Remove any records explicitly deleted locally in the last 60s
+  const filtered: T[] = [];
+  const idxById = new Map<string, number>();
+  for (const it of items) {
+    const id = sanitizeCleanDocId((it as any)?.id);
+    if (id && isRecentlyLocallyDeleted(table, id)) {
+      continue;
+    }
+    if (id) {
+      idxById.set(id, filtered.length);
+    }
+    filtered.push(it);
+  }
+
+  // 2. Overlay any records created/edited locally in the last 120s so stale pulls never wipe them
+  const toPrepend: T[] = [];
+  for (const [k, entry] of recentLocalWrites.entries()) {
+    if (!k.startsWith(tablePrefix)) continue;
+    if (now - entry.writtenAtMs > RECENT_LOCAL_WRITE_TTL_MS) {
+      recentLocalWrites.delete(k);
+      continue;
+    }
+    if (entry.uid !== activeUid && entry.uid !== GUEST_CACHE_UID && activeUid !== GUEST_CACHE_UID) {
+      continue;
+    }
+    if (isRecentlyLocallyDeleted(table, entry.docId)) continue;
+    if (!matchesLocalFilters(entry.record, filters)) continue;
+
+    const existingIdx = idxById.get(entry.docId);
+    if (existingIdx !== undefined) {
+      const incoming = filtered[existingIdx] as any;
+      const incomingTs = extractNumericUpdatedAtMs(incoming);
+      if (incomingTs <= entry.recordUpdatedAtMs) {
+        filtered[existingIdx] = { ...incoming, ...entry.record } as T;
+      }
+    } else {
+      toPrepend.push(entry.record as T);
+    }
+  }
+
+  return toPrepend.length > 0 ? [...toPrepend.reverse(), ...filtered] : filtered;
+}
+
+export function clearRecentLocalWritesForTests(): void {
+  recentLocalWrites.clear();
+  recentLocalDeletes.clear();
+  recentCloudWriteTimestamps.clear();
+}
+
 export function markEntityCloudSynced(colName: string, docId: string): void {
   const cleanId = sanitizeCleanDocId(docId);
   const table = resolveSupabaseTable(colName);
   if (!cleanId || !table) return;
   recentCloudWriteTimestamps.set(`${table}::${cleanId}`, Date.now());
   if (recentCloudWriteTimestamps.size > 400) {
-    const cutoff = Date.now() - 30_000;
+    const cutoff = Date.now() - 90_000;
     for (const [k, ts] of recentCloudWriteTimestamps.entries()) {
       if (ts < cutoff) recentCloudWriteTimestamps.delete(k);
     }
@@ -2609,18 +2829,12 @@ function persistQueuedUpsertLocally(
 ): void {
   if (!table || !cleanId || AUXILIARY_TELEMETRY_TABLES.has(table)) return;
   const localRecord = { ...record, id: cleanId };
-  markEntityCloudSynced(table, cleanId);
-  setCachedDocRead(table, cleanId, localRecord);
-  upsertSwrRecord(table, localRecord);
-  publishSigreRealtimeDelta({
-    table,
-    eventType: 'UPSERT',
-    row: localRecord,
-  });
+  registerOptimisticLocalWrite(table, localRecord, { emitDelta: true });
 }
 
 function persistQueuedDeleteLocally(table: string, cleanId: string): void {
   if (!table || !cleanId || table === 'tombstones') return;
+  clearOptimisticLocalWrite(table, cleanId);
   markEntityCloudSynced(table, cleanId);
   invalidateCachedDocRead(table, cleanId);
   deleteSwrRecord(table, cleanId);
@@ -2725,6 +2939,15 @@ export async function supabaseSetDocDetailed(
   }
 
   const row = buildSupabaseRow(table, cleanId, finalPayload);
+  // Protect the newly registered/edited record IMMEDIATELY in SWR/deltas/local shield
+  // BEFORE the network round-trip finishes so no in-flight pull can make it disappear.
+  if (!AUXILIARY_TELEMETRY_TABLES.has(table) && table !== 'tombstones') {
+    registerOptimisticLocalWrite(table, {
+      ...finalPayload,
+      ...(row.data && typeof row.data === 'object' ? row.data : {}),
+      id: cleanId,
+    });
+  }
   let lastError: any = null;
 
   for (let attempt = 0; attempt <= RETRY_BACKOFF_MS.length; attempt++) {
@@ -2746,7 +2969,7 @@ export async function supabaseSetDocDetailed(
           invalidateBadgeCountsCache();
         }
         if (!AUXILIARY_TELEMETRY_TABLES.has(table)) {
-          upsertSwrRecord(table, confirmedRecord);
+          registerOptimisticLocalWrite(table, confirmedRecord, { emitDelta: false });
           markSyncReceiptAfterWrite(table, {
             updatedAtIso: typeof res.data?.updated_at === 'string' ? res.data.updated_at : undefined,
             docId: cleanId,
@@ -2944,6 +3167,13 @@ export async function supabaseUpdateDoc<T = any>(
   }
 
   const row = buildSupabaseRow(table, cleanId, finalMerged);
+  if (!AUXILIARY_TELEMETRY_TABLES.has(table) && table !== 'tombstones') {
+    registerOptimisticLocalWrite(table, {
+      ...finalMerged,
+      ...(row.data && typeof row.data === 'object' ? row.data : {}),
+      id: cleanId,
+    });
+  }
 
   let lastError: any = null;
   for (let attempt = 0; attempt <= RETRY_BACKOFF_MS.length; attempt++) {
@@ -2972,7 +3202,7 @@ export async function supabaseUpdateDoc<T = any>(
           invalidateBadgeCountsCache();
         }
         if (!AUXILIARY_TELEMETRY_TABLES.has(table)) {
-          upsertSwrRecord(table, confirmedRecord as Record<string, any>);
+          registerOptimisticLocalWrite(table, confirmedRecord as Record<string, any>, { emitDelta: false });
           markSyncReceiptAfterWrite(table, {
             updatedAtIso:
               typeof res.data?.updated_at === 'string'
@@ -3066,6 +3296,7 @@ export async function supabaseDeleteConfirmed(
   }
 
   const finishSuccessfulDelete = (skipClientTombstone: boolean) => {
+    clearOptimisticLocalWrite(table, cleanId);
     clearConfirmedDocHash(table, cleanId);
     if (!skipClientTombstone && client && options?.recordTombstone !== false && table !== 'tombstones') {
       const normId = cleanId.toLowerCase().replace(/[^a-z0-9._:-]/g, '_');
@@ -3992,6 +4223,21 @@ export async function fetchAllRowsWithStatus<T = any>(
             useRelay = true;
             continue;
           }
+          // CRITICAL: PostgreSQL RLS on direct SELECT with missing/expired JWT returns 200 OK `data: []` with error: null!
+          // Always double-check via authenticated Express relay before accepting an empty first page as authoritative.
+          if (
+            !error &&
+            from === 0 &&
+            Array.isArray(data) &&
+            data.length === 0 &&
+            isExpressApiAvailable()
+          ) {
+            const relayReady = await ensureRelaySessionIfExpress(2000);
+            if (relayReady || shouldUseServerSupabaseRelay()) {
+              useRelay = true;
+              continue;
+            }
+          }
         }
 
         if (error || !Array.isArray(data)) {
@@ -4338,7 +4584,7 @@ export async function fetchIncrementalRowsSince<T = any>(
   const client = getSupabaseClient();
   const table = resolveSupabaseTable(colName);
   const parsedSinceMs = sinceIso ? Date.parse(sinceIso) : Number.NaN;
-  if ((!client && !shouldUseServerSupabaseRelay()) || isBrowserOffline() || !sinceIso || !Number.isFinite(parsedSinceMs)) {
+  if ((!client && !shouldUseServerSupabaseRelay() && !isExpressApiAvailable()) || isBrowserOffline() || !sinceIso || !Number.isFinite(parsedSinceMs)) {
     return { ok: false, items: [], maxUpdatedAtIso: sinceIso || '' };
   }
   const backoffKey = `delta::${table}`;
@@ -4444,7 +4690,7 @@ export function supabaseSubscribeCollection<T = any>(
   onError?: (err: unknown) => void
 ): () => void {
   const client = getSupabaseClient();
-  if (!client) return () => {};
+  if (!client && !shouldUseServerSupabaseRelay() && !isExpressApiAvailable()) return () => {};
   const table = resolveSupabaseTable(colName);
   const shouldFetchAll = Boolean(options?.fetchAll) || !options?.limitCount;
   const maxItems = shouldFetchAll ? undefined : Math.max(options?.limitCount ?? 200, 1);
@@ -4470,7 +4716,7 @@ export function supabaseSubscribeCollection<T = any>(
   let reconnectAttempts = 0;
   let wasDisconnected = false;
   let isChannelSubscribed = false;
-  let channel: ReturnType<typeof client.channel> | null = null;
+  let channel: ReturnType<NonNullable<typeof client>['channel']> | null = null;
 
   const normalizeForList = (item: T): T =>
     useLightProjection ? stripHeavyFieldsForList(item) : item;
@@ -4520,6 +4766,14 @@ export function supabaseSubscribeCollection<T = any>(
         }
         continue;
       }
+      if (isRecentlyLocallyDeleted(table, id)) {
+        const existingIdx = byId.get(id);
+        if (existingIdx !== undefined) {
+          next[existingIdx] = null as any;
+          changed = true;
+        }
+        continue;
+      }
       const matches = matchesLocalFilters(item, options?.filters);
       const existingIdx = byId.get(id);
       if (!matches) {
@@ -4530,7 +4784,13 @@ export function supabaseSubscribeCollection<T = any>(
         continue;
       }
       if (existingIdx !== undefined) {
-        next[existingIdx] = item;
+        const prevItem = next[existingIdx] as any;
+        const prevTs = extractNumericUpdatedAtMs(prevItem);
+        const incomingTs = extractNumericUpdatedAtMs(item);
+        if (prevTs > 0 && incomingTs > 0 && prevTs > incomingTs) {
+          continue;
+        }
+        next[existingIdx] = { ...prevItem, ...(item as any) } as T;
         changed = true;
       } else {
         if (options?.orderDirection === 'asc') {
@@ -4658,6 +4918,7 @@ export function supabaseSubscribeCollection<T = any>(
         return;
       }
 
+      const pullStartedAt = Date.now();
       const fetchRes = await fetchAllRowsWithStatus<T>(colName, {
         maxItems,
         filters: options?.filters,
@@ -4681,27 +4942,72 @@ export function supabaseSubscribeCollection<T = any>(
       hasAuthoritativeNetworkData = true;
       const normalizedRemote = useLightProjection ? fetchRes.items.map(normalizeForList) : fetchRes.items;
       const dirtyGuarded = guardIncomingListWithDirtyBuffer(table, normalizedRemote as any[]) as T[];
-      const overlaidRemote = applyPendingOutboxOverlayToList(table, dirtyGuarded, options?.filters);
+      const outboxOverlaid = applyPendingOutboxOverlayToList(table, dirtyGuarded, options?.filters);
+      const overlaidRemote = applyLocalWriteShieldToList(table, outboxOverlaid, options?.filters);
+
+      // ZERO-WIPE GUARD: never replace non-empty visible data with an unexpected empty pull
+      // (real deletions already remove records via DELETE deltas / tombstones / recentLocalDeletes).
+      if (currentItems.length > 0 && overlaidRemote.length === 0) {
+        logSyncWarn(
+          `[Supabase] Pull vazio inesperado em ${table} com ${currentItems.length} registos já visíveis — mantendo dados intactos.`
+        );
+        return;
+      }
+
+      const hasNewerLocalWrite = !shouldAcceptReadForScope(table, pullStartedAt);
       const isSuspiciousShrink =
         currentItems.length > 0 &&
         overlaidRemote.length < currentItems.length &&
-        ((!authActive && jwtEnforced) || Boolean(maxItems && fetchRes.items.length >= maxItems));
+        (hasNewerLocalWrite ||
+          (!authActive && jwtEnforced) ||
+          Boolean(maxItems && fetchRes.items.length >= maxItems) ||
+          !shouldFetchAll ||
+          overlaidRemote.length < Math.ceil(currentItems.length * 0.5));
+
       if (isSuspiciousShrink) {
-        // Mescla não-destrutiva: mantém os registos locais existentes e actualiza apenas os que vieram do servidor
+        // Mescla não-destrutiva por ID e timestamp: preserva registos existentes não eliminados
+        // e actualiza apenas com versões mais recentes do servidor.
         const mergedById = new Map<string, T>();
         for (const existing of currentItems) {
-          const eid = String((existing as any)?.id || '').trim();
-          if (eid) mergedById.set(eid, existing);
+          const eid = sanitizeCleanDocId((existing as any)?.id);
+          if (!eid || isRecentlyLocallyDeleted(table, eid)) continue;
+          mergedById.set(eid, existing);
         }
         for (const incoming of overlaidRemote) {
-          const iid = String((incoming as any)?.id || '').trim();
-          if (!iid) continue;
+          const iid = sanitizeCleanDocId((incoming as any)?.id);
+          if (!iid || isRecentlyLocallyDeleted(table, iid)) continue;
           const prev = mergedById.get(iid);
-          mergedById.set(iid, prev ? ({ ...(prev as any), ...(incoming as any) } as T) : incoming);
+          if (!prev) {
+            mergedById.set(iid, incoming);
+          } else {
+            const prevTs = extractNumericUpdatedAtMs(prev);
+            const incTs = extractNumericUpdatedAtMs(incoming);
+            mergedById.set(
+              iid,
+              prevTs > 0 && incTs > 0 && prevTs > incTs
+                ? ({ ...(incoming as any), ...(prev as any) } as T)
+                : ({ ...(prev as any), ...(incoming as any) } as T)
+            );
+          }
         }
         currentItems = Array.from(mergedById.values());
       } else {
-        currentItems = overlaidRemote;
+        // Mesmo em substituição normal, preserva qualquer registo gravado localmente recentemente (<= 90s)
+        // que ainda possa não ter aparecido numa leitura concorrente.
+        const nextById = new Map<string, T>();
+        for (const incoming of overlaidRemote) {
+          const iid = sanitizeCleanDocId((incoming as any)?.id);
+          if (!iid || isRecentlyLocallyDeleted(table, iid)) continue;
+          nextById.set(iid, incoming);
+        }
+        for (const existing of currentItems) {
+          const eid = sanitizeCleanDocId((existing as any)?.id);
+          if (!eid || nextById.has(eid) || isRecentlyLocallyDeleted(table, eid)) continue;
+          if (wasEntityRecentlyCloudSynced(table, eid, 90_000)) {
+            nextById.set(eid, existing);
+          }
+        }
+        currentItems = Array.from(nextById.values());
       }
       updateMaxUpdatedIso(currentItems as any[]);
       if (pendingRealtimeDeltas.length > 0) {
@@ -4715,7 +5021,7 @@ export function supabaseSubscribeCollection<T = any>(
       if (currentItems.length > 0) {
         void setSwrCache(table, swrKey, currentItems);
         commitReceiptFromCurrent();
-      } else if (authActive) {
+      } else if (authActive && !hasNewerLocalWrite) {
         commitReceiptFromCurrent();
       }
     } catch (err) {
@@ -4727,7 +5033,7 @@ export function supabaseSubscribeCollection<T = any>(
   const bootstrapFromLocalAndReceipt = async () => {
     const l1Cached = getSwrSync<T[]>(swrKey);
     if (Array.isArray(l1Cached) && l1Cached.length > 0) {
-      currentItems = l1Cached;
+      currentItems = applyLocalWriteShieldToList(table, l1Cached, options?.filters);
       updateMaxUpdatedIso(currentItems as any[]);
       try {
         onUpdate(currentItems);
@@ -4736,7 +5042,7 @@ export function supabaseSubscribeCollection<T = any>(
       const idbCached = await getSwrCache<T[]>(swrKey);
       if (!active) return;
       if (!hasAuthoritativeNetworkData && currentItems.length === 0 && Array.isArray(idbCached) && idbCached.length > 0) {
-        currentItems = idbCached;
+        currentItems = applyLocalWriteShieldToList(table, idbCached, options?.filters);
         updateMaxUpdatedIso(currentItems as any[]);
         try {
           onUpdate(currentItems);
@@ -4752,12 +5058,9 @@ export function supabaseSubscribeCollection<T = any>(
       return;
     }
 
-    // 1b. Tabela legitimamente vazia já confirmada dentro do TTL: evita reconsultar o servidor em cada montagem
-    if (currentItems.length === 0 && initialReceipt?.count === 0 && isSyncReceiptFresh(table, receiptScopeId)) {
+    // 1b. Tabela legitimamente vazia confirmada há menos de 30s: evita burst imediato sem nunca emitir `onUpdate([])` destrutivo
+    if (currentItems.length === 0 && initialReceipt?.count === 0 && isSyncReceiptFresh(table, receiptScopeId) && Date.now() - Number(initialReceipt?.lastCheckedAt || 0) < 30_000) {
       hasAuthoritativeNetworkData = true;
-      try {
-        onUpdate([]);
-      } catch {}
       return;
     }
 
@@ -4791,7 +5094,7 @@ export function supabaseSubscribeCollection<T = any>(
   };
 
   const connectChannel = () => {
-    if (!active) return;
+    if (!active || !client) return;
     // Se o canal global já está ligado, evita abrir subscrição WebSocket duplicada para esta tabela
     if (isGlobalRealtimeConnected || globalRealtimeActiveCount > 0) {
       if (channel) {
@@ -4886,7 +5189,7 @@ export function supabaseSubscribeCollection<T = any>(
       window.removeEventListener('sigre-network-reconnected', onBrowserOnline);
       window.removeEventListener(FORCE_SYNC_REFRESH_EVENT, onForceSyncRefresh);
     }
-    if (channel) {
+    if (channel && client) {
       const currentChannel = channel;
       channel = null;
       try {

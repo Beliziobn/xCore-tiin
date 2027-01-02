@@ -302,7 +302,7 @@ export const XCircle = createGoogleIcon('cancel', 'XCircle', 'trash-shake');
 export const Zap = createGoogleIcon('bolt', 'Zap', 'pop-fill');
 
 /* Aliases adicionais usados pelo Acervo Curricular INIDE (símbolos já incluídos no subset do index.html) */
-export const FolderOpen = createGoogleIcon('auto_stories', 'FolderOpen', 'pop-fill');
+export const FolderOpen = createGoogleIcon('folder_open', 'FolderOpen', 'pop-fill');
 export const Link2 = createGoogleIcon('link', 'Link2', 'nudge-diag');
 export const Minus = createGoogleIcon('remove', 'Minus', 'bounce-soft');
 export const RotateCw = createGoogleIcon('refresh', 'RotateCw', 'spin-once');

@@ -3,9 +3,48 @@ import {
   deleteDeclaracaoServicoFromFirestore,
   fetchDeclaracaoServicoFromFirestore,
 } from './firestoreSync';
+import {
+  applyLocalWriteShieldToList,
+  clearOptimisticLocalWrite,
+  registerOptimisticLocalWrite,
+} from './supabaseSync';
 import { isExpressApiAvailable, resolveApiUrl } from './apiAvailability';
 import { buildSigreAuthHeaders } from './authHeaders';
 import { ANGOLA_PROVINCIAS_NAMES } from '../data/angolaLocations';
+
+function extractDeclaracaoServicoTs(record: any): number {
+  if (!record || typeof record !== 'object') return 0;
+  const num = Number(record._updatedAt || 0);
+  if (Number.isFinite(num) && num > 0) return num;
+  const candidates = [record.updatedAt, record.updated_at, record.actualizadoEm, record.criadoEm];
+  for (const c of candidates) {
+    if (!c) continue;
+    if (typeof c === 'number' && Number.isFinite(c) && c > 0) return c;
+    const parsed = Date.parse(String(c));
+    if (Number.isFinite(parsed) && parsed > 0) return parsed;
+  }
+  return 0;
+}
+
+function mergeDeclaracaoServicoCandidate(
+  map: Map<string, DeclaracaoServicoRecord>,
+  incoming: DeclaracaoServicoRecord
+): void {
+  const existing = map.get(incoming.id);
+  if (!existing) {
+    map.set(incoming.id, incoming);
+    return;
+  }
+  const existingTs = extractDeclaracaoServicoTs(existing);
+  const incomingTs = extractDeclaracaoServicoTs(incoming);
+  if (existingTs > 0 && incomingTs > 0 && existingTs > incomingTs) {
+    return;
+  }
+  if (existingTs > 0 && incomingTs === 0) {
+    return;
+  }
+  map.set(incoming.id, { ...existing, ...incoming });
+}
 
 export interface DeclaracaoServicoRecord {
   id: string;
@@ -359,8 +398,9 @@ export function saveDeclaracaoServicoRecord(
     }
   }
 
-  const nowIso = new Date().toISOString();
-  const genId = input.id || `r${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+  const nowTs = Date.now();
+  const nowIso = new Date(nowTs).toISOString();
+  const genId = input.id || `r${nowTs.toString(36)}${Math.random().toString(36).slice(2, 6)}`;
   const genRef = input.ref || `CP-${genId.slice(-6).toUpperCase()}`;
 
   let saved: DeclaracaoServicoRecord;
@@ -376,7 +416,9 @@ export function saveDeclaracaoServicoRecord(
         ref: records[idx].ref || genRef,
         criadoEm: records[idx].criadoEm || nowIso,
         actualizadoEm: nowIso,
-      };
+        updatedAt: nowIso,
+        _updatedAt: nowTs,
+      } as DeclaracaoServicoRecord;
       nextRecords = [...records];
       nextRecords[idx] = saved;
     } else {
@@ -385,7 +427,9 @@ export function saveDeclaracaoServicoRecord(
         id: genId,
         ref: genRef,
         criadoEm: input.criadoEm || nowIso,
-      };
+        updatedAt: nowIso,
+        _updatedAt: nowTs,
+      } as DeclaracaoServicoRecord;
       nextRecords = [saved, ...records];
     }
   } else {
@@ -394,11 +438,14 @@ export function saveDeclaracaoServicoRecord(
       id: genId,
       ref: genRef,
       criadoEm: nowIso,
-    };
+      updatedAt: nowIso,
+      _updatedAt: nowTs,
+    } as DeclaracaoServicoRecord;
     nextRecords = [saved, ...records];
   }
 
   removeDeletedServicoId(saved.id);
+  registerOptimisticLocalWrite('declaracao_servico', saved);
   localStorage.setItem(STORAGE_KEY_SERVICO, JSON.stringify(nextRecords));
 
   // Sync to server & Supabase (strictly isolated in declaracao_servico)
@@ -422,6 +469,7 @@ export function saveDeclaracaoServicoRecord(
 
 export function deleteDeclaracaoServicoRecord(id: string): void {
   addDeletedServicoId(id);
+  clearOptimisticLocalWrite('declaracao_servico', id);
   const current = getStoredDeclaracaoServicoRecords().filter((r) => r.id !== id);
   localStorage.setItem(STORAGE_KEY_SERVICO, JSON.stringify(current));
 
@@ -450,13 +498,22 @@ export async function syncDeclaracaoServicoFromServer(): Promise<DeclaracaoServi
     const localRecords = getStoredDeclaracaoServicoRecords();
     const deletedIds = getDeletedServicoIds();
     const recordMap = new Map<string, DeclaracaoServicoRecord>();
+    const remoteSeenIds = new Set<string>();
+
+    // Seed with local records first so newer local edits are protected by timestamp precedence
+    localRecords.forEach((lr) => {
+      if (lr && lr.id && !deletedIds.has(lr.id)) {
+        recordMap.set(lr.id, lr);
+      }
+    });
 
     try {
       const cloudRecords = await fetchDeclaracaoServicoFromFirestore();
       if (Array.isArray(cloudRecords)) {
         cloudRecords.forEach((cr: any) => {
           if (cr && cr.id && !deletedIds.has(cr.id)) {
-            recordMap.set(cr.id, cr as DeclaracaoServicoRecord);
+            remoteSeenIds.add(cr.id);
+            mergeDeclaracaoServicoCandidate(recordMap, cr as DeclaracaoServicoRecord);
           }
         });
       }
@@ -477,7 +534,9 @@ export async function syncDeclaracaoServicoFromServer(): Promise<DeclaracaoServi
           if (data && Array.isArray(data.records)) {
             data.records.forEach((sr: DeclaracaoServicoRecord) => {
               if (sr && sr.id && !deletedIds.has(sr.id)) {
-                recordMap.set(sr.id, sr);
+                remoteSeenIds.add(sr.id);
+                // Timestamp-aware merge: NEVER let an older Express snapshot overwrite fresher Supabase/local data
+                mergeDeclaracaoServicoCandidate(recordMap, sr);
               }
             });
           }
@@ -496,15 +555,18 @@ export async function syncDeclaracaoServicoFromServer(): Promise<DeclaracaoServi
 
     const unsynced: DeclaracaoServicoRecord[] = [];
     localRecords.forEach((lr) => {
-      if (lr && lr.id && !deletedIds.has(lr.id) && !recordMap.has(lr.id)) {
-        recordMap.set(lr.id, lr);
+      if (lr && lr.id && !deletedIds.has(lr.id) && !remoteSeenIds.has(lr.id)) {
         unsynced.push(lr);
       }
     });
 
-    const merged = Array.from(recordMap.values()).sort((a, b) =>
-      String(b.criadoEm || '').localeCompare(String(a.criadoEm || ''))
-    );
+    const merged = applyLocalWriteShieldToList(
+      'declaracao_servico',
+      Array.from(recordMap.values())
+    )
+      .filter((r) => r && r.id && !deletedIds.has(r.id))
+      .sort((a, b) => String(b.criadoEm || '').localeCompare(String(a.criadoEm || '')));
+
     if (merged.length > 0 || localRecords.length === 0) {
       const prevFlag = typeof window !== 'undefined' ? Boolean((window as any).__SIGRE_APPLYING_SERVER_STATE) : false;
       if (typeof window !== 'undefined') (window as any).__SIGRE_APPLYING_SERVER_STATE = true;
@@ -553,14 +615,17 @@ export function mergeDeclaracaoServicoCloudSnapshot(
     if (Array.isArray(cloudRecords)) {
       cloudRecords.forEach((cr: any) => {
         if (cr && cr.id && !deletedIds.has(cr.id)) {
-          recordMap.set(cr.id, { ...(recordMap.get(cr.id) || {}), ...(cr as DeclaracaoServicoRecord) });
+          mergeDeclaracaoServicoCandidate(recordMap, cr as DeclaracaoServicoRecord);
         }
       });
     }
 
-    const merged = Array.from(recordMap.values()).sort((a, b) =>
-      String(b.criadoEm || '').localeCompare(String(a.criadoEm || ''))
-    );
+    const merged = applyLocalWriteShieldToList(
+      'declaracao_servico',
+      Array.from(recordMap.values())
+    )
+      .filter((r) => r && r.id && !deletedIds.has(r.id))
+      .sort((a, b) => String(b.criadoEm || '').localeCompare(String(a.criadoEm || '')));
     const prevRaw = localStorage.getItem(STORAGE_KEY_SERVICO);
     const nextRaw = JSON.stringify(merged);
     if (prevRaw !== nextRaw) {

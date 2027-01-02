@@ -16,3 +16,5 @@ apps/android-apk/.gradle/
 apps/windows-exe/app/
 apps/windows-exe/dist/
 apps/windows-exe/node_modules/
+data/.sigre-session-secret
+

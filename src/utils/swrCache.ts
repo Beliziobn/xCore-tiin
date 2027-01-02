@@ -51,7 +51,7 @@ function getScopedTableTag(table: string): string {
   return `${getActiveCacheUid()}::${norm}`;
 }
 
-export { shouldAcceptReadForScope };
+export { markScopeWriteConfirmed, shouldAcceptReadForScope };
 
 /**
  * Deduplicates simultaneous identical read requests by sharing the same in-flight Promise.

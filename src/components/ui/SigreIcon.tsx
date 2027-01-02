@@ -51,6 +51,9 @@ const SYMBOL_ALIASES: Record<string, string> = {
   class: 'book_2',
   user: 'person',
   users: 'groups',
+  phone: 'call',
+  restore: 'settings_backup_restore',
+  insights: 'monitoring',
 };
 
 export function normalizeGoogleSymbol(name: unknown): string {

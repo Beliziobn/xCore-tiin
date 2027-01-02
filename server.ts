@@ -23,6 +23,7 @@ import {
 import { registerInideMaterialsRoutes } from "./server/inideMaterialsRoutes";
 import { registerDemandsAndPortalRoutes } from "./server/demandsAndPortalRoutes";
 import {
+  isServerSupabaseConfigured,
   registerSupabaseRelayAndAuthRoutes,
   resolveSigreSessionOrFirebaseActor,
 } from "./server/supabaseRelay";
@@ -7678,6 +7679,15 @@ async function startServer() {
     }
 
     const safeUrl = /^https:\/\/[a-z0-9.-]+/i.test(rawSupabaseUrl) ? rawSupabaseUrl : "";
+    const envFirebaseAuth = String(process.env.VITE_SUPABASE_FIREBASE_AUTH || "").trim().toLowerCase();
+    const resolvedFirebaseAuth =
+      envFirebaseAuth === "true"
+        ? true
+        : envFirebaseAuth === "false"
+        ? false
+        : typeof fileVersionMeta.supabaseFirebaseAuth === "boolean"
+        ? fileVersionMeta.supabaseFirebaseAuth
+        : false;
 
     return {
       ok: true,
@@ -7685,12 +7695,12 @@ async function startServer() {
       buildId: pkgBuildId || `${appVersion}-${process.env.K_REVISION || "live"}`,
       builtAt: String(fileVersionMeta.builtAt || new Date().toISOString()),
       liveOrigin: "https://sigredmedoquessua.com",
+      relayEnabled: isServerSupabaseConfigured(),
       ...(safeUrl && safeAnonKey
         ? {
             supabaseUrl: safeUrl,
             supabaseAnonKey: safeAnonKey,
-            supabaseFirebaseAuth:
-              String(process.env.VITE_SUPABASE_FIREBASE_AUTH || "").trim().toLowerCase() === "true",
+            supabaseFirebaseAuth: resolvedFirebaseAuth,
           }
         : {}),
     };

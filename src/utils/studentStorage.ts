@@ -19,6 +19,10 @@ import {
   isBannedSchoolOrEntity,
 } from './firestoreSync';
 import {
+  clearOptimisticLocalWrite,
+  registerOptimisticLocalWrite,
+} from './supabaseSync';
+import {
   deduplicateSchoolsCanonical,
   resolveCanonicalSchool,
   doesStudentBelongToSchool,
@@ -1541,7 +1545,10 @@ export function saveStudent(
       }
     }, 0);
 
-    // 6. Gravação directa e enxuta no Supabase (omitida quando o chamador já gravou e confirmou no servidor)
+    // 6. Blindar o novo aluno no escudo optimista local antes mesmo do round-trip de rede
+    registerOptimisticLocalWrite('students', ensuredData);
+
+    // 7. Gravação directa e enxuta no Supabase (omitida quando o chamador já gravou e confirmou no servidor)
     if (!options?.skipRemoteSync) {
       saveStudentToFirestore(ensuredData).catch((err) =>
         console.error('[studentStorage] Erro ao gravar estudante no Supabase:', err)
@@ -1658,10 +1665,14 @@ export function deleteStudent(id: string, studentName?: string): boolean {
       }
 
       // Delete from Supabase in real time by canonical ID
+      if (cleanId) {
+        clearOptimisticLocalWrite('students', cleanId);
+      }
       deleteStudentFromFirestore(id).catch((err) =>
         console.error('[studentStorage] Erro ao eliminar estudante no Supabase:', err)
       );
       if (removedDetailed?.id && removedDetailed.id !== id) {
+        clearOptimisticLocalWrite('students', removedDetailed.id);
         deleteStudentFromFirestore(removedDetailed.id).catch((err) =>
           console.error('[studentStorage] Erro ao eliminar estudante duplicado no Supabase:', err)
         );

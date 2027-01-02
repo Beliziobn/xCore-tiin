@@ -428,15 +428,17 @@ export function attachSupabaseNetworkHydration(): void {
  * Caso contrário, tenta descobrir as credenciais públicas a partir de `/version.json` ou `/api/runtime-config`
  * (local ou em `https://sigredmedoquessua.com`), desbloqueando o Supabase em APK e EXE standalone.
  */
+let runtimeAuthFlagVerified = false;
+
 export async function hydrateSupabaseRuntimeConfig(): Promise<boolean> {
   attachSupabaseNetworkHydration();
   if (hasSupabaseCredentials()) {
     const url = getSupabaseUrl();
     const key = getSupabaseAnonKey();
+    const currentJwtFlag = isSupabaseFirebaseJwtEnabled();
     if (typeof window !== 'undefined' && window.localStorage && url && key) {
       try {
         const stored = readStoredRuntimeConfig();
-        const currentJwtFlag = isSupabaseFirebaseJwtEnabled();
         if (!stored || stored.url !== url || stored.anonKey !== key || stored.firebaseJwtAuth !== currentJwtFlag) {
           window.localStorage.setItem(
             RUNTIME_SUPABASE_STORAGE_KEY,
@@ -451,6 +453,37 @@ export async function hydrateSupabaseRuntimeConfig(): Promise<boolean> {
       } catch {}
     }
     supabase = getSupabaseClient();
+    // Auto-heal browsers whose localStorage previously cached firebaseJwtAuth: false
+    if (
+      !currentJwtFlag &&
+      !envUseFirebaseJwtForSupabase &&
+      !runtimeAuthFlagVerified &&
+      typeof window !== 'undefined' &&
+      typeof fetch === 'function'
+    ) {
+      runtimeAuthFlagVerified = true;
+      void (async () => {
+        const origin = String(window.location?.origin || '').trim();
+        const probeUrls = origin && !origin.startsWith('file:') ? ['/api/runtime-config', '/version.json'] : [];
+        for (const ep of probeUrls) {
+          try {
+            const r = await fetch(ep, { method: 'GET', cache: 'no-store' });
+            if (!r.ok) continue;
+            const ct = (r.headers.get('content-type') || '').toLowerCase();
+            if (!ct.includes('application/json') && !ep.endsWith('.json')) continue;
+            const d = await r.json();
+            if (d?.supabaseFirebaseAuth === true) {
+              configureSupabaseRuntime({
+                url: String(d.supabaseUrl || url),
+                anonKey: String(d.supabaseAnonKey || key),
+                firebaseJwtAuth: true,
+              });
+              break;
+            }
+          } catch {}
+        }
+      })();
+    }
     return true;
   }
 

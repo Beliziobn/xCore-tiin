@@ -1404,7 +1404,12 @@ export const AuthPage: React.FC<AuthPageProps> = ({
             if (cachedPwd.verifier) {
               remoteVerifiers = [cachedPwd.verifier];
             }
-          } else if (serverLogin.status > 0 && serverLogin.status < 500) {
+          } else if (
+            serverLogin.status > 0 &&
+            serverLogin.status < 500 &&
+            serverLogin.code !== 'CLOUD_LOOKUP_UNAVAILABLE' &&
+            serverLogin.code !== 'NO_SERVER_CLIENT'
+          ) {
             if (serverLogin.needsPasswordActivation) {
               setLoading(false);
               onAuthLoadingChange?.(false);
@@ -1420,7 +1425,10 @@ export const AuthPage: React.FC<AuthPageProps> = ({
               );
               return;
             }
-            if (!(isMasterAdmin && serverLogin.code === 'NO_PASSWORD_VERIFIER' && hasRegisteredPassword(cleanEmail))) {
+            const canTryClientFallback =
+              (serverLogin.code === 'ACCOUNT_NOT_FOUND' && (accountLookup.exists || isMasterAdmin)) ||
+              (isMasterAdmin && serverLogin.code === 'NO_PASSWORD_VERIFIER' && hasRegisteredPassword(cleanEmail));
+            if (!canTryClientFallback) {
               setLoading(false);
               onAuthLoadingChange?.(false);
               setErrorMsg(
@@ -3100,7 +3108,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                               autoComplete="tel"
                               label="Telefone / telemóvel"
                               placeholder="+244 9XX XXX XXX"
-                              leftIcon={<SigreIcon name="phone" size={16} className="text-[#6E6E73]" />}
+                              leftIcon={<SigreIcon name="call" size={16} className="text-[#6E6E73]" />}
                               error={fieldErrors.phone}
                               value={phone}
                               onChange={(e) => {

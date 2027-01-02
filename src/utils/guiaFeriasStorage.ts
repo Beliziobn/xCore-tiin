@@ -9,7 +9,26 @@ import {
   isEntityTombstoned,
   isBannedSchoolOrEntity,
 } from './firestoreSync';
+import {
+  applyLocalWriteShieldToList,
+  clearOptimisticLocalWrite,
+  registerOptimisticLocalWrite,
+} from './supabaseSync';
 import { isExpressApiAvailable } from './apiAvailability';
+
+function extractGuiaFeriasTs(record: any): number {
+  if (!record || typeof record !== 'object') return 0;
+  const num = Number(record._updatedAt || 0);
+  if (Number.isFinite(num) && num > 0) return num;
+  const candidates = [record.updatedAt, record.updated_at, record.criadoEm];
+  for (const c of candidates) {
+    if (!c) continue;
+    if (typeof c === 'number' && Number.isFinite(c) && c > 0) return c;
+    const parsed = Date.parse(String(c));
+    if (Number.isFinite(parsed) && parsed > 0) return parsed;
+  }
+  return 0;
+}
 
 export interface GuiaFeriasRecord {
   id: string;
@@ -161,10 +180,21 @@ export function mergeGuiaFeriasCloudSnapshot(cloudRecords: any[]): GuiaFeriasRec
   });
   (Array.isArray(cloudRecords) ? cloudRecords : []).forEach((r: GuiaFeriasRecord) => {
     if (r && r.id && !isEntityTombstoned('guias_ferias', r.id) && !isBannedSchoolOrEntity(r)) {
-      mergedMap.set(r.id, r);
+      const existing = mergedMap.get(r.id);
+      if (existing) {
+        const existingTs = extractGuiaFeriasTs(existing);
+        const incomingTs = extractGuiaFeriasTs(r);
+        if (existingTs > 0 && (incomingTs === 0 || existingTs > incomingTs)) {
+          return;
+        }
+      }
+      mergedMap.set(r.id, existing ? { ...existing, ...r } : r);
     }
   });
-  const merged = Array.from(mergedMap.values());
+  const merged = applyLocalWriteShieldToList(
+    'guias_ferias',
+    Array.from(mergedMap.values())
+  ).filter((r) => r && r.id && !isEntityTombstoned('guias_ferias', r.id) && !isBannedSchoolOrEntity(r));
   if (typeof window !== 'undefined') {
     const prevRaw = localStorage.getItem(STORAGE_KEY);
     const nextRaw = JSON.stringify(merged);
@@ -228,11 +258,12 @@ export function saveGuiaFeriasRecord(record: Omit<GuiaFeriasRecord, 'id' | 'cria
   record: GuiaFeriasRecord;
 } {
   const existing = getStoredGuiaFeriasRecords();
-  const nowIso = new Date().toISOString();
+  const nowTs = Date.now();
+  const nowIso = new Date(nowTs).toISOString();
 
   let targetId = record.id;
   if (!targetId) {
-    targetId = `guia-ferias-${Date.now()}-${Math.floor(100 + Math.random() * 900)}`;
+    targetId = `guia-ferias-${nowTs}-${Math.floor(100 + Math.random() * 900)}`;
   }
 
   const previousRecord = record.id ? existing.find((r) => r.id === record.id) : undefined;
@@ -241,12 +272,15 @@ export function saveGuiaFeriasRecord(record: Omit<GuiaFeriasRecord, 'id' | 'cria
     ...record,
     id: targetId,
     criadoEm: previousRecord?.criadoEm || nowIso,
-  };
+    updatedAt: nowIso,
+    _updatedAt: nowTs,
+  } as GuiaFeriasRecord;
 
   const filtered = existing.filter((r) => r.id !== targetId);
   const updated = [finalRecord, ...filtered];
 
   try {
+    registerOptimisticLocalWrite('guias_ferias', finalRecord);
     localStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
     saveGuiaFeriasToFirestore(finalRecord).catch((err) =>
       console.error('[GuiaFeriasStorage] Erro ao gravar no Firestore:', err)
@@ -269,6 +303,7 @@ export function saveGuiaFeriasRecord(record: Omit<GuiaFeriasRecord, 'id' | 'cria
 export function deleteGuiaFeriasRecord(id: string): boolean {
   const existing = getStoredGuiaFeriasRecords();
   const filtered = existing.filter((r) => r.id !== id);
+  clearOptimisticLocalWrite('guias_ferias', id);
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(filtered));
     deleteGuiaFeriasFromFirestore(id).catch((err) =>

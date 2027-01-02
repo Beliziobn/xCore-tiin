@@ -38,7 +38,7 @@ export const StatDetailModal: React.FC<StatDetailModalProps> = ({ card, onClose,
           <span className="text-3xl sm:text-4xl font-bold tracking-tight text-[#232529] tabular-nums">
             {card.value}
           </span>
-          <StatusPill tone="neutral" icon="insights">
+          <StatusPill tone="neutral" icon="monitoring">
             Registo Actual
           </StatusPill>
         </div>
