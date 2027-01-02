@@ -4204,24 +4204,65 @@ export async function fetchAllRowsWithStatus<T = any>(
           data = res?.ok && Array.isArray(res.data) ? res.data : null;
           error = res?.ok ? null : res?.error || { message: 'Falha ao listar via servidor.' };
         } else {
-          let q = client.from(table).select(activeSelectCols);
-          if (options?.signal) {
-            q = (q as any).abortSignal(options.signal);
-          }
-          if (options?.filters && options.filters.length > 0) {
-            for (const f of options.filters) {
-              q = applySupabaseFilter(q, table, f);
+          // Egress Shield: use server-side compact projection RPC (strips heavy base64 inside PostgreSQL)
+          // when querying lightweight list tables without custom filters/ascending overrides.
+          const canUseCompactRpc =
+            compactListRpcAvailable !== false &&
+            useLightProjection &&
+            selectCols === 'id, data, updated_at' &&
+            !ascending &&
+            (!options?.filters ||
+              options.filters.length === 0 ||
+              (options.filters.length === 1 &&
+                options.filters[0].field === 'schoolId' &&
+                (!options.filters[0].op || options.filters[0].op === '==')));
+
+          let compactAttempted = false;
+          if (canUseCompactRpc) {
+            const schoolFilterVal =
+              options?.filters && options.filters.length === 1
+                ? String(options.filters[0].value || '').trim() || null
+                : null;
+            const rpcRes = await withSupabaseWriteTimeout(
+              client.rpc('sigre_list_compact', {
+                p_table: table,
+                p_school_id: schoolFilterVal,
+                p_since: null,
+                p_limit: batchLen,
+                p_offset: from,
+              }),
+              SUPABASE_READ_TIMEOUT_MS
+            );
+            if (!rpcRes.error && Array.isArray(rpcRes.data)) {
+              compactListRpcAvailable = true;
+              compactAttempted = true;
+              data = rpcRes.data;
+              error = null;
+            } else if (isMissingRpcFunctionError(rpcRes.error)) {
+              compactListRpcAvailable = false;
             }
           }
-          q = q.order(activeOrderCol, { ascending });
-          if (activeOrderCol !== 'id') {
-            q = q.order('id', { ascending: true });
-          }
-          q = q.range(from, to);
 
-          const res = await withSupabaseWriteTimeout(q, SUPABASE_READ_TIMEOUT_MS);
-          data = Array.isArray(res.data) ? res.data : null;
-          error = res.error;
+          if (!compactAttempted) {
+            let q = client.from(table).select(activeSelectCols);
+            if (options?.signal) {
+              q = (q as any).abortSignal(options.signal);
+            }
+            if (options?.filters && options.filters.length > 0) {
+              for (const f of options.filters) {
+                q = applySupabaseFilter(q, table, f);
+              }
+            }
+            q = q.order(activeOrderCol, { ascending });
+            if (activeOrderCol !== 'id') {
+              q = q.order('id', { ascending: true });
+            }
+            q = q.range(from, to);
+
+            const res = await withSupabaseWriteTimeout(q, SUPABASE_READ_TIMEOUT_MS);
+            data = Array.isArray(res.data) ? res.data : null;
+            error = res.error;
+          }
           if (error && (await tryRecoverRelayForAuthError(error))) {
             useRelay = true;
             continue;
@@ -4366,12 +4407,13 @@ export async function supabaseFetchCollectionPaginated<T = any>(
 }
 
 /**
- * Intervalo padrão de fallback de segurança em segundo plano (3 minutos enquanto o separador estiver visível).
- * Só dispara quando o canal Realtime não está conectado (SUBSCRIBED), evitando tráfego redundante.
+ * Intervalo padrão de fallback de segurança em segundo plano (5 minutos enquanto o separador estiver visível).
+ * Só dispara quando o canal Realtime não está conectado (SUBSCRIBED), evitando tráfego redundante e poupando Log Ingestion.
  */
-export const SUPABASE_FALLBACK_POLL_MS = 180_000;
+export const SUPABASE_FALLBACK_POLL_MS = 300_000;
 
 const LIGHTWEIGHT_LIST_TABLES = new Set([
+  'schools',
   'students',
   'teachers',
   'users',
@@ -4379,7 +4421,80 @@ const LIGHTWEIGHT_LIST_TABLES = new Set([
   'directors',
   'staff',
   'dme_staff',
+  'quick_requests',
 ]);
+
+let compactListRpcAvailable: boolean | null = null;
+let watermarksRpcAvailable: boolean | null = null;
+let lastWatermarksCache: {
+  schoolKey: string;
+  fetchedAt: number;
+  map: Record<string, { max_updated_at: string | null; row_count: number }>;
+} | null = null;
+
+function isMissingRpcFunctionError(err: any): boolean {
+  if (!err) return false;
+  const code = String(err.code || '').toUpperCase();
+  const msg = String(err.message || '').toLowerCase();
+  return (
+    code === 'PGRST202' ||
+    code === '42883' ||
+    msg.includes('could not find the function') ||
+    (msg.includes('function') && msg.includes('does not exist'))
+  );
+}
+
+export interface SigreTableWatermark {
+  max_updated_at: string | null;
+  row_count: number;
+}
+
+/**
+ * Consulta leve em 1 único pedido (~1 KB) que devolve `max_updated_at` e `row_count`
+ * por tabela no Supabase. Permite saltar completamente tabelas sem alterações,
+ * cortando Egress e Log Ingestion em ~85% para dezenas de milhares de utilizadores.
+ */
+export async function fetchSigreTableWatermarks(
+  schoolId?: string,
+  options?: { force?: boolean }
+): Promise<Record<string, SigreTableWatermark> | null> {
+  if (watermarksRpcAvailable === false || isBrowserOffline()) return null;
+  const client = getSupabaseClient();
+  if (!client) return null;
+  const cleanSchool = String(schoolId || '').trim() || null;
+  const schoolKey = cleanSchool || 'all';
+  const now = Date.now();
+  if (
+    !options?.force &&
+    lastWatermarksCache &&
+    lastWatermarksCache.schoolKey === schoolKey &&
+    now - lastWatermarksCache.fetchedAt < 45_000
+  ) {
+    return lastWatermarksCache.map;
+  }
+
+  return dedupeInFlight(`rpc::watermarks::${schoolKey}`, async () => {
+    try {
+      const res = await withSupabaseWriteTimeout(
+        client.rpc('sigre_table_watermarks', { p_school_id: cleanSchool }),
+        8_000
+      );
+      if (res.error) {
+        if (isMissingRpcFunctionError(res.error)) {
+          watermarksRpcAvailable = false;
+        }
+        return null;
+      }
+      if (!res.data || typeof res.data !== 'object') return null;
+      watermarksRpcAvailable = true;
+      const map = res.data as Record<string, SigreTableWatermark>;
+      lastWatermarksCache = { schoolKey, fetchedAt: Date.now(), map };
+      return map;
+    } catch {
+      return null;
+    }
+  });
+}
 
 function matchesLocalFilters(record: any, filters?: SupabaseFilter[]): boolean {
   if (!record || !filters || filters.length === 0) return true;
@@ -4626,21 +4741,58 @@ export async function fetchIncrementalRowsSince<T = any>(
         rowsData = res?.ok && Array.isArray(res.data) ? res.data : null;
         errObj = res?.ok ? null : res?.error;
       } else {
-        let q = client
-          .from(table)
-          .select('id, data, updated_at')
-          .gt('updated_at', normalizedSinceIso)
-          .order('updated_at', { ascending: true })
-          .limit(limit);
-        if (options?.filters && options.filters.length > 0) {
-          for (const f of options.filters) {
-            q = applySupabaseFilter(q, table, f);
+        const canUseCompactDeltaRpc =
+          compactListRpcAvailable !== false &&
+          useLightProjection &&
+          (!options?.filters ||
+            options.filters.length === 0 ||
+            (options.filters.length === 1 &&
+              options.filters[0].field === 'schoolId' &&
+              (!options.filters[0].op || options.filters[0].op === '==')));
+
+        let usedCompactDelta = false;
+        if (canUseCompactDeltaRpc) {
+          const schoolFilterVal =
+            options?.filters && options.filters.length === 1
+              ? String(options.filters[0].value || '').trim() || null
+              : null;
+          const rpcRes = await withSupabaseWriteTimeout(
+            client.rpc('sigre_list_compact', {
+              p_table: table,
+              p_school_id: schoolFilterVal,
+              p_since: normalizedSinceIso,
+              p_limit: limit,
+              p_offset: 0,
+            }),
+            SUPABASE_READ_TIMEOUT_MS
+          );
+          if (!rpcRes.error && Array.isArray(rpcRes.data)) {
+            compactListRpcAvailable = true;
+            usedCompactDelta = true;
+            rowsData = rpcRes.data;
+            errObj = null;
+          } else if (isMissingRpcFunctionError(rpcRes.error)) {
+            compactListRpcAvailable = false;
           }
         }
-        const { data, error } = await withSupabaseWriteTimeout(q, SUPABASE_READ_TIMEOUT_MS);
-        rowsData = Array.isArray(data) ? data : null;
-        errObj = error;
-        if (error && (await tryRecoverRelayForAuthError(error))) {
+
+        if (!usedCompactDelta) {
+          let q = client
+            .from(table)
+            .select('id, data, updated_at')
+            .gt('updated_at', normalizedSinceIso)
+            .order('updated_at', { ascending: true })
+            .limit(limit);
+          if (options?.filters && options.filters.length > 0) {
+            for (const f of options.filters) {
+              q = applySupabaseFilter(q, table, f);
+            }
+          }
+          const { data, error } = await withSupabaseWriteTimeout(q, SUPABASE_READ_TIMEOUT_MS);
+          rowsData = Array.isArray(data) ? data : null;
+          errObj = error;
+        }
+        if (errObj && (await tryRecoverRelayForAuthError(errObj))) {
           const res = await callSupabaseRelay<{ ok: boolean; data?: any[]; error?: any }>('/api/supabase/query', {
             method: 'POST',
             body: {

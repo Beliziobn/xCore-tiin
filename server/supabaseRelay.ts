@@ -169,6 +169,8 @@ const SCHOOL_SCOPED_OPERATIONAL_TABLES = new Set<string>([
 ]);
 
 const TEACHER_WRITABLE_TABLES = new Set<string>([
+  'students',
+  'quick_requests',
   'notas_alunos',
   'mini_pautas_trimestrais',
   'mini_pautas_disciplinas',
@@ -950,10 +952,19 @@ function buildActorFromLookup(
     ? undefined
     : String(
         u?.schoolId ||
+          u?.escolaId ||
+          u?.registrationData?.schoolId ||
+          u?.registrationData?.escolaId ||
           app?.schoolId ||
+          app?.escolaId ||
           dir?.schoolId ||
+          dir?.escolaId ||
+          dir?.registrationData?.schoolId ||
+          dir?.registrationData?.escolaId ||
           tch?.schoolId ||
           tch?.escolaId ||
+          tch?.registrationData?.schoolId ||
+          tch?.registrationData?.escolaId ||
           ''
       ).trim() || undefined;
 
@@ -961,10 +972,17 @@ function buildActorFromLookup(
     ? 'Direcção Municipal da Educação de Quêssua'
     : String(
         u?.schoolName ||
+          u?.nomeEscola ||
+          u?.registrationData?.schoolName ||
+          u?.registrationData?.nomeEscola ||
           app?.schoolName ||
+          app?.nomeEscola ||
           dir?.schoolName ||
+          dir?.nomeEscola ||
+          dir?.registrationData?.nomeEscola ||
           tch?.schoolName ||
           tch?.nomeEscola ||
+          tch?.registrationData?.nomeEscola ||
           ''
       ).trim() || undefined;
 
@@ -1020,6 +1038,16 @@ export async function resolveSigreSessionOrFirebaseActor(
           parsed.status = 'ativo';
           if (parsed.scope === 'administracao' || parsed.role === 'admin') {
             parsed.isDme = true;
+          }
+        }
+        if (!parsed.isDme && !parsed.schoolId && parsed.schoolName && Array.isArray(store.schools)) {
+          const targetNameLow = parsed.schoolName.trim().toLowerCase();
+          const matchedSchool = store.schools.find(
+            (sc: any) =>
+              String(sc?.name || sc?.nomeOficial || '').trim().toLowerCase() === targetNameLow
+          );
+          if (matchedSchool?.id) {
+            parsed.schoolId = String(matchedSchool.id).trim();
           }
         }
       }
@@ -1202,7 +1230,7 @@ export function enforceSupabaseRelayAccess(
   }
 
   if (actor.role === 'diretor') {
-    if (!actor.schoolId && SCHOOL_SCOPED_OPERATIONAL_TABLES.has(table)) {
+    if (!actor.schoolId && !actor.schoolName && SCHOOL_SCOPED_OPERATIONAL_TABLES.has(table)) {
       return { allowed: false, status: 403, error: 'Diretor sem escola associada para validar isolamento.' };
     }
     return { allowed: true };
@@ -1210,6 +1238,9 @@ export function enforceSupabaseRelayAccess(
 
   if (actor.role === 'professor') {
     if (action === 'read') return { allowed: true };
+    if (action === 'delete' && table === 'students') {
+      return { allowed: false, status: 403, error: 'Apenas a Direção Escolar ou DME pode eliminar registos de alunos.' };
+    }
     if (TEACHER_WRITABLE_TABLES.has(table)) return { allowed: true };
     return { allowed: false, status: 403, error: `Perfil docente não tem permissão de escrita em "${table}".` };
   }
@@ -1240,6 +1271,28 @@ function rowBelongsToSchool(row: Record<string, any>, schoolId?: string, schoolN
   return false;
 }
 
+function normalizeSchoolCompareToken(value?: string | null): string {
+  return String(value || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-zA-Z0-9]+/g, ' ')
+    .trim()
+    .toLowerCase();
+}
+
+function isGenericPlaceholderSchoolToken(value?: string | null): boolean {
+  const token = normalizeSchoolCompareToken(value);
+  return (
+    !token ||
+    token === 'escola municipal' ||
+    token === 'escola oficial' ||
+    token === 'escola municipal de quessua' ||
+    token === 'sem escola' ||
+    token === 'undefined' ||
+    token === 'null'
+  );
+}
+
 function enforceRowSchoolScopeOnWrite(
   actor: SigreServerActor,
   table: string,
@@ -1254,23 +1307,42 @@ function enforceRowSchoolScopeOnWrite(
   ) {
     return { ok: true, sanitizedRow: row };
   }
-  if (!actor.schoolId) {
+  const actorSchoolId = String(actor.schoolId || '').trim();
+  const actorSchoolNameNorm = normalizeSchoolCompareToken(actor.schoolName);
+  if (!actorSchoolId && !actorSchoolNameNorm) {
     return { ok: false, error: 'A sua conta não tem unidade escolar associada para gravar este registo.' };
   }
   const copy: Record<string, any> = { ...row };
-  const rowSchool =
-    String(copy.school_id || copy.escola_id || copy.data?.schoolId || copy.data?.escolaId || '').trim();
-  if (rowSchool && rowSchool !== actor.schoolId) {
+  const rowSchool = String(
+    copy.school_id || copy.escola_id || copy.data?.schoolId || copy.data?.escolaId || ''
+  ).trim();
+  const rowSchoolNameNorm = normalizeSchoolCompareToken(
+    copy.school_name || copy.escola || copy.data?.schoolName || copy.data?.escola || copy.data?.nomeEscola || ''
+  );
+  const rowSchoolAsNameNorm = normalizeSchoolCompareToken(rowSchool);
+
+  const matchesById = Boolean(actorSchoolId && rowSchool && rowSchool === actorSchoolId);
+  const matchesByName = Boolean(
+    actorSchoolNameNorm &&
+      ((rowSchoolNameNorm && rowSchoolNameNorm === actorSchoolNameNorm) ||
+        (rowSchoolAsNameNorm && rowSchoolAsNameNorm === actorSchoolNameNorm))
+  );
+  const isUnboundOrPlaceholder = isGenericPlaceholderSchoolToken(rowSchool) && (isGenericPlaceholderSchoolToken(rowSchoolNameNorm) || !rowSchoolNameNorm);
+
+  if (!matchesById && !matchesByName && !isUnboundOrPlaceholder && rowSchool) {
     return { ok: false, error: 'Isolamento escolar: não pode gravar dados de outra escola.' };
   }
-  if ('school_id' in copy || SCHOOL_SCOPED_OPERATIONAL_TABLES.has(table)) {
-    copy.school_id = actor.schoolId;
+  const effectiveSchoolId = actorSchoolId || (!isGenericPlaceholderSchoolToken(rowSchool) ? rowSchool : undefined);
+  if (effectiveSchoolId && ('school_id' in copy || SCHOOL_SCOPED_OPERATIONAL_TABLES.has(table))) {
+    copy.school_id = effectiveSchoolId;
   }
   if (copy.data && typeof copy.data === 'object') {
     copy.data = {
       ...copy.data,
-      schoolId: copy.data.schoolId || actor.schoolId,
-      ...(actor.schoolName && !copy.data.schoolName ? { schoolName: actor.schoolName } : {}),
+      ...(effectiveSchoolId ? { schoolId: effectiveSchoolId } : {}),
+      ...(actor.schoolName && (!copy.data.schoolName || isGenericPlaceholderSchoolToken(copy.data.schoolName))
+        ? { schoolName: actor.schoolName }
+        : {}),
     };
   }
   return { ok: true, sanitizedRow: copy };

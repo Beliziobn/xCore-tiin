@@ -100,11 +100,13 @@ import {
   clearSigrePendingOutbox,
   retrySigreFailedOutbox,
   fetchIncrementalRowsSince,
+  fetchSigreTableWatermarks,
   SUPABASE_FALLBACK_POLL_MS,
 } from './utils/supabaseSync';
 import {
   computeCollectionReceiptEtag,
   extractMaxUpdatedAtIso,
+  getSyncReceipt,
   isSyncReceiptFresh,
   notifySyncReceiptRealtimeEvent,
   recordSyncReceipt,
@@ -1094,13 +1096,63 @@ export default function App() {
       }
     };
 
+    const extractRecordUpdatedMs = (item: any): number => {
+      if (!item || typeof item !== 'object') return 0;
+      const numTs = Number(item._updatedAt || item.updated_at_ms || 0);
+      if (Number.isFinite(numTs) && numTs > 0) return numTs;
+      const iso = item.updatedAt || item.updated_at;
+      if (typeof iso === 'string' && iso) {
+        const parsed = Date.parse(iso);
+        if (Number.isFinite(parsed)) return parsed;
+      }
+      return 0;
+    };
+
+    const mergeReactArrayNonDestructive = <T extends Record<string, any>>(
+      prev: T[],
+      incoming: T[],
+      tombstoneCol: string
+    ): T[] => {
+      if (!Array.isArray(incoming) || incoming.length === 0) return prev;
+      if (!Array.isArray(prev) || prev.length === 0) {
+        return incoming.filter((item) => {
+          const id = String(item?.id || '').trim();
+          return !id || !isEntityTombstoned(tombstoneCol, id);
+        });
+      }
+      const byId = new Map<string, T>();
+      for (const item of prev) {
+        const id = String(item?.id || '').trim();
+        if (!id || isEntityTombstoned(tombstoneCol, id)) continue;
+        byId.set(id, item);
+      }
+      for (const item of incoming) {
+        const id = String(item?.id || '').trim();
+        if (!id || isEntityTombstoned(tombstoneCol, id)) continue;
+        const existing = byId.get(id);
+        if (!existing) {
+          byId.set(id, item);
+        } else {
+          const prevTs = extractRecordUpdatedMs(existing);
+          const incTs = extractRecordUpdatedMs(item);
+          byId.set(
+            id,
+            prevTs > 0 && incTs > 0 && prevTs > incTs
+              ? ({ ...item, ...existing } as T)
+              : ({ ...existing, ...item } as T)
+          );
+        }
+      }
+      return Array.from(byId.values());
+    };
+
     const runSyncNow = () => {
       const savedStudents = localStorage.getItem('ucore_admin_students');
       if (savedStudents && savedStudents !== lastRawSyncRef.current.students) {
         lastRawSyncRef.current.students = savedStudents;
         const parsed = parseArrayFromRaw<AdminStudent>(savedStudents);
         if (parsed.length > 0) {
-          setAdminStudents(parsed);
+          setAdminStudents((prev) => mergeReactArrayNonDestructive(prev, parsed, 'students'));
         } else if (savedStudents.trim() === '[]') {
           setAdminStudents((prev) => (prev.length === 0 ? parsed : prev));
         }
@@ -1111,7 +1163,7 @@ export default function App() {
         lastRawSyncRef.current.teachers = savedTeachers;
         const parsed = parseArrayFromRaw<AdminTeacher>(savedTeachers);
         if (parsed.length > 0) {
-          setAdminTeachers(parsed);
+          setAdminTeachers((prev) => mergeReactArrayNonDestructive(prev, parsed, 'teachers'));
           teacherDataChanged = true;
         } else if (savedTeachers.trim() === '[]') {
           setAdminTeachers((prev) => (prev.length === 0 ? parsed : prev));
@@ -1154,10 +1206,13 @@ export default function App() {
       if (savedSchools && savedSchools !== lastRawSyncRef.current.schools) {
         const parsed = parseArrayFromRaw<AdminSchool>(savedSchools);
         if (parsed.length > 0) {
-          const cleanSchools = deduplicateSchoolsCanonical(parsed);
-          const cleanJson = JSON.stringify(cleanSchools);
-          lastRawSyncRef.current.schools = cleanJson;
-          setAdminSchools(cleanSchools);
+          setAdminSchools((prev) => {
+            const merged = deduplicateSchoolsCanonical(
+              mergeReactArrayNonDestructive(prev, parsed, 'schools')
+            );
+            lastRawSyncRef.current.schools = JSON.stringify(merged);
+            return merged;
+          });
         }
       }
       const savedDirectors = localStorage.getItem('ucore_admin_directors');
@@ -1165,7 +1220,7 @@ export default function App() {
         lastRawSyncRef.current.directors = savedDirectors;
         const parsed = parseArrayFromRaw<AdminDirector>(savedDirectors);
         if (parsed.length > 0) {
-          setAdminDirectors(parsed);
+          setAdminDirectors((prev) => mergeReactArrayNonDestructive(prev, parsed, 'directors'));
         } else if (savedDirectors.trim() === '[]') {
           setAdminDirectors((prev) => (prev.length === 0 ? parsed : prev));
         }
@@ -1175,7 +1230,7 @@ export default function App() {
         lastRawSyncRef.current.teacherStudents = savedTeacherStudents;
         const parsed = parseArrayFromRaw<any>(savedTeacherStudents);
         if (parsed.length > 0) {
-          setTeacherStudents(parsed);
+          setTeacherStudents((prev) => mergeReactArrayNonDestructive(prev, parsed, 'students'));
         } else if (savedTeacherStudents.trim() === '[]') {
           setTeacherStudents((prev) => (prev.length === 0 ? parsed : prev));
         }
@@ -2571,12 +2626,66 @@ export default function App() {
       }
     );
 
-    // 3. Revalidação protegida (300ms debounce, cooldown 60s) ao regressar ao separador ou recuperar rede
+    // 3. Revalidação automática inteligente (1 pedido leve de marcas d'água; cooldown 120s)
+    // Garante que novos dados chegam automaticamente sem exigir F5 nem clicar em Sincronizar,
+    // e sem sobrecarregar Egress/Logs quando nada mudou no servidor.
+    const syncDirtyViewTablesFromWatermarks = async () => {
+      if (cancelled) return;
+      const scopedSchool = currentUser.role !== 'admin' ? currentUser.schoolId : undefined;
+      const watermarks = await fetchSigreTableWatermarks(scopedSchool, { force: false }).catch(() => null);
+      if (cancelled || !watermarks) return;
+      const activeTables = resolveActiveViewReconnectTables(currentViewRef.current);
+      const dirtyTables = activeTables.filter((tbl) => {
+        const wm = watermarks[tbl];
+        if (!wm?.max_updated_at) return false;
+        const receipt = getSyncReceipt(tbl, 'all');
+        const wmIso = new Date(Date.parse(wm.max_updated_at)).toISOString();
+        return !receipt?.cursorUpdatedAt || wmIso > receipt.cursorUpdatedAt;
+      });
+      if (dirtyTables.length === 0) return;
+
+      await Promise.all(
+        dirtyTables.map(async (table) => {
+          const receipt = getSyncReceipt(table, 'all');
+          const sinceIso = receipt?.cursorUpdatedAt || lastRealtimeEventIsoRef.current;
+          if (!sinceIso) return;
+          const delta = await fetchIncrementalRowsSince<any>(table, sinceIso, {
+            filters: scopedSchool && (table === 'students' || table === 'teachers' || table === 'turmas')
+              ? [{ field: 'schoolId', value: scopedSchool }]
+              : undefined,
+            limit: 150,
+          });
+          if (cancelled || !delta.ok) return;
+          if (delta.maxUpdatedAtIso) {
+            recordSyncReceipt(table, {
+              scopeId: 'all',
+              cursorUpdatedAt: delta.maxUpdatedAtIso,
+            });
+          }
+          for (const item of delta.items) {
+            if (!item?.id) continue;
+            const normalizedRow = normalizeIncomingRealtimeRow(table, item) as any;
+            if (table === 'schools') {
+              setAdminSchools((prev) => upsertById(prev, normalizedRow));
+            } else if (table === 'teachers') {
+              setAdminTeachers((prev) => upsertById(prev, normalizedRow));
+            } else if (table === 'students') {
+              setAdminStudents((prev) => upsertById(prev, normalizedRow));
+            } else if (table === 'directors') {
+              setAdminDirectors((prev) => upsertById(prev, normalizedRow));
+            }
+            patchLocalStorageMirrorSurgically(table, 'UPDATE', normalizedRow);
+          }
+        })
+      ).catch(() => undefined);
+    };
+
     const unsubFocus = attachWindowFocusRevalidation(() => {
       void rescuePendingOfflineQueueToSupabase().catch(() => undefined);
       void flushPendingSyncNow().catch(() => undefined);
+      void syncDirtyViewTablesFromWatermarks();
       void refreshLightweightCounts('focus-visibility', false);
-    }, 60_000, 300);
+    }, 120_000, 400);
 
     return () => {
       cancelled = true;

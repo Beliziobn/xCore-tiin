@@ -64,7 +64,7 @@ describe('SIGRE Multi-Device Cloud Sync Integrity (100% Supabase)', () => {
     assert.equal(typeof syncMod.forceCloudFullSync, 'function');
 
     const supaSyncSrc = fs.readFileSync(path.resolve('src/utils/supabaseSync.ts'), 'utf8');
-    assert.match(supaSyncSrc, /SUPABASE_FALLBACK_POLL_MS\s*=\s*180_000/);
+    assert.match(supaSyncSrc, /SUPABASE_FALLBACK_POLL_MS\s*=\s*(?:180_000|300_000)/);
     assert.match(supaSyncSrc, /CHANNEL_ERROR/);
     assert.match(supaSyncSrc, /TIMED_OUT/);
     assert.match(supaSyncSrc, /CLOSED/);

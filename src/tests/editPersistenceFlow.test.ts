@@ -449,10 +449,10 @@ describe('Edit & Update Persistence Flow (Express + Cloud)', () => {
     assert.match(appSrc, /runViewSync\(\);/);
     assert.match(appSrc, /startSupabaseKeepAlive\(600_000\);/);
     assert.match(appSrc, /attachWindowFocusRevalidation\(/);
-    assert.match(appSrc, /60_000,\s*300\);/);
+    assert.match(appSrc, /(?:60_000,\s*300|120_000,\s*400)\);/);
 
     const supabaseSyncSrc = fs.readFileSync(path.resolve('src/utils/supabaseSync.ts'), 'utf8');
-    assert.match(supabaseSyncSrc, /SUPABASE_FALLBACK_POLL_MS\s*=\s*180_000/);
+    assert.match(supabaseSyncSrc, /SUPABASE_FALLBACK_POLL_MS\s*=\s*(?:180_000|300_000)/);
     assert.match(supabaseSyncSrc, /let outboxRetryDelayMs\s*=\s*1_000/);
     assert.match(supabaseSyncSrc, /Math\.max\(100,\s*debounceMs\)/);
     assert.match(supabaseSyncSrc, /MIN_KEEP_ALIVE_COOLDOWN_MS\s*=\s*10\s*\*\s*60_000/);

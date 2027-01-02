@@ -2287,6 +2287,82 @@ async function uploadPendingAttachmentBlob(
   }
 }
 
+const MAX_CHAT_OUTBOX_ATTEMPTS = 6;
+const STALE_CHAT_OUTBOX_AGE_MS = 24 * 60 * 60 * 1000; // 24h
+
+function isDuplicateKeyChatError(err: any): boolean {
+  const code = String(err?.code || '');
+  const msg = String(err?.message || '').toLowerCase();
+  return code === '23505' || msg.includes('duplicate key') || msg.includes('already exists');
+}
+
+function isPermanentChatOutboxError(err: any): boolean {
+  const code = String(err?.code || '');
+  const msg = String(err?.message || '').toLowerCase();
+  return (
+    code === '22P02' ||
+    code === '23514' ||
+    code === '23502' ||
+    code === '42703' ||
+    code === 'PGRST204' ||
+    msg.includes('invalid input syntax') ||
+    msg.includes('violates check constraint') ||
+    msg.includes('could not find the')
+  );
+}
+
+async function ensureConversationRowForOutboxItem(
+  item: ChatOutboxRecord,
+  client: ReturnType<typeof getSupabaseClient>,
+  useRelay: boolean
+): Promise<void> {
+  if (item.conversation.type === 'support') {
+    await ensureSupportConversationInDb(item.actor, item.conversation);
+    return;
+  }
+  if (item.conversation.type === 'broadcast') {
+    await ensureBroadcastConversationInDb(item.actor, item.conversation);
+    return;
+  }
+  // Ensure direct conversation row exists so FK `chat_messages.conversation_id -> chat_conversations.id` never fails
+  const convRow = {
+    id: item.conversationId,
+    type: 'direct',
+    school_id: item.conversation.schoolId || item.actor.schoolId || null,
+    initiated_by_dme: Boolean(item.conversation.initiatedByDme),
+    title: item.conversation.title || item.actor.name || 'Conversa',
+    status: item.conversation.status || 'open',
+    created_by: item.conversation.createdBy || item.senderId,
+    last_message_at: item.createdAt,
+  };
+  try {
+    if (useRelay || !client) {
+      await relaySupabaseRawWrite({
+        table: 'chat_conversations',
+        mode: 'upsert',
+        id: item.conversationId,
+        row: convRow,
+        ignoreDuplicates: true,
+      });
+    } else {
+      const { error } = await client
+        .from('chat_conversations')
+        .upsert(convRow, { onConflict: 'id', ignoreDuplicates: true });
+      if (error && isAnonOrJwtAuthError(error)) {
+        await relaySupabaseRawWrite({
+          table: 'chat_conversations',
+          mode: 'upsert',
+          id: item.conversationId,
+          row: convRow,
+          ignoreDuplicates: true,
+        });
+      }
+    }
+  } catch {
+    // Best-effort parent creation; message upsert will report any residual issue
+  }
+}
+
 export async function drainChatOutbox(options?: {
   onDrainItem?: (item: ChatOutboxRecord) => Promise<{ ok: boolean; mediaUrl?: string | null }>;
 }): Promise<{ sentCount: number; remainingCount: number }> {
@@ -2301,11 +2377,39 @@ export async function drainChatOutbox(options?: {
 
     let sentCount = 0;
     const blockedConvs = new Set<string>();
+    const nowMs = Date.now();
 
     for (const item of items) {
       if (isNavigatorOffline()) break;
       if (pendingDeletesByMsgId.has(item.msgId)) continue;
       if (blockedConvs.has(item.conversationId)) continue;
+
+      // Auto-evict stale/poisoned outbox entries that already exhausted retries or are older than 24h with failures
+      const createdMs = Date.parse(item.createdAt || '') || nowMs;
+      const isStalePoisoned =
+        !options?.onDrainItem &&
+        ((item.attempts >= MAX_CHAT_OUTBOX_ATTEMPTS) ||
+          (item.attempts >= 3 && nowMs - createdMs > STALE_CHAT_OUTBOX_AGE_MS));
+      if (isStalePoisoned) {
+        await removeChatOutboxItem(item.msgId);
+        updateLocalMessageConfirmation({
+          id: item.msgId,
+          conversationId: item.conversationId,
+          senderId: item.senderId,
+          senderName: item.actor.name,
+          senderRole: resolveActorRoleSnapshot(item.actor),
+          replyToId: item.replyToId || null,
+          contentType: item.contentType,
+          body: item.body,
+          mediaUrl: item.mediaUrl?.startsWith('blob:') ? null : item.mediaUrl ?? null,
+          mediaMeta: item.mediaMeta || {},
+          reactions: {},
+          readAt: null,
+          createdAt: item.createdAt,
+          pending: false,
+        });
+        continue;
+      }
 
       if (options?.onDrainItem) {
         try {
@@ -2356,25 +2460,40 @@ export async function drainChatOutbox(options?: {
         let finalMediaMeta = item.mediaMeta || {};
 
         if (item.attachment?.blob || (finalMediaUrl && finalMediaUrl.startsWith('blob:'))) {
-          const uploaded = await uploadPendingAttachmentBlob(item);
-          if (!uploaded) {
-            await enqueueChatOutboxItem({
-              ...item,
-              attempts: item.attempts + 1,
-              lastError: 'Upload pendente de rede',
-            });
-            blockedConvs.add(item.conversationId);
-            continue;
+          const hasRecoverableBlob = Boolean(
+            item.attachment?.blob ||
+              pendingMediaByMsgId.get(item.msgId)?.blob ||
+              (finalMediaUrl ? pendingMediaByObjectUrl.get(finalMediaUrl)?.blob : null)
+          );
+          if (!hasRecoverableBlob) {
+            // Dead blob: URL from an earlier page session — cannot be uploaded again
+            if (!item.body || !item.body.trim()) {
+              await removeChatOutboxItem(item.msgId);
+              continue;
+            }
+            finalMediaUrl = null;
+          } else {
+            const uploaded = await uploadPendingAttachmentBlob(item);
+            if (!uploaded) {
+              const nextAttempts = item.attempts + 1;
+              if (nextAttempts >= MAX_CHAT_OUTBOX_ATTEMPTS) {
+                await removeChatOutboxItem(item.msgId);
+                continue;
+              }
+              await enqueueChatOutboxItem({
+                ...item,
+                attempts: nextAttempts,
+                lastError: 'Upload pendente de rede',
+              });
+              blockedConvs.add(item.conversationId);
+              continue;
+            }
+            finalMediaUrl = uploaded.mediaUrl;
+            finalMediaMeta = uploaded.mediaMeta;
           }
-          finalMediaUrl = uploaded.mediaUrl;
-          finalMediaMeta = uploaded.mediaMeta;
         }
 
-        if (item.conversation.type === 'support') {
-          await ensureSupportConversationInDb(item.actor, item.conversation);
-        } else if (item.conversation.type === 'broadcast') {
-          await ensureBroadcastConversationInDb(item.actor, item.conversation);
-        }
+        await ensureConversationRowForOutboxItem(item, client, useRelay);
 
         const msgRow = {
           id: item.msgId,
@@ -2400,14 +2519,39 @@ export async function drainChatOutbox(options?: {
           }
         }
 
-        if (error) {
+        if (error && !isDuplicateKeyChatError(error)) {
           noteRemoteChatFailure(error);
+          const nextAttempts = item.attempts + 1;
+          const permanent = isPermanentChatOutboxError(error);
+          if (nextAttempts >= MAX_CHAT_OUTBOX_ATTEMPTS || (permanent && nextAttempts >= 2)) {
+            // Stop poisoning the outbox forever; unblocks subsequent valid messages
+            await removeChatOutboxItem(item.msgId);
+            updateLocalMessageConfirmation({
+              id: item.msgId,
+              conversationId: item.conversationId,
+              senderId: item.senderId,
+              senderName: item.actor.name,
+              senderRole: resolveActorRoleSnapshot(item.actor),
+              replyToId: item.replyToId || null,
+              contentType: item.contentType,
+              body: item.body,
+              mediaUrl: finalMediaUrl,
+              mediaMeta: finalMediaMeta,
+              reactions: {},
+              readAt: null,
+              createdAt: item.createdAt,
+              pending: false,
+            });
+            continue;
+          }
           await enqueueChatOutboxItem({
             ...item,
-            attempts: item.attempts + 1,
+            attempts: nextAttempts,
             lastError: error.message,
           });
-          blockedConvs.add(item.conversationId);
+          if (!permanent) {
+            blockedConvs.add(item.conversationId);
+          }
           continue;
         }
 
@@ -2432,9 +2576,14 @@ export async function drainChatOutbox(options?: {
         sentCount += 1;
       } catch (err) {
         noteRemoteChatFailure(err);
+        const nextAttempts = item.attempts + 1;
+        if (nextAttempts >= MAX_CHAT_OUTBOX_ATTEMPTS) {
+          await removeChatOutboxItem(item.msgId);
+          continue;
+        }
         await enqueueChatOutboxItem({
           ...item,
-          attempts: item.attempts + 1,
+          attempts: nextAttempts,
           lastError: err instanceof Error ? err.message : 'Falha de rede',
         });
         blockedConvs.add(item.conversationId);
@@ -2453,10 +2602,13 @@ export async function drainChatOutbox(options?: {
 export function ensureChatOutboxAutoDrain(): void {
   if (typeof window === 'undefined' || onlineAutoDrainListenerAttached) return;
   onlineAutoDrainListenerAttached = true;
-  window.addEventListener('online', () => {
+  const triggerDrain = () => {
     resetRemoteChatBackoff();
     void drainChatOutbox();
-  });
+  };
+  window.addEventListener('online', triggerDrain);
+  window.addEventListener('sigre-network-reconnected', triggerDrain);
+  window.addEventListener('sigre-supabase-ready', triggerDrain);
   window.addEventListener('pagehide', () => {
     // Garante que eliminações pendentes além do ciclo de Undo são executadas ao fechar a aba
     for (const [msgId, entry] of pendingDeletesByMsgId.entries()) {

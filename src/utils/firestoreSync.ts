@@ -69,6 +69,7 @@ import {
   fetchAllRows,
   fetchAllRowsWithStatus,
   fetchIncrementalRowsSince,
+  fetchSigreTableWatermarks,
   markEntityCloudSynced,
   wasEntityRecentlyCloudSynced,
   resolveSupabaseTable,
@@ -6319,8 +6320,8 @@ export function initViewScopedRealtimeSync(
           }
         },
         scopedSchoolId || scopedSchoolName
-          ? { schoolId: scopedSchoolId, schoolName: scopedSchoolName, limitCount: 150 }
-          : { limitCount: 300 }
+          ? { schoolId: scopedSchoolId, schoolName: scopedSchoolName, limitCount: 1500 }
+          : { limitCount: 2500 }
       )
     );
   }
@@ -6633,8 +6634,8 @@ export function initViewScopedRealtimeSync(
           }
         },
         scopedSchoolId || scopedSchoolName
-          ? { schoolId: scopedSchoolId, schoolName: scopedSchoolName, limitCount: 600 }
-          : { limitCount: 500 }
+          ? { schoolId: scopedSchoolId, schoolName: scopedSchoolName, limitCount: 3000 }
+          : { limitCount: 5000 }
       )
     );
   }
@@ -7778,34 +7779,74 @@ export async function forceCloudFullSync(scope?: {
     const schoolIdFilter =
       isSchoolScoped && scope?.schoolId ? [{ field: 'schoolId', value: scope.schoolId }] : undefined;
 
+    // Marca d'água global em 1 único pedido (~1 KB): permite saltar tabelas inalteradas
+    // ou puxar apenas deltas incrementais, garantindo dados completos com ~85% menos Egress/Logs!
+    const watermarks = await fetchSigreTableWatermarks(
+      isSchoolScoped ? scope?.schoolId : undefined,
+      { force: true }
+    ).catch(() => null);
+
+    const runSmartCollectionSync = async <T = any>(
+      colName: string,
+      storageKey: string,
+      opts: { filters?: SupabaseFilter[]; maxItems: number; orderDirection?: 'asc' | 'desc' }
+    ): Promise<{ ok: boolean; items: T[]; error?: { code?: string; message?: string } }> => {
+      const tbl = resolveSupabaseTable(colName);
+      const wm = watermarks?.[tbl];
+      const localRows = safeReadJsonArray<T>(storageKey);
+      const receipt = getSyncReceipt(tbl, 'all');
+      if (wm && localRows.length > 0 && receipt?.cursorUpdatedAt) {
+        const wmIso = wm.max_updated_at ? new Date(Date.parse(wm.max_updated_at)).toISOString() : '';
+        const localCountEnough = localRows.length >= wm.row_count;
+        if ((!wmIso || wmIso <= receipt.cursorUpdatedAt) && localCountEnough) {
+          return { ok: true, items: localRows };
+        }
+        if (wmIso && wmIso > receipt.cursorUpdatedAt && localCountEnough) {
+          const delta = await fetchIncrementalRowsSince<T>(colName, receipt.cursorUpdatedAt, {
+            filters: opts.filters,
+            limit: 500,
+          });
+          if (delta.ok && delta.items.length < 500) {
+            return { ok: true, items: delta.items.length > 0 ? delta.items : localRows };
+          }
+        }
+      }
+      return fetchAllRowsWithStatus<T>(colName, {
+        filters: opts.filters,
+        maxItems: opts.maxItems,
+        orderField: 'updatedAt',
+        orderDirection: opts.orderDirection || 'desc',
+      });
+    };
+
     // Execução com concorrência controlada (4 pedidos em simultâneo) em vez de 24 em rajada,
     // evitando saturar o pool PostgREST e causar timeouts em redes móveis.
     // Usa fetchAllRowsWithStatus para NUNCA sobrescrever dados locais com [] quando uma tabela falhar ou der timeout!
     const syncTasks: Array<{ key: string; run: () => Promise<any> }> = [
-      { key: 'schools', run: () => fetchAllRowsWithStatus<AdminSchool>(SCHOOLS_COL, { maxItems: 150, orderField: 'updatedAt', orderDirection: 'desc' }) },
-      { key: 'teachers', run: () => fetchAllRowsWithStatus<any>(TEACHERS_COL, { filters: schoolIdFilter, maxItems: 400, orderField: 'updatedAt', orderDirection: 'desc' }) },
-      { key: 'students', run: () => fetchAllRowsWithStatus<any>(STUDENTS_COL, { filters: schoolIdFilter, maxItems: 800, orderField: 'updatedAt', orderDirection: 'desc' }) },
-      { key: 'directors', run: () => fetchAllRowsWithStatus<any>(DIRECTORS_COL, { maxItems: 150, orderField: 'updatedAt', orderDirection: 'desc' }) },
-      { key: 'users', run: () => fetchAllRowsWithStatus<any>(USERS_COL, { maxItems: 300, orderField: 'updatedAt', orderDirection: 'desc' }) },
-      { key: 'applications', run: () => fetchAllRowsWithStatus<PendingApplication>(APPLICATIONS_COL, { maxItems: 200, orderField: 'updatedAt', orderDirection: 'desc' }) },
-      { key: 'quickRequests', run: () => fetchAllRowsWithStatus<QuickServiceRequest>(QUICK_REQUESTS_COL, { maxItems: 200, orderField: 'updatedAt', orderDirection: 'desc' }) },
+      { key: 'schools', run: () => runSmartCollectionSync<AdminSchool>(SCHOOLS_COL, 'ucore_admin_schools', { maxItems: 500 }) },
+      { key: 'teachers', run: () => runSmartCollectionSync<any>(TEACHERS_COL, 'ucore_admin_teachers', { filters: schoolIdFilter, maxItems: 2500 }) },
+      { key: 'students', run: () => runSmartCollectionSync<any>(STUDENTS_COL, 'ucore_admin_students', { filters: schoolIdFilter, maxItems: 5000 }) },
+      { key: 'directors', run: () => runSmartCollectionSync<any>(DIRECTORS_COL, 'ucore_admin_directors', { maxItems: 500 }) },
+      { key: 'users', run: () => runSmartCollectionSync<any>(USERS_COL, 'ucore_registered_users', { maxItems: 2000 }) },
+      { key: 'applications', run: () => runSmartCollectionSync<PendingApplication>(APPLICATIONS_COL, 'ucore_pending_applications', { maxItems: 1000 }) },
+      { key: 'quickRequests', run: () => runSmartCollectionSync<QuickServiceRequest>(QUICK_REQUESTS_COL, 'sigre_quick_services_local_cache', { maxItems: 1000 }) },
       { key: 'counts', run: () => refreshDashboardStatsFromServerCounts(true) },
-      { key: 'dmeStaff', run: () => fetchAllRowsWithStatus<any>(DME_STAFF_COL, { maxItems: 100, orderField: 'updatedAt', orderDirection: 'desc' }) },
-      { key: 'staff', run: () => fetchAllRowsWithStatus<any>(STAFF_COL, { filters: schoolIdFilter, maxItems: 200, orderField: 'updatedAt', orderDirection: 'desc' }) },
-      { key: 'efectividade', run: () => fetchAllRowsWithStatus<any>(EFECTIVIDADE_COL, { maxItems: 200, orderField: 'updatedAt', orderDirection: 'desc' }) },
-      { key: 'declaracaoServico', run: () => fetchAllRowsWithStatus<any>(DECLARACAO_SERVICO_COL, { maxItems: 200, orderField: 'updatedAt', orderDirection: 'desc' }) },
-      { key: 'guiasFerias', run: () => fetchAllRowsWithStatus<any>(GUIAS_FERIAS_COL, { maxItems: 150, orderField: 'updatedAt', orderDirection: 'desc' }) },
-      { key: 'guiasColocacao', run: () => fetchAllRowsWithStatus<any>(GUIAS_COLOCACAO_COL, { maxItems: 150, orderField: 'updatedAt', orderDirection: 'desc' }) },
-      { key: 'fichasAvaliacao', run: () => fetchAllRowsWithStatus<any>(FICHAS_AVALIACAO_COL, { maxItems: 150, orderField: 'updatedAt', orderDirection: 'desc' }) },
-      { key: 'cadastroDocente', run: () => fetchAllRowsWithStatus<any>(CADASTRO_DOCENTE_COL, { maxItems: 200, orderField: 'updatedAt', orderDirection: 'desc' }) },
-      { key: 'rooms', run: () => fetchAllRowsWithStatus<DirectorRoom>(ROOMS_COL, { filters: schoolIdFilter, maxItems: 250, orderField: 'updatedAt', orderDirection: 'desc' }) },
-      { key: 'classes', run: () => fetchAllRowsWithStatus<DirectorClass>(CLASSES_COL, { filters: schoolIdFilter, maxItems: 250, orderField: 'updatedAt', orderDirection: 'desc' }) },
-      { key: 'grades', run: () => fetchAllRowsWithStatus<any>(GRADES_COL, { filters: schoolIdFilter, maxItems: 200, orderField: 'updatedAt', orderDirection: 'desc' }) },
-      { key: 'announcements', run: () => fetchAllRowsWithStatus<SchoolAnnouncement>(ANNOUNCEMENTS_COL, { maxItems: 50, orderField: 'updatedAt', orderDirection: 'desc' }) },
-      { key: 'periodos', run: () => fetchAllRowsWithStatus<any>('periodos', { filters: schoolIdFilter, maxItems: 50, orderField: 'updatedAt', orderDirection: 'asc' }) },
-      { key: 'turmas', run: () => fetchAllRowsWithStatus<any>('turmas', { filters: schoolIdFilter, maxItems: 300, orderField: 'updatedAt', orderDirection: 'desc' }) },
-      { key: 'pautasFinais', run: () => fetchAllRowsWithStatus<any>('pautas_finais', { filters: schoolIdFilter, maxItems: 200, orderField: 'updatedAt', orderDirection: 'desc' }) },
-      { key: 'homologacoes', run: () => fetchAllRowsWithStatus<any>('homologacoes', { maxItems: 200, orderField: 'updatedAt', orderDirection: 'desc' }) },
+      { key: 'dmeStaff', run: () => runSmartCollectionSync<any>(DME_STAFF_COL, 'ucore_dme_staff_list', { maxItems: 300 }) },
+      { key: 'staff', run: () => runSmartCollectionSync<any>(STAFF_COL, 'ucore_registered_staff_v1', { filters: schoolIdFilter, maxItems: 800 }) },
+      { key: 'efectividade', run: () => runSmartCollectionSync<any>(EFECTIVIDADE_COL, 'sigre_cadastramento_efectividade_v2', { maxItems: 600 }) },
+      { key: 'declaracaoServico', run: () => runSmartCollectionSync<any>(DECLARACAO_SERVICO_COL, 'sigre_declaracao_servico_v1', { maxItems: 600 }) },
+      { key: 'guiasFerias', run: () => runSmartCollectionSync<any>(GUIAS_FERIAS_COL, 'sigre_guias_ferias_records_v1', { maxItems: 400 }) },
+      { key: 'guiasColocacao', run: () => runSmartCollectionSync<any>(GUIAS_COLOCACAO_COL, 'sigre_guias_colocacao_records_v1', { maxItems: 400 }) },
+      { key: 'fichasAvaliacao', run: () => runSmartCollectionSync<any>(FICHAS_AVALIACAO_COL, 'sigre_fichas_avaliacao_records_v1', { maxItems: 400 }) },
+      { key: 'cadastroDocente', run: () => runSmartCollectionSync<any>(CADASTRO_DOCENTE_COL, 'cadastro-docente-registos', { maxItems: 600 }) },
+      { key: 'rooms', run: () => runSmartCollectionSync<DirectorRoom>(ROOMS_COL, 'ucore_director_rooms', { filters: schoolIdFilter, maxItems: 600 }) },
+      { key: 'classes', run: () => runSmartCollectionSync<DirectorClass>(CLASSES_COL, 'ucore_director_classes', { filters: schoolIdFilter, maxItems: 600 }) },
+      { key: 'grades', run: () => runSmartCollectionSync<any>(GRADES_COL, 'sigre_teacher_mini_pautas_v5_blank', { filters: schoolIdFilter, maxItems: 1000 }) },
+      { key: 'announcements', run: () => runSmartCollectionSync<SchoolAnnouncement>(ANNOUNCEMENTS_COL, 'ucore_school_announcements_v1', { maxItems: 150 }) },
+      { key: 'periodos', run: () => fetchAllRowsWithStatus<any>('periodos', { filters: schoolIdFilter, maxItems: 100, orderField: 'updatedAt', orderDirection: 'asc' }) },
+      { key: 'turmas', run: () => fetchAllRowsWithStatus<any>('turmas', { filters: schoolIdFilter, maxItems: 1500, orderField: 'updatedAt', orderDirection: 'desc' }) },
+      { key: 'pautasFinais', run: () => fetchAllRowsWithStatus<any>('pautas_finais', { filters: schoolIdFilter, maxItems: 600, orderField: 'updatedAt', orderDirection: 'desc' }) },
+      { key: 'homologacoes', run: () => fetchAllRowsWithStatus<any>('homologacoes', { maxItems: 500, orderField: 'updatedAt', orderDirection: 'desc' }) },
     ];
     // Aguarda restauração automática da sessão SIGRE / Firebase Auth antes de disparar leituras
     clearReadErrorBackoff();

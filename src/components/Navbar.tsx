@@ -1065,6 +1065,29 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
           <div className="flex items-center gap-1.5 shrink-0">
             {currentUser ? (
               <>
+                {onOpenChat && (
+                  <button
+                    id="mobile-chat-btn"
+                    type="button"
+                    onClick={() => {
+                      setMobileMenuOpen(false);
+                      setShowNotifications(false);
+                      window.dispatchEvent(new CustomEvent('sigre-close-overlays'));
+                      onOpenChat();
+                    }}
+                    aria-label={unreadChatCount > 0 ? `Chat Institucional (${unreadChatCount} não lidas)` : 'Chat Institucional'}
+                    title="Chat Institucional"
+                    className="relative w-10 h-10 rounded-full flex items-center justify-center transition-colors cursor-pointer shrink-0 text-white hover:bg-white/15"
+                  >
+                    <MessageSquare className="w-5 h-5" strokeWidth={2} />
+                    {unreadChatCount > 0 && (
+                      <span className="absolute top-1 right-1 min-w-[18px] h-[18px] px-1 rounded-full text-[11px] font-semibold flex items-center justify-center ring-2 tabular-nums leading-none bg-white text-[var(--sigre-accent)] ring-[var(--sigre-accent)]">
+                        {unreadChatCount > 9 ? '9+' : unreadChatCount}
+                      </span>
+                    )}
+                  </button>
+                )}
+
                 <button
                   ref={mobileNotifBellRef}
                   id="mobile-notification-bell-btn"
@@ -1991,6 +2014,30 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
                   aria-label="Sincronizar dados da nuvem"
                 >
                   <RefreshCw className={`w-[18px] h-[18px] ${isForceSyncing ? 'animate-spin' : ''}`} />
+                </button>
+              )}
+
+              {/* Institutional Chat Trigger (preserves all DME/School privacy & hierarchy rules) */}
+              {onOpenChat && (
+                <button
+                  id="navbar-chat-btn"
+                  type="button"
+                  onClick={() => {
+                    setMobileMenuOpen(false);
+                    setShowNotifications(false);
+                    window.dispatchEvent(new CustomEvent('sigre-close-overlays'));
+                    onOpenChat();
+                  }}
+                  className="relative p-2 min-w-[40px] min-h-[40px] inline-flex items-center justify-center rounded-full text-white hover:bg-white/15 transition-colors cursor-pointer focus:outline-none shrink-0"
+                  title="Chat Institucional"
+                  aria-label={unreadChatCount > 0 ? `Chat Institucional (${unreadChatCount} não lidas)` : 'Chat Institucional'}
+                >
+                  <MessageSquare className="w-5 h-5" strokeWidth={2} />
+                  {unreadChatCount > 0 && (
+                    <span className="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] px-1 rounded-full bg-white text-[#E05A4F] text-[11px] font-semibold flex items-center justify-center ring-2 ring-[#E05A4F] tabular-nums">
+                      {unreadChatCount > 9 ? '9+' : unreadChatCount}
+                    </span>
+                  )}
                 </button>
               )}
 

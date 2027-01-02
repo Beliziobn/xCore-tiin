@@ -183,22 +183,18 @@ export const AdminAbsenceReportsPanel: React.FC<AdminAbsenceReportsPanelProps> =
         <div className="p-4 sm:p-5">
           <div className="text-xs text-[#6E6E73]">Relatórios Recebidos</div>
           <div className="text-2xl font-bold text-[#1E2024] mt-1">{counts.total}</div>
-          <div className="text-[11px] text-[#6E6E73] mt-0.5">Rede escolar do Quêssua</div>
         </div>
         <div className="p-4 sm:p-5">
           <div className="text-xs text-[#6E6E73]">Aguardando Visto DME</div>
           <div className="text-2xl font-bold text-[#383B42] mt-1">{counts.submetido}</div>
-          <div className="text-[11px] text-[#6E6E73] mt-0.5">Pendentes de despacho</div>
         </div>
         <div className="p-4 sm:p-5">
           <div className="text-xs text-[#6E6E73]">Homologados</div>
           <div className="text-2xl font-bold text-[#232529] mt-1">{counts.homologado}</div>
-          <div className="text-[11px] text-[#6E6E73] mt-0.5">Visto oficial concedido</div>
         </div>
         <div className="p-4 sm:p-5">
           <div className="text-xs text-[#6E6E73]">Devolvidos</div>
           <div className="text-2xl font-bold text-[#E05A4F] mt-1">{counts.devolvido}</div>
-          <div className="text-[11px] text-[#6E6E73] mt-0.5">Em esclarecimento na escola</div>
         </div>
       </div>
 
