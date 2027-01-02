@@ -99,8 +99,6 @@ async function startServer() {
     res.setHeader("X-Content-Type-Options", "nosniff");
     res.setHeader("X-XSS-Protection", "1; mode=block");
     res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
-    // Allow embedding in AI Studio preview iframe while securing other surfaces
-    res.setHeader("X-Frame-Options", "SAMEORIGIN");
     // Explicitly grant camera, microphone and display-capture permissions
     res.setHeader("Permissions-Policy", "camera=(self *), microphone=(self *), display-capture=(self *)");
     next();
@@ -3293,28 +3291,75 @@ async function startServer() {
     if (method === "GET" || method === "HEAD" || method === "OPTIONS") {
       return next();
     }
-    const clientToken = String(req.headers["x-sigre-client-request"] || "");
+    const clientToken = String(req.headers["x-sigre-client-request"] || "").trim();
+    const requestedWith = String(req.headers["x-requested-with"] || "").trim();
+    const hasSessionHeader = Boolean(
+      String(req.headers["x-sigre-session"] || "").trim() ||
+        String(req.headers["authorization"] || "").trim()
+    );
+    const hasCustomCsrfHeader =
+      clientToken === "sigre-quessua-2026" || Boolean(requestedWith) || hasSessionHeader;
     const secFetchSite = String(req.headers["sec-fetch-site"] || "").toLowerCase();
-    const origin = String(req.headers["origin"] || "").toLowerCase();
-    const host = String(req.headers["host"] || "").toLowerCase();
+    const origin = String(req.headers["origin"] || "").trim();
+    const host = String(req.headers["host"] || "").trim().toLowerCase();
+    const forwardedHostRaw = String(req.headers["x-forwarded-host"] || "").split(",")[0].trim().toLowerCase();
+    const contentType = String(req.headers["content-type"] || "").toLowerCase();
 
-    // Block cross-site forged mutations
-    if (secFetchSite === "cross-site") {
-      return res.status(403).json({
-        success: false,
-        error: "Operação bloqueada: requisição cross-site não autorizada.",
-      });
+    let originHost = "";
+    let originHostname = "";
+    if (origin) {
+      try {
+        const parsed = new URL(origin);
+        originHost = parsed.host.toLowerCase();
+        originHostname = parsed.hostname.toLowerCase();
+      } catch {
+        return res.status(403).json({
+          success: false,
+          error: "Operação bloqueada: origem inválida.",
+        });
+      }
     }
-    if (origin && host && !origin.includes(host) && !origin.includes("localhost") && !origin.includes(".run.app")) {
+
+    const isTrustedOrigin =
+      !origin ||
+      (Boolean(host) && originHost === host) ||
+      (Boolean(forwardedHostRaw) && originHost === forwardedHostRaw) ||
+      originHostname === "localhost" ||
+      originHostname === "127.0.0.1" ||
+      originHostname.endsWith(".run.app") ||
+      originHostname.endsWith(".usercontent.goog") ||
+      originHostname === "ai.studio" ||
+      originHostname.endsWith(".ai.studio") ||
+      originHostname === "sigredmedoquessua.com" ||
+      originHostname.endsWith(".sigredmedoquessua.com") ||
+      originHostname === "sigre-7b309.web.app" ||
+      originHostname === "sigre-7b309.firebaseapp.com";
+
+    // Block untrusted external origins unconditionally
+    if (origin && !isTrustedOrigin) {
       return res.status(403).json({
         success: false,
         error: "Operação bloqueada: origem externa não autorizada.",
       });
     }
-    // Require either client request token, JSON content-type, or same-origin fetch metadata
-    const contentType = String(req.headers["content-type"] || "").toLowerCase();
+
+    // In embedded preview iframes (e.g. AI Studio), browsers send Sec-Fetch-Site: cross-site even for
+    // same-origin app API calls. Allow only when an explicit trusted origin is present AND the request
+    // carries a non-simple anti-CSRF signal (custom header, session/auth header, or application/json).
+    const isNonSimpleJson = contentType.includes("application/json");
     if (
-      clientToken !== "sigre-quessua-2026" &&
+      secFetchSite === "cross-site" &&
+      (!origin || !isTrustedOrigin || (!hasCustomCsrfHeader && !isNonSimpleJson))
+    ) {
+      return res.status(403).json({
+        success: false,
+        error: "Operação bloqueada: requisição cross-site não autorizada.",
+      });
+    }
+
+    // Require either custom anti-CSRF header, JSON content-type, or same-origin fetch metadata
+    if (
+      !hasCustomCsrfHeader &&
       secFetchSite !== "same-origin" &&
       !contentType.includes("application/json")
     ) {

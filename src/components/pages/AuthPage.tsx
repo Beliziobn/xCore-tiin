@@ -2043,7 +2043,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
         }
 
         if (isPending) {
-          savePendingApplication(appPayload);
+          savePendingApplication(appPayload, { skipRemoteSync: serverRegistered });
         }
         if (!serverRegistered) {
           const cloudPersistTasks: Promise<unknown>[] = [saveUserToFirestore(newUser).catch(() => {})];

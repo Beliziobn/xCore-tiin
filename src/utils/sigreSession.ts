@@ -285,7 +285,15 @@ export async function registerAccountViaServer(payload: {
   user: Record<string, any>;
   application: Record<string, any>;
   rawPassword: string;
-}): Promise<{ ok: boolean; status: number; error?: string; userId?: string; applicationId?: string }> {
+}): Promise<{
+  ok: boolean;
+  status: number;
+  error?: string;
+  userId?: string;
+  applicationId?: string;
+  sessionToken?: string;
+  actor?: SigreClientActor;
+}> {
   if (!isExpressApiAvailable()) {
     return { ok: false, status: 503, error: 'Servidor Express indisponível neste ambiente.' };
   }
@@ -301,7 +309,17 @@ export async function registerAccountViaServer(payload: {
     });
     const json = await res.json().catch(() => ({}));
     if (res.ok && json?.ok) {
-      return { ok: true, status: res.status, userId: json.userId, applicationId: json.applicationId };
+      if (json.sessionToken) {
+        setSigreInMemorySession(json.sessionToken, json.actor || null);
+      }
+      return {
+        ok: true,
+        status: res.status,
+        userId: json.userId,
+        applicationId: json.applicationId,
+        sessionToken: json.sessionToken,
+        actor: json.actor,
+      };
     }
     return { ok: false, status: res.status, error: json?.error || 'Não foi possível concluir o registo na nuvem.' };
   } catch (err: any) {

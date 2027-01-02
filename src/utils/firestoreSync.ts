@@ -2457,11 +2457,14 @@ export async function fetchAccountRecordsByEmailFromFirestore(
   if (!cleanEmail || !cleanEmail.includes('@')) return empty;
 
   const key = sanitizeDocId(cleanEmail);
-  if (isEntityTombstoned(USERS_COL, key) || isEntityTombstoned(APPLICATIONS_COL, key)) {
-    return empty;
-  }
 
   if (isSupabaseConfigured()) {
+    const isExplicitlyLiveAccount = (data: Record<string, any> | null | undefined): boolean => {
+      if (!data) return false;
+      const st = String(data.status || '').trim().toLowerCase();
+      return st === 'ativo' || st === 'aprovado' || st === 'homologado' || Boolean(data.approvedAt);
+    };
+
     const pickBest = <T extends Record<string, any>>(
       colName: string,
       items: T[],
@@ -2469,18 +2472,24 @@ export async function fetchAccountRecordsByEmailFromFirestore(
     ): T | null => {
       const candidates = items.filter((data) => {
         if (!data) return false;
-        if (data.id && isEntityTombstoned(colName, String(data.id))) return false;
-        if (data.email && isEntityTombstoned(colName, String(data.email))) return false;
-        if (filterFn && !filterFn(data)) return false;
+        const live = isExplicitlyLiveAccount(data);
+        if (!live) {
+          if (data.id && isEntityTombstoned(colName, String(data.id))) return false;
+          if (data.email && isEntityTombstoned(colName, String(data.email))) return false;
+        }
+        if (filterFn && !live && !filterFn(data)) return false;
         return true;
       });
       if (candidates.length === 0) return null;
       candidates.sort((a, b) => {
+        const aActive = isExplicitlyLiveAccount(a) ? 1 : 0;
+        const bActive = isExplicitlyLiveAccount(b) ? 1 : 0;
+        const aRej = String(a.status || '').trim().toLowerCase() === 'rejeitado';
+        const bRej = String(b.status || '').trim().toLowerCase() === 'rejeitado';
+        if (aActive !== bActive && !aRej && !bRej) return bActive - aActive;
         const tsA = Number(a._cargoUpdatedAt || a._updatedAt || Date.parse(String(a.updatedAt || '')) || 0);
         const tsB = Number(b._cargoUpdatedAt || b._updatedAt || Date.parse(String(b.updatedAt || '')) || 0);
         if (tsB !== tsA) return tsB - tsA;
-        const aActive = a.status === 'ativo' || a.status === 'aprovado' || Boolean(a.approvedAt) ? 1 : 0;
-        const bActive = b.status === 'ativo' || b.status === 'aprovado' || Boolean(b.approvedAt) ? 1 : 0;
         return bActive - aActive;
       });
       return candidates[0];
@@ -2499,11 +2508,12 @@ export async function fetchAccountRecordsByEmailFromFirestore(
 
         const safeDirectUser =
           directUser &&
-          !(
-            (directUser.email && isEntityTombstoned(USERS_COL, directUser.email)) ||
-            (directUser.id && isEntityTombstoned(USERS_COL, directUser.id)) ||
-            (directUser.id && isEntityTombstoned(APPLICATIONS_COL, directUser.id))
-          )
+          (isExplicitlyLiveAccount(directUser) ||
+            !(
+              (directUser.email && isEntityTombstoned(USERS_COL, directUser.email)) ||
+              (directUser.id && isEntityTombstoned(USERS_COL, directUser.id)) ||
+              (directUser.id && isEntityTombstoned(APPLICATIONS_COL, directUser.id))
+            ))
             ? directUser
             : null;
 
@@ -2523,20 +2533,39 @@ export async function fetchAccountRecordsByEmailFromFirestore(
           resolvedUser = qTs > dTs ? queriedUser : safeDirectUser;
         }
 
+        const resolvedApp = pickBest<PendingApplication>(
+          APPLICATIONS_COL,
+          appRows,
+          (a) =>
+            !(
+              (a.id && isEntityTombstoned(USERS_COL, a.id)) ||
+              (a.userId && isEntityTombstoned(USERS_COL, a.userId))
+            )
+        );
+        const resolvedDir = pickBest<any>(DIRECTORS_COL, dirRows);
+        const resolvedTeacher = pickBest<any>(TEACHERS_COL, teacherRows);
+        const resolvedDme = pickBest<any>(DME_STAFF_COL, dmeRows);
+
+        // Heal stale local tombstones if authoritative cloud returned an explicitly active/approved record
+        if (
+          isExplicitlyLiveAccount(resolvedUser) ||
+          isExplicitlyLiveAccount(resolvedApp) ||
+          isExplicitlyLiveAccount(resolvedDir) ||
+          isExplicitlyLiveAccount(resolvedTeacher) ||
+          isExplicitlyLiveAccount(resolvedDme)
+        ) {
+          removeEntityTombstone(USERS_COL, key);
+          removeEntityTombstone(APPLICATIONS_COL, key);
+          removeEntityTombstone(USERS_COL, cleanEmail);
+          removeEntityTombstone(APPLICATIONS_COL, cleanEmail);
+        }
+
         return {
           user: resolvedUser,
-          application: pickBest<PendingApplication>(
-            APPLICATIONS_COL,
-            appRows,
-            (a) =>
-              !(
-                (a.id && isEntityTombstoned(USERS_COL, a.id)) ||
-                (a.userId && isEntityTombstoned(USERS_COL, a.userId))
-              )
-          ),
-          director: pickBest<any>(DIRECTORS_COL, dirRows),
-          teacher: pickBest<any>(TEACHERS_COL, teacherRows),
-          dmeStaff: pickBest<any>(DME_STAFF_COL, dmeRows),
+          application: resolvedApp,
+          director: resolvedDir,
+          teacher: resolvedTeacher,
+          dmeStaff: resolvedDme,
           timedOut: false,
         };
       })();

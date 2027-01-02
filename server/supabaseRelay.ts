@@ -468,7 +468,51 @@ interface AuthoritativeAccountLookup {
   teacher: Record<string, any> | null;
   dmeStaff: Record<string, any> | null;
   adminRow: Record<string, any> | null;
+  allVerifiers: string[];
   isTombstoned: boolean;
+}
+
+async function clearSupabaseTombstonesForIdentifiers(
+  client: NonNullable<ReturnType<typeof getSupabaseAdminClient>>,
+  identifiers: Array<string | undefined | null>
+): Promise<void> {
+  try {
+    const cleanIds = Array.from(
+      new Set(
+        identifiers
+          .map((v) => String(v || '').trim().toLowerCase())
+          .filter((v) => v.length >= 3)
+          .flatMap((v) => {
+            const san = sanitizeDocIdServer(v).toLowerCase();
+            return san && san !== v ? [v, san] : [v];
+          })
+      )
+    );
+    if (cleanIds.length === 0) return;
+
+    const cols = ['users', 'applications', 'homologacoes', 'directors', 'teachers', 'dme_staff', 'staff'];
+    const idCandidates = new Set<string>();
+    const keyCandidates = new Set<string>();
+    for (const id of cleanIds) {
+      idCandidates.add(id);
+      keyCandidates.add(id);
+      for (const c of cols) {
+        idCandidates.add(`${c}__${id}`.slice(0, 120));
+        idCandidates.add(`${c}::${id}`.slice(0, 120));
+        keyCandidates.add(`${c}::${id}`);
+        keyCandidates.add(`${c}__${id}`);
+      }
+    }
+    const idArr = Array.from(idCandidates).slice(0, 120);
+    const keyArr = Array.from(keyCandidates).slice(0, 120);
+    await Promise.allSettled([
+      client.from('tombstones').delete().in('id', idArr),
+      client.from('tombstones').delete().in('key', keyArr),
+      client.from('tombstones').delete().in('entity_id', cleanIds.slice(0, 60)),
+    ]);
+  } catch {
+    // Non-fatal cleanup
+  }
 }
 
 async function lookupAccountRecordsAuthoritative(
@@ -484,11 +528,17 @@ async function lookupAccountRecordsAuthoritative(
     const cleaned = rows.map(unwrapSupabaseRow).filter((r): r is Record<string, any> => Boolean(r));
     if (cleaned.length === 0) return null;
     cleaned.sort((a, b) => {
+      const stA = String(a.status || '').trim().toLowerCase();
+      const stB = String(b.status || '').trim().toLowerCase();
+      const aAct = stA === 'ativo' || stA === 'aprovado' || stA === 'homologado' || Boolean(a.approvedAt) ? 1 : 0;
+      const bAct = stB === 'ativo' || stB === 'aprovado' || stB === 'homologado' || Boolean(b.approvedAt) ? 1 : 0;
       const tsA = Number(a._cargoUpdatedAt || a._updatedAt || Date.parse(String(a.updatedAt || '')) || 0);
       const tsB = Number(b._cargoUpdatedAt || b._updatedAt || Date.parse(String(b.updatedAt || '')) || 0);
+      // Prefer active/approved over stale pendente regardless of minor sync timestamp drift
+      if (aAct !== bAct && stA !== 'rejeitado' && stB !== 'rejeitado') {
+        return bAct - aAct;
+      }
       if (tsB !== tsA) return tsB - tsA;
-      const aAct = a.status === 'ativo' || a.status === 'aprovado' || a.approvedAt ? 1 : 0;
-      const bAct = b.status === 'ativo' || b.status === 'aprovado' || b.approvedAt ? 1 : 0;
       return bAct - aAct;
     });
     return cleaned[0];
@@ -506,11 +556,11 @@ async function lookupAccountRecordsAuthoritative(
     const safeEmail = cleanEmail.replace(/[,()"'\\;]/g, '');
     const emailKey = sanitizeDocIdServer(safeEmail);
     const [uRes, uDirectRes, aRes, dRes, tRes, dmRes, adRes, tombRes] = await Promise.all([
-      client.from('users').select('id, user_id, email, role, scope, status, school_id, bi_number, updated_at, updated_at_ms, data').ilike('email', safeEmail).limit(5),
+      client.from('users').select('id, user_id, email, role, scope, status, school_id, bi_number, updated_at, updated_at_ms, data').ilike('email', safeEmail).limit(10),
       emailKey
         ? client.from('users').select('id, user_id, email, role, scope, status, school_id, bi_number, updated_at, updated_at_ms, data').eq('id', emailKey).limit(1)
         : Promise.resolve({ data: [] }),
-      client.from('applications').select('id, user_id, email, bi_number, app_type, school_id, school_name, status, updated_at, updated_at_ms, data').ilike('email', safeEmail).limit(5),
+      client.from('applications').select('id, user_id, email, bi_number, app_type, school_id, school_name, status, updated_at, updated_at_ms, data').ilike('email', safeEmail).limit(10),
       client.from('directors').select('id, email, email_pessoal, school_id, school_name, status, updated_at, updated_at_ms, data').or(`email.ilike.${safeEmail},email_pessoal.ilike.${safeEmail}`).limit(5),
       client.from('teachers').select('id, email, school_id, escola_id, school_name, nome_escola, bi_nif, bi, status, updated_at, updated_at_ms, data').ilike('email', safeEmail).limit(5),
       client.from('dme_staff').select('id, email, role, status, updated_at, updated_at_ms, data').ilike('email', safeEmail).limit(5),
@@ -551,18 +601,42 @@ async function lookupAccountRecordsAuthoritative(
     (s: any) => cleanEmail && String(s?.email || '').trim().toLowerCase() === cleanEmail
   );
 
-  const user = pickBest([...sbUsers, ...nsUsers]);
-  const application = pickBest([...sbApps, ...nsApps]);
-  const director = pickBest([...sbDirs, ...nsDirs]);
-  const teacher = pickBest([...sbTeachers, ...nsTeachers]);
-  const dmeStaff = pickBest([...sbDme, ...nsDme]);
+  const allUserCandidates = [...sbUsers, ...nsUsers];
+  const allAppCandidates = [...sbApps, ...nsApps];
+  const allDirCandidates = [...sbDirs, ...nsDirs];
+  const allTeacherCandidates = [...sbTeachers, ...nsTeachers];
+  const allDmeCandidates = [...sbDme, ...nsDme];
+
+  const user = pickBest(allUserCandidates);
+  const application = pickBest(allAppCandidates);
+  const director = pickBest(allDirCandidates);
+  const teacher = pickBest(allTeacherCandidates);
+  const dmeStaff = pickBest(allDmeCandidates);
   const adminRow = pickBest(sbAdmins);
 
+  const verifierSet = new Set<string>();
+  for (const raw of [
+    ...allUserCandidates,
+    ...allAppCandidates,
+    ...allDirCandidates,
+    ...allTeacherCandidates,
+    ...allDmeCandidates,
+    ...sbAdmins,
+  ]) {
+    const unwrapped = unwrapSupabaseRow(raw);
+    const pv = unwrapped?.passwordVerifier || raw?.password_verifier || raw?.passwordVerifier;
+    if (typeof pv === 'string' && pv.trim().length > 0) {
+      verifierSet.add(pv.trim());
+    }
+  }
+
+  const hasAnyLiveRecord = Boolean(user || application || director || teacher || dmeStaff || adminRow);
   const hasDeletedTombstone =
     cleanEmail !== OFFICIAL_MASTER_ADMIN_EMAIL &&
+    !hasAnyLiveRecord &&
     sbTombstones.some((t: any) => {
       const col = String(t?.col || '').toLowerCase();
-      return (col === 'users' || col === 'applications') && !user && !application;
+      return col === 'users' || col === 'applications';
     });
 
   return {
@@ -572,6 +646,7 @@ async function lookupAccountRecordsAuthoritative(
     teacher,
     dmeStaff,
     adminRow,
+    allVerifiers: Array.from(verifierSet),
     isTombstoned: hasDeletedTombstone,
   };
 }
@@ -634,17 +709,27 @@ function buildActorFromLookup(
     role = 'diretor';
   }
 
-  const rawStatus = String(
-    u?.status ||
-      (app?.status === 'aprovado' || app?.status === 'homologado'
-        ? 'ativo'
-        : app?.status === 'rejeitado' || app?.status === 'indeferido'
-        ? 'rejeitado'
-        : app?.status) ||
-      (dir || tch || dme || adm ? 'ativo' : 'pendente')
-  )
-    .trim()
-    .toLowerCase();
+  const uStatus = String(u?.status || '').trim().toLowerCase();
+  const appStatus = String(app?.status || '').trim().toLowerCase();
+  const hasActiveRoster = Boolean(
+    adm ||
+      (dme && String(dme.status || 'ativo').trim().toLowerCase() !== 'inativo') ||
+      (dir && String(dir.status || 'ativo').trim().toLowerCase() !== 'inativo') ||
+      (tch && String(tch.status || 'ativo').trim().toLowerCase() !== 'inativo') ||
+      appStatus === 'aprovado' ||
+      appStatus === 'homologado'
+  );
+
+  const rawStatus =
+    uStatus === 'rejeitado' || uStatus === 'removido' || uStatus === 'indeferido'
+      ? uStatus
+      : uStatus === 'ativo' || uStatus === 'activo' || uStatus === 'aprovado' || uStatus === 'homologado'
+      ? 'ativo'
+      : hasActiveRoster
+      ? 'ativo'
+      : appStatus === 'rejeitado' || appStatus === 'indeferido'
+      ? 'rejeitado'
+      : uStatus || appStatus || 'pendente';
 
   const resolvedStatus =
     rawStatus === 'aprovado' || rawStatus === 'homologado' || rawStatus === 'activo'
@@ -712,11 +797,22 @@ export async function resolveSigreSessionOrFirebaseActor(
     if (parsed) {
       const store = deps.getNetworkStore();
       if (parsed.email && parsed.email !== OFFICIAL_MASTER_ADMIN_EMAIL) {
-        const nsUser = (Array.isArray(store.users) ? store.users : []).find(
+        const matchingNsUsers = (Array.isArray(store.users) ? store.users : []).filter(
           (u: any) => String(u?.email || '').trim().toLowerCase() === parsed.email
         );
-        if (nsUser && (nsUser.status === 'rejeitado' || nsUser.status === 'removido')) {
+        const hasActiveNs = matchingNsUsers.some((u: any) => String(u?.status || '').toLowerCase() === 'ativo');
+        const hasRejectedNs =
+          !hasActiveNs &&
+          matchingNsUsers.length > 0 &&
+          matchingNsUsers.every((u: any) => u?.status === 'rejeitado' || u?.status === 'removido');
+        if (hasRejectedNs) {
           return { ok: false, code: 403, error: 'A sua conta foi desactivada ou rejeitada pela Administração Municipal.' };
+        }
+        if (parsed.status === 'pendente' && hasActiveNs) {
+          parsed.status = 'ativo';
+          if (parsed.scope === 'administracao' || parsed.role === 'admin') {
+            parsed.isDme = true;
+          }
         }
       }
       return { ok: true, actor: parsed };
@@ -1127,16 +1223,21 @@ export function registerSupabaseRelayAndAuthRoutes(app: express.Express, deps: S
       });
     }
 
-    const verifiers = [
-      lookup.user?.passwordVerifier,
-      lookup.application?.passwordVerifier,
-      lookup.director?.passwordVerifier,
-      lookup.teacher?.passwordVerifier,
-      lookup.dmeStaff?.passwordVerifier,
-      lookup.adminRow?.passwordVerifier,
-    ]
-      .filter((v): v is string => typeof v === 'string' && v.trim().length > 0)
-      .map((v) => v.trim());
+    const verifiers = Array.from(
+      new Set(
+        [
+          ...(lookup.allVerifiers || []),
+          lookup.user?.passwordVerifier,
+          lookup.application?.passwordVerifier,
+          lookup.director?.passwordVerifier,
+          lookup.teacher?.passwordVerifier,
+          lookup.dmeStaff?.passwordVerifier,
+          lookup.adminRow?.passwordVerifier,
+        ]
+          .filter((v): v is string => typeof v === 'string' && v.trim().length > 0)
+          .map((v) => v.trim())
+      )
+    );
 
     const masterRestoreCode = String(process.env.SIGRE_ADMIN_RESTORE_CODE || '').trim();
     const matchesMasterRestore =
@@ -1327,6 +1428,7 @@ export function registerSupabaseRelayAndAuthRoutes(app: express.Express, deps: S
       };
 
       await Promise.allSettled([
+        clearSupabaseTombstonesForIdentifiers(client, [cleanEmail, safeUserId, safeAppId, safeUserPayload.biNumber]),
         upsertRowWithSchemaRecoveryServer(client, 'users', userRow),
         upsertRowWithSchemaRecoveryServer(client, 'applications', appRow),
         upsertRowWithSchemaRecoveryServer(client, 'homologacoes', {
@@ -1346,12 +1448,50 @@ export function registerSupabaseRelayAndAuthRoutes(app: express.Express, deps: S
       ]);
     }
 
+    // Remove any stale local tombstones for this re-registering/new email or ID
+    if (Array.isArray(store.tombstones) && store.tombstones.length > 0) {
+      const cleanTokens = new Set(
+        [cleanEmail, sanitizeDocIdServer(cleanEmail).toLowerCase(), safeUserId.toLowerCase(), safeAppId.toLowerCase()].filter(Boolean)
+      );
+      store.tombstones = store.tombstones.filter((rawKey: any) => {
+        const k = String(rawKey || '').trim().toLowerCase();
+        if (!k) return false;
+        const tail = k.includes('::') ? k.split('::').slice(1).join('::') : k.includes(':') ? k.split(':').slice(1).join(':') : k;
+        return !cleanTokens.has(k) && !cleanTokens.has(tail);
+      });
+    }
+
     // Mirror in networkStore
     store.users = [...(store.users || []).filter((u: any) => String(u?.email || '').toLowerCase() !== cleanEmail), safeUserPayload];
     store.applications = [...(store.applications || []).filter((a: any) => String(a?.email || '').toLowerCase() !== cleanEmail), safeAppPayload];
     deps.persistNetworkStore(true);
 
-    return res.json({ ok: true, userId: safeUserId, applicationId: safeAppId });
+    // Issue a scoped pending SIGRE session immediately so PendingApprovalPage works smoothly
+    const pendingActor: SigreServerActor = {
+      uid: safeUserId,
+      email: cleanEmail,
+      role: safeRole,
+      scope: safeUserPayload.scope || 'escola',
+      adminRole: safeUserPayload.scope === 'administracao' ? safeUserPayload.adminRole : undefined,
+      schoolRole: safeUserPayload.scope !== 'administracao' ? safeUserPayload.schoolRole : undefined,
+      schoolId: safeUserPayload.scope !== 'administracao' ? safeUserPayload.schoolId : undefined,
+      schoolName: safeUserPayload.schoolName || undefined,
+      status: 'pendente',
+      isDme: false,
+      isMasterAdmin: false,
+      hasProfile: true,
+      authMethod: 'sigre_session',
+    };
+    const pendingToken = signSigreSessionToken(pendingActor);
+    setSigreSessionCookie(req, res, pendingToken);
+
+    return res.json({
+      ok: true,
+      userId: safeUserId,
+      applicationId: safeAppId,
+      sessionToken: pendingToken,
+      actor: pendingActor,
+    });
   });
 
   // 6. BI-verified password recovery (pre-login, server-validated)
@@ -1821,6 +1961,55 @@ export function registerSupabaseRelayAndAuthRoutes(app: express.Express, deps: S
           if (!normalizedData && effectiveMode === 'update' && allowUpsertIfMissing) {
             effectiveMode = 'upsert';
             continue;
+          }
+          // When approving/activating an institutional account or roster entry, clear any colliding tombstones
+          // and keep networkStore in sync so session resolution reflects live Supabase approvals immediately.
+          if (
+            table === 'users' ||
+            table === 'applications' ||
+            table === 'homologacoes' ||
+            table === 'directors' ||
+            table === 'teachers' ||
+            table === 'dme_staff'
+          ) {
+            const rowEmail = String(workingRow.email || workingRow.data?.email || '').trim().toLowerCase();
+            const rowStatus = String(workingRow.status || workingRow.data?.status || '').trim().toLowerCase();
+            const rowUserId = String(workingRow.user_id || workingRow.data?.userId || '').trim();
+            if (rowStatus === 'ativo' || rowStatus === 'aprovado' || rowStatus === 'pendente') {
+              void clearSupabaseTombstonesForIdentifiers(client, [docId, rowUserId, rowEmail]);
+            }
+            if ((table === 'users' || table === 'applications') && (rowEmail || docId)) {
+              try {
+                const store = deps.getNetworkStore();
+                const unwrapped = unwrapSupabaseRow({ ...workingRow, ...(docId ? { id: docId } : {}) });
+                if (unwrapped) {
+                  if (table === 'users') {
+                    store.users = [
+                      ...(Array.isArray(store.users) ? store.users : []).filter(
+                        (u: any) =>
+                          !(
+                            (docId && String(u?.id || '').toLowerCase() === docId.toLowerCase()) ||
+                            (rowEmail && String(u?.email || '').trim().toLowerCase() === rowEmail)
+                          )
+                      ),
+                      unwrapped,
+                    ];
+                  } else if (table === 'applications') {
+                    store.applications = [
+                      ...(Array.isArray(store.applications) ? store.applications : []).filter(
+                        (a: any) =>
+                          !(
+                            (docId && String(a?.id || '').toLowerCase() === docId.toLowerCase()) ||
+                            (rowEmail && String(a?.email || '').trim().toLowerCase() === rowEmail)
+                          )
+                      ),
+                      unwrapped,
+                    ];
+                  }
+                  deps.persistNetworkStore(false);
+                }
+              } catch {}
+            }
           }
           if (!normalizedData && req.body?.ignoreDuplicates) {
             return res.json({ ok: true, data: docId ? { id: docId } : workingRow });

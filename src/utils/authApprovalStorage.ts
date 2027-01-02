@@ -770,7 +770,7 @@ function reconcileApprovedAppsIntoLocalUsersAndRosters(apps: PendingApplication[
       }
     }
 
-    // Reconcile rejected/invalidated applications so invalidated users become inactive in local users storage
+    // Reconcile rejected/invalidated applications ONLY when no approved application exists for the same identity
     for (const rejApp of rejectedApps) {
       const rUid = String(rejApp.userId || '').trim().toLowerCase();
       const rId = String(rejApp.id || '').trim().toLowerCase();
@@ -778,6 +778,22 @@ function reconcileApprovedAppsIntoLocalUsersAndRosters(apps: PendingApplication[
       const rEmail = String(rejApp.email || '').trim().toLowerCase();
       const rBi = normalizeBi(rejApp.biNumber);
       const isGeneric = isGenericSchoolEmail(rEmail);
+      const rejTs = getAppTimestampMs(rejApp);
+
+      const hasMatchingApproved = approvedApps.some((ap) => {
+        const aUid = String(ap.userId || '').trim().toLowerCase();
+        const aId = String(ap.id || '').trim().toLowerCase();
+        const aBase = stripAppIdPrefix(ap.userId || ap.id);
+        const aEmail = String(ap.email || '').trim().toLowerCase();
+        const aBi = normalizeBi(ap.biNumber);
+        return (
+          (rUid && (aUid === rUid || aId === rUid)) ||
+          (rBase && aBase && aBase === rBase) ||
+          (!isGeneric && rEmail && aEmail === rEmail) ||
+          (rBi.length >= 5 && aBi === rBi)
+        );
+      });
+      if (hasMatchingApproved) continue;
 
       for (let i = 0; i < nextUsers.length; i++) {
         const u = nextUsers[i];
@@ -794,6 +810,10 @@ function reconcileApprovedAppsIntoLocalUsersAndRosters(apps: PendingApplication[
           (!isGeneric && rEmail && uEmail === rEmail) ||
           (rBi.length >= 5 && uBi === rBi)
         ) {
+          const userTs = parseRegistryTimestamp(u);
+          if (u.status === 'ativo' && userTs > 0 && rejTs > 0 && userTs >= rejTs) {
+            continue;
+          }
           if (u.status !== 'rejeitado' || u.approvedAt) {
             nextUsers[i] = {
               ...u,
@@ -828,7 +848,7 @@ function reconcileApprovedAppsIntoLocalUsersAndRosters(apps: PendingApplication[
         const isMaster = acEm === OFFICIAL_DME_ADMIN_EMAIL;
 
         if (!isMaster) {
-          const matchedRejected = rejectedApps.find((a) => {
+          const matchedApprovedForActive = approvedApps.find((a) => {
             const aUid = String(a.userId || '').trim().toLowerCase();
             const aId = String(a.id || '').trim().toLowerCase();
             const aEm = String(a.email || '').trim().toLowerCase();
@@ -839,6 +859,19 @@ function reconcileApprovedAppsIntoLocalUsersAndRosters(apps: PendingApplication[
               (acBi.length >= 5 && aBi === acBi)
             );
           });
+          const matchedRejected = !matchedApprovedForActive
+            ? rejectedApps.find((a) => {
+                const aUid = String(a.userId || '').trim().toLowerCase();
+                const aId = String(a.id || '').trim().toLowerCase();
+                const aEm = String(a.email || '').trim().toLowerCase();
+                const aBi = normalizeBi(a.biNumber);
+                return (
+                  (acId && (aUid === acId || aId === acId)) ||
+                  (acEm && !isGenericSchoolEmail(acEm) && aEm === acEm) ||
+                  (acBi.length >= 5 && aBi === acBi)
+                );
+              })
+            : undefined;
           if (matchedRejected && active.status !== 'rejeitado') {
             active.status = 'rejeitado';
             active.approvedAt = '';
@@ -948,10 +981,13 @@ export function deduplicateApplicationsList(apps: PendingApplication[]): Pending
       activeOverride = resolveApplicationStatusOverride(rawApp);
     }
 
+    const overrideTs = Number(activeOverride?.updatedAt || 0);
     const applyOverride = Boolean(
       activeOverride &&
         !(rawApp.status === 'aprovado' && activeOverride.status === 'pendente') &&
-        (!rawTs || (activeOverride.updatedAt || 0) >= rawTs)
+        (activeOverride.status === 'rejeitado' && (rawApp.status === 'aprovado' || Boolean(rawApp.approvedAt))
+          ? rawTs > 0 && overrideTs > rawTs
+          : !rawTs || overrideTs >= rawTs)
     );
     let resolvedStatus: 'pendente' | 'aprovado' | 'rejeitado';
     if (applyOverride && activeOverride) {
@@ -1060,14 +1096,22 @@ export function deduplicateApplicationsList(apps: PendingApplication[]): Pending
       });
 
       let finalStatus: 'pendente' | 'aprovado' | 'rejeitado';
-      if (combinedOverride && (combinedOverride.updatedAt || 0) >= Math.max(prevTs, appTs)) {
+      const maxTs = Math.max(prevTs, appTs);
+      const combOvTs = Number(combinedOverride?.updatedAt || 0);
+      const hasAnyApproved = prev.status === 'aprovado' || app.status === 'aprovado';
+      if (
+        combinedOverride &&
+        (combinedOverride.status === 'rejeitado' && hasAnyApproved
+          ? maxTs > 0 && combOvTs > maxTs
+          : combOvTs >= maxTs)
+      ) {
         finalStatus = combinedOverride.status;
-      } else if (prevTs !== appTs && Math.max(prevTs, appTs) > 0) {
+      } else if (prevTs !== appTs && maxTs > 0) {
         finalStatus = appTs > prevTs ? app.status : prev.status;
-      } else if (prev.status === 'rejeitado' || app.status === 'rejeitado') {
-        finalStatus = prev.status === 'rejeitado' ? 'rejeitado' : app.status === 'rejeitado' && prev.status === 'pendente' ? 'rejeitado' : prev.status;
-      } else if (prev.status === 'aprovado' || app.status === 'aprovado') {
+      } else if (hasAnyApproved) {
         finalStatus = 'aprovado';
+      } else if (prev.status === 'rejeitado' || app.status === 'rejeitado') {
+        finalStatus = 'rejeitado';
       } else {
         finalStatus = 'pendente';
       }
@@ -1305,14 +1349,15 @@ export async function syncApplicationsFromServer(force: boolean = false): Promis
           ? firestoreResult.value.apps.filter((a) => a && !isApplicationTombstoned(a))
           : [];
 
-      // Heal stale local sigre_deleted_application_ids_v1 for applications that are live (non-tombstoned) in Cloud Firestore
+      // Heal stale local sigre_deleted_application_ids_v1 for applications that are live (non-tombstoned) in Cloud
       if (firestoreApps.length > 0) {
         firestoreApps.forEach((fa) => {
           removeDeletedApplicationId(fa.id, fa.userId, fa.email, normalizeBi(fa.biNumber));
         });
         combined.push(...firestoreApps);
       }
-      if (!firestoreReadSucceeded && serverApps.length > 0) {
+      // Never wipe local/server applications when cloud returned 0 rows (e.g. unauthenticated pre-login RLS read)
+      if ((!firestoreReadSucceeded || firestoreApps.length === 0) && serverApps.length > 0) {
         const liveServerApps = serverApps.filter((a) => a && !isApplicationTombstoned(a));
         liveServerApps.forEach((sa) => {
           removeDeletedApplicationId(sa.id, sa.userId, sa.email, normalizeBi(sa.biNumber));
@@ -1320,9 +1365,8 @@ export async function syncApplicationsFromServer(force: boolean = false): Promis
         combined.push(...liveServerApps);
       }
 
-      // 2. Cloud Firestore is the SINGLE source of truth (Rule 1 — End Split-Brain):
-      // Only fall back to local cache when BOTH Cloud Firestore and Express failed.
-      if (!firestoreReadSucceeded && combined.length === 0) {
+      // Preserve local cache whenever both cloud and Express returned empty so accounts are never wiped
+      if (combined.length === 0) {
         const localApps = getPendingApplications();
         const userBackedApps = reconcileUsersIntoApplications();
         combined.push(...localApps, ...userBackedApps);
@@ -1690,7 +1734,10 @@ function buildNormalizedPendingApplication(app: PendingApplication): PendingAppl
   };
 }
 
-export function savePendingApplication(app: PendingApplication): PendingApplication {
+export function savePendingApplication(
+  app: PendingApplication,
+  options?: { skipRemoteSync?: boolean }
+): PendingApplication {
   try {
     const rawAdjusted = buildNormalizedPendingApplication(app);
     // Clear any previous deletion tombstones across applications/users/role collections
@@ -1717,20 +1764,27 @@ export function savePendingApplication(app: PendingApplication): PendingApplicat
 
     writeApplicationsWithoutDirtyEcho(mergedList);
 
-    // Save directly to Firestore cloud database in background
-    saveApplicationToFirestore(canonicalApp).catch((e) => {
-      console.warn('[authApprovalStorage] Falha ao persistir no Firestore:', e);
-    });
+    if (!options?.skipRemoteSync) {
+      // Save directly to cloud database in background
+      saveApplicationToFirestore(canonicalApp).catch((e) => {
+        console.warn('[authApprovalStorage] Falha ao persistir no Firestore:', e);
+      });
 
-    if (typeof window !== 'undefined') {
-      if (isExpressApiAvailable()) {
+      if (typeof window !== 'undefined' && isExpressApiAvailable()) {
         fetch('/api/network/applications', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          credentials: 'include',
+          headers: {
+            'Content-Type': 'application/json',
+            'x-sigre-client-request': 'sigre-quessua-2026',
+          },
           body: JSON.stringify({ application: canonicalApp }),
           keepalive: true,
         }).catch(() => {});
       }
+    }
+
+    if (typeof window !== 'undefined') {
       window.dispatchEvent(new CustomEvent('sigre-data-synced'));
     }
     return canonicalApp;
@@ -1778,7 +1832,11 @@ export async function savePendingApplicationAsync(
     const res = await Promise.race([
       fetch('/api/network/applications', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-sigre-client-request': 'sigre-quessua-2026',
+        },
         body: JSON.stringify({ application: canonicalApp, ...(userAccount ? { user: userAccount } : {}) }),
         keepalive: true,
       }),
@@ -3698,37 +3756,54 @@ export function hydrateAccountRecordsFromCloud(records: {
   const prevWinFlag = Boolean((window as any).__SIGRE_APPLYING_SERVER_STATE);
   (window as any).__SIGRE_APPLYING_SERVER_STATE = true;
   try {
-    // 1. Hydrate application if present and not tombstoned
-    if (records.application && !isApplicationTombstoned(records.application)) {
+    // 1. Hydrate application if present (heal stale local tombstones/overrides when server returns live record)
+    if (records.application) {
       const app = records.application;
-      removeDeletedApplicationId(app.id, app.userId, app.email, normalizeBi(app.biNumber));
-      if (app.status === 'aprovado') {
-        const existingOv = resolveApplicationStatusOverride(app);
-        if (!existingOv || existingOv.status === 'pendente') {
-          saveApplicationStatusOverride(app, 'aprovado', {
-            approvedAt: app.approvedAt,
-            approvedBy: app.approvedBy,
-            updatedAt: getAppTimestampMs(app) || Date.now(),
-            type: app.type,
-            scope: app.scope === 'administracao' || app.type === 'membro_dme' ? 'administracao' : 'escola',
-            adminRole: app.adminRole,
-            schoolRole: app.schoolRole,
-            roleRequested: app.roleRequested,
-            schoolName: app.schoolName,
-            schoolId: app.schoolId,
-          });
-        }
+      const isLiveServerApp = app.status === 'aprovado' || app.status === 'pendente';
+      if (isLiveServerApp) {
+        clearTombstonesForApplication(app);
       }
-      const existingApps = getPendingApplications();
-      const merged = deduplicateApplicationsList([app, ...existingApps]);
-      reconcileApprovedAppsIntoLocalUsersAndRosters(merged);
-      writeApplicationsWithoutDirtyEcho(merged);
+      if (!isApplicationTombstoned(app)) {
+        removeDeletedApplicationId(app.id, app.userId, app.email, normalizeBi(app.biNumber));
+        if (app.status === 'aprovado') {
+          const existingOv = resolveApplicationStatusOverride(app);
+          const appTs = getAppTimestampMs(app) || Date.now();
+          if (!existingOv || existingOv.status !== 'aprovado' || appTs >= (existingOv.updatedAt || 0)) {
+            saveApplicationStatusOverride(app, 'aprovado', {
+              approvedAt: app.approvedAt,
+              approvedBy: app.approvedBy,
+              rejectionReason: '',
+              updatedAt: Math.max(appTs, Date.now()),
+              type: app.type,
+              scope: app.scope === 'administracao' || app.type === 'membro_dme' ? 'administracao' : 'escola',
+              adminRole: app.adminRole,
+              schoolRole: app.schoolRole,
+              roleRequested: app.roleRequested,
+              schoolName: app.schoolName,
+              schoolId: app.schoolId,
+            });
+          }
+        }
+        const existingApps = getPendingApplications();
+        const merged = deduplicateApplicationsList([app, ...existingApps]);
+        reconcileApprovedAppsIntoLocalUsersAndRosters(merged);
+        writeApplicationsWithoutDirtyEcho(merged);
+      }
     }
 
-    // 2. Hydrate user into ucore_registered_users
+    // 2. Hydrate user into ucore_registered_users (heal stale local tombstones/overrides when server returns live user)
     if (records.user && records.user.email) {
       const u = records.user;
       const uEmail = String(u.email).trim().toLowerCase();
+      if (u.status === 'ativo' || u.status === 'pendente') {
+        removeDeletedApplicationId(u.id, uEmail, normalizeBi(u.biNumber));
+        if (u.id) {
+          removeEntityTombstone('users', u.id);
+          removeEntityTombstone('applications', u.id);
+        }
+        removeEntityTombstone('users', uEmail);
+        removeEntityTombstone('applications', uEmail);
+      }
       if (!isAccountDeleted(u.id, uEmail, u.biNumber)) {
         if (u.status === 'ativo') {
           const existingOv = resolveApplicationStatusOverride({
@@ -3737,14 +3812,15 @@ export function hydrateAccountRecordsFromCloud(records: {
             email: uEmail,
             biNumber: u.biNumber,
           });
-          if (existingOv && existingOv.status === 'pendente') {
+          if (existingOv && existingOv.status !== 'aprovado') {
             saveApplicationStatusOverride(
               { id: u.id, userId: u.id, email: uEmail, biNumber: u.biNumber },
               'aprovado',
               {
                 approvedAt: u.approvedAt,
                 approvedBy: u.approvedBy,
-                updatedAt: parseRegistryTimestamp(u) || Date.now(),
+                rejectionReason: '',
+                updatedAt: Math.max(parseRegistryTimestamp(u), Date.now()),
               }
             );
           }
