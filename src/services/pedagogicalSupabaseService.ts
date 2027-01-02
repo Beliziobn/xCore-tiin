@@ -216,7 +216,11 @@ function emitCloudWriteError(table: string, message: string, code?: string, deta
   if (code && !parts[0].includes(code)) parts.push(`[${code}]`);
   if (details && !parts[0].includes(details)) parts.push(`Detalhes: ${details}`);
   const full = parts.join(' ');
-  console.error(`[PedagogicalSupabase] Falha em ${table}:`, { code, message: full, details });
+  if (code === 'AUTH_REQUIRED') {
+    console.warn(`[PedagogicalSupabase] Sessão SIGRE em restauro automático para ${table}:`, { code, message: full });
+  } else {
+    console.error(`[PedagogicalSupabase] Falha em ${table}:`, { code, message: full, details });
+  }
   emitEvent('sigre-cloud-write-error', {
     collection: table,
     message: full,
@@ -875,17 +879,35 @@ export async function mirrorApplicationToHomologacoes(
     false
   );
   if (!res.ok) {
+    const errCode = String(res.code || '').toUpperCase();
+    const errMsg = String(res.error || '').toLowerCase();
+    const isOptionalMissingTable =
+      errCode === '42P01' || errCode === 'PGRST205' || errMsg.includes('schema cache') || errMsg.includes('does not exist');
+    if (isOptionalMissingTable) {
+      return true;
+    }
     console.warn('[PedagogicalSupabase] Falha ao sincronizar homologação:', res.error, res.code, res.details);
-    emitCloudWriteError('homologacoes', 'Não foi possível sincronizar a homologação com o servidor central agora. Os dados locais continuam protegidos.', res.code, res.details);
+    if (res.code !== 'AUTH_REQUIRED') {
+      emitCloudWriteError('homologacoes', res.error || 'Não foi possível sincronizar a homologação com o servidor central agora. Os dados locais continuam protegidos.', res.code, res.details);
+    }
   }
   return res.ok;
 }
 
-export async function deleteHomologacaoFromSupabase(docId: string): Promise<{ ok: boolean; error?: string }> {
+export async function deleteHomologacaoFromSupabase(docId: string): Promise<{ ok: boolean; error?: string; code?: string }> {
   const res = await supabaseDeleteConfirmed('homologacoes', docId, { recordTombstone: true });
   if (!res.ok) {
-    console.warn('[PedagogicalSupabase] Falha ao eliminar homologação:', res.error);
-    emitCloudWriteError('homologacoes', 'Não foi possível confirmar a eliminação da homologação agora. Tente novamente em instantes.');
+    const errCode = String(res.code || '').toUpperCase();
+    const errMsg = String(res.error || '').toLowerCase();
+    const isOptionalMissingTable =
+      errCode === '42P01' || errCode === 'PGRST205' || errMsg.includes('schema cache') || errMsg.includes('does not exist');
+    if (isOptionalMissingTable) {
+      return { ok: true };
+    }
+    console.warn('[PedagogicalSupabase] Falha ao eliminar homologação:', res.error, res.code);
+    if (res.code !== 'AUTH_REQUIRED') {
+      emitCloudWriteError('homologacoes', res.error || 'Não foi possível confirmar a eliminação da homologação agora. Tente novamente em instantes.', res.code);
+    }
   }
   return res;
 }

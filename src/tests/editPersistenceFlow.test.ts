@@ -623,7 +623,7 @@ describe('Edit & Update Persistence Flow (Express + Cloud)', () => {
     const firestoreSyncSrc = fs.readFileSync(path.resolve('src/utils/firestoreSync.ts'), 'utf8');
     assert.match(firestoreSyncSrc, /function getMaxExistingEntityTs\(/);
     assert.match(firestoreSyncSrc, /fetchDirectorsFromFirestore\(150\)/);
-    assert.match(firestoreSyncSrc, /keepRecentLocal/);
+    assert.match(firestoreSyncSrc, /localReg\.forEach\(ingestTeacherItem\)/);
     assert.match(firestoreSyncSrc, /extractFlatRegistrationData\(cleanDirector\)/);
     assert.match(firestoreSyncSrc, /existingTeacherTs > itemTeacherTs/);
 

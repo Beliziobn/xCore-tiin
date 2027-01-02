@@ -2,6 +2,13 @@ import { createClient, SupabaseClient } from '@supabase/supabase-js';
 import { onIdTokenChanged } from 'firebase/auth';
 import { auth } from './firebase';
 import { guardFirebasePopupResolverProactiveInit } from './utils/googleAuth';
+import { isExpressApiAvailable } from './utils/apiAvailability';
+import {
+  callSupabaseRelay,
+  ensureSigreSessionReady,
+  hasActiveSigreServerSession,
+  shouldUseServerSupabaseRelay,
+} from './utils/sigreSession';
 
 const RUNTIME_SUPABASE_STORAGE_KEY = 'sigre_supabase_runtime_config_v1';
 const PRODUCTION_PORTAL_ORIGIN = 'https://sigredmedoquessua.com';
@@ -429,13 +436,14 @@ export async function hydrateSupabaseRuntimeConfig(): Promise<boolean> {
     if (typeof window !== 'undefined' && window.localStorage && url && key) {
       try {
         const stored = readStoredRuntimeConfig();
-        if (!stored || stored.url !== url || stored.anonKey !== key) {
+        const currentJwtFlag = isSupabaseFirebaseJwtEnabled();
+        if (!stored || stored.url !== url || stored.anonKey !== key || stored.firebaseJwtAuth !== currentJwtFlag) {
           window.localStorage.setItem(
             RUNTIME_SUPABASE_STORAGE_KEY,
             JSON.stringify({
               url,
               anonKey: key,
-              firebaseJwtAuth: isSupabaseFirebaseJwtEnabled(),
+              firebaseJwtAuth: currentJwtFlag,
               updatedAt: new Date().toISOString(),
             })
           );
@@ -520,6 +528,7 @@ export async function hydrateSupabaseRuntimeConfig(): Promise<boolean> {
  */
 export function hasActiveSupabaseAuthSession(): boolean {
   if (!isSupabaseFirebaseJwtEnabled()) return true;
+  if (isExpressApiAvailable() && hasActiveSigreServerSession()) return true;
   return Boolean(auth?.currentUser || (cachedFirebaseJwt && cachedFirebaseJwt.expMs > Date.now()));
 }
 
@@ -533,6 +542,19 @@ export async function testSupabaseConnection(): Promise<{
   schoolId?: string | null;
   error?: string;
 }> {
+  if (isExpressApiAvailable() && !shouldUseServerSupabaseRelay()) {
+    await ensureSigreSessionReady(2000);
+  }
+  if (shouldUseServerSupabaseRelay()) {
+    try {
+      const relayHealth = await callSupabaseRelay<any>('/api/supabase/health', { method: 'GET' });
+      if (relayHealth && typeof relayHealth === 'object' && typeof relayHealth.connected === 'boolean') {
+        return relayHealth;
+      }
+    } catch {
+      // Fall through to direct check if relay momentarily unavailable
+    }
+  }
   if (!getSupabaseClient()) {
     await hydrateSupabaseRuntimeConfig().catch(() => false);
   }

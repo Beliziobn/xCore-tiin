@@ -1,5 +1,19 @@
 import type { RealtimeChannel } from '@supabase/supabase-js';
-import { getSupabaseClient, isSupabaseConfigured } from '../supabase';
+import {
+  getSupabaseClient,
+  hasActiveSupabaseAuthSession,
+  isSupabaseConfigured,
+  isSupabaseFirebaseJwtEnabled,
+} from '../supabase';
+import {
+  ensureRelaySessionIfExpress,
+  executeSupabaseRpc,
+  isAnonOrJwtAuthError,
+  relaySupabaseRawDelete,
+  relaySupabaseRawQuery,
+  relaySupabaseRawWrite,
+  shouldRelayViaSigreServer,
+} from '../utils/supabaseSync';
 import { compressImageFileToDataUrl } from '../utils/imageCompressor';
 import { normalizeSchoolText } from '../utils/schoolMatcher';
 import { buildIdbKey, idbGet, idbGetSync, idbSet } from './idbCache';
@@ -841,24 +855,50 @@ export async function fetchInstitutionalDirectory(
     }
   }
 
+  await ensureRelaySessionIfExpress(2000);
   const client = isSupabaseConfigured() ? getSupabaseClient() : null;
-  if (!client) {
+  const useRelay = shouldRelayViaSigreServer();
+  if ((!client && !useRelay) || (!useRelay && isSupabaseFirebaseJwtEnabled() && !hasActiveSupabaseAuthSession())) {
     return buildInstitutionalDirectory(actor);
   }
 
   try {
     const actorTier = classifyChatActor(actor);
-    const queries: PromiseLike<any>[] = [
-      client.from('schools').select('id, name, data').limit(300),
-      client.from('users').select('id, user_id, email, role, status, school_id, data').limit(600),
-      client.from('directors').select('id, email, school_id, school_name, status, data').limit(300),
-      client
-        .from('teachers')
-        .select('id, email, school_id, escola_id, school_name, nome_escola, status, data')
-        .limit(800),
-    ];
+    const runDirQuery = async (
+      table: string,
+      select: string,
+      limit: number
+    ): Promise<{ data?: any[]; error?: any }> => {
+      if (useRelay || !client) {
+        return relaySupabaseRawQuery<any[]>({ table, select, limit });
+      }
+      const res = await client.from(table).select(select).limit(limit);
+      if (res.error && isAnonOrJwtAuthError(res.error)) {
+        return relaySupabaseRawQuery<any[]>({ table, select, limit });
+      }
+      return { data: res.data ?? undefined, error: res.error };
+    };
+
+    const queries: PromiseLike<{ data?: any[]; error?: any }>[] =
+      useRelay || !client
+        ? [
+            runDirQuery('schools', 'id, name, data', 300),
+            runDirQuery('users', 'id, user_id, email, role, status, school_id, data', 600),
+            runDirQuery('directors', 'id, email, school_id, school_name, status, data', 300),
+            runDirQuery('teachers', 'id, email, school_id, escola_id, school_name, nome_escola, status, data', 800),
+          ]
+        : [
+            client.from('schools').select('id, name, data').limit(300),
+            client.from('users').select('id, user_id, email, role, status, school_id, data').limit(600),
+            client.from('directors').select('id, email, school_id, school_name, status, data').limit(300),
+            client.from('teachers').select('id, email, school_id, escola_id, school_name, nome_escola, status, data').limit(800),
+          ];
     if (actorTier === 'dme') {
-      queries.push(client.from('dme_staff').select('id, email, role, status, data').limit(150));
+      queries.push(
+        useRelay || !client
+          ? runDirQuery('dme_staff', 'id, email, role, status, data', 150)
+          : client.from('dme_staff').select('id, email, role, status, data').limit(150)
+      );
     }
 
     const settled = await Promise.allSettled(queries);
@@ -1321,35 +1361,72 @@ export async function fetchConversationsForUser(
   }
 
   const localSnap = getCachedLocalConversations(actor);
+  await ensureRelaySessionIfExpress(2000);
   const client = canQueryRemoteChat() ? getSupabaseClient() : null;
-  if (!client) {
+  const useRelay = canQueryRemoteChat() && shouldRelayViaSigreServer();
+  if ((!client && !useRelay) || (!useRelay && isSupabaseFirebaseJwtEnabled() && !hasActiveSupabaseAuthSession())) {
     emitUnreadCount(localSnap);
     return localSnap;
   }
+
+  const runChatQuery = async (req: Parameters<typeof relaySupabaseRawQuery>[0], directFn: () => PromiseLike<any>) => {
+    if (useRelay || !client) {
+      return relaySupabaseRawQuery<any[]>(req);
+    }
+    const res = await directFn();
+    if (res?.error && isAnonOrJwtAuthError(res.error)) {
+      return relaySupabaseRawQuery<any[]>(req);
+    }
+    return res;
+  };
 
   try {
     const actorTier = classifyChatActor(actor);
 
     // 1. Buscar participações, canal Broadcast e (se DME) suporte em paralelo
     const [myPartRes, broadcastRes, supportRes] = await Promise.all([
-      client
-        .from('chat_participants')
-        .select('conversation_id')
-        .eq('user_id', actor.id)
-        .limit(120),
-      client
-        .from('chat_conversations')
-        .select('*')
-        .eq('type', 'broadcast')
-        .order('last_message_at', { ascending: false })
-        .limit(10),
-      actorTier === 'dme'
-        ? client
+      runChatQuery(
+        {
+          table: 'chat_participants',
+          select: 'conversation_id',
+          filters: [{ col: 'user_id', value: actor.id }],
+          limit: 120,
+        },
+        () => client!.from('chat_participants').select('conversation_id').eq('user_id', actor.id).limit(120)
+      ),
+      runChatQuery(
+        {
+          table: 'chat_conversations',
+          select: '*',
+          filters: [{ col: 'type', value: 'broadcast' }],
+          order: [{ col: 'last_message_at', ascending: false }],
+          limit: 10,
+        },
+        () =>
+          client!
             .from('chat_conversations')
             .select('*')
-            .eq('type', 'support')
+            .eq('type', 'broadcast')
             .order('last_message_at', { ascending: false })
-            .limit(80)
+            .limit(10)
+      ),
+      actorTier === 'dme'
+        ? runChatQuery(
+            {
+              table: 'chat_conversations',
+              select: '*',
+              filters: [{ col: 'type', value: 'support' }],
+              order: [{ col: 'last_message_at', ascending: false }],
+              limit: 80,
+            },
+            () =>
+              client!
+                .from('chat_conversations')
+                .select('*')
+                .eq('type', 'support')
+                .order('last_message_at', { ascending: false })
+                .limit(80)
+          )
         : Promise.resolve({ data: null as any[] | null }),
     ]);
 
@@ -1382,12 +1459,22 @@ export async function fetchConversationsForUser(
 
     const idArray = Array.from(convIds);
     if (idArray.length > 0) {
-      const { data: memberConvs, error: convErr } = await client
-        .from('chat_conversations')
-        .select('*')
-        .in('id', idArray)
-        .order('last_message_at', { ascending: false })
-        .limit(120);
+      const { data: memberConvs, error: convErr } = await runChatQuery(
+        {
+          table: 'chat_conversations',
+          select: '*',
+          filters: [{ col: 'id', op: 'in', value: idArray }],
+          order: [{ col: 'last_message_at', ascending: false }],
+          limit: 120,
+        },
+        () =>
+          client!
+            .from('chat_conversations')
+            .select('*')
+            .in('id', idArray)
+            .order('last_message_at', { ascending: false })
+            .limit(120)
+      );
 
       if (convErr) {
         noteRemoteChatFailure(convErr);
@@ -1405,10 +1492,15 @@ export async function fetchConversationsForUser(
     const allIds = convRows.map((c) => String(c.id));
     let allPartRows: any[] = [];
     if (allIds.length > 0) {
-      const { data: parts } = await client
-        .from('chat_participants')
-        .select('*')
-        .in('conversation_id', allIds);
+      const { data: parts } = await runChatQuery(
+        {
+          table: 'chat_participants',
+          select: '*',
+          filters: [{ col: 'conversation_id', op: 'in', value: allIds }],
+          limit: 400,
+        },
+        () => client!.from('chat_participants').select('*').in('conversation_id', allIds)
+      );
       allPartRows = parts || [];
     }
 
@@ -1519,16 +1611,45 @@ export async function fetchMessagesForConversation(
   };
 
   const local = hydratePendingMedia(getCachedMessagesForConversation(conversationId));
+  await ensureRelaySessionIfExpress(2000);
   const client = canQueryRemoteChat() ? getSupabaseClient() : null;
-  if (!client) return local;
+  const useRelay = canQueryRemoteChat() && shouldRelayViaSigreServer();
+  if ((!client && !useRelay) || (!useRelay && isSupabaseFirebaseJwtEnabled() && !hasActiveSupabaseAuthSession())) return local;
 
   try {
-    const { data, error } = await client
-      .from('chat_messages')
-      .select('*')
-      .eq('conversation_id', conversationId)
-      .order('created_at', { ascending: true })
-      .limit(150);
+    let data: any[] | null = null;
+    let error: any = null;
+    if (useRelay || !client) {
+      const res = await relaySupabaseRawQuery<any[]>({
+        table: 'chat_messages',
+        select: '*',
+        filters: [{ col: 'conversation_id', value: conversationId }],
+        order: [{ col: 'created_at', ascending: true }],
+        limit: 150,
+      });
+      data = Array.isArray(res.data) ? res.data : null;
+      error = res.error;
+    } else {
+      const res = await client
+        .from('chat_messages')
+        .select('*')
+        .eq('conversation_id', conversationId)
+        .order('created_at', { ascending: true })
+        .limit(150);
+      data = res.data;
+      error = res.error;
+      if (error && isAnonOrJwtAuthError(error)) {
+        const r2 = await relaySupabaseRawQuery<any[]>({
+          table: 'chat_messages',
+          select: '*',
+          filters: [{ col: 'conversation_id', value: conversationId }],
+          order: [{ col: 'created_at', ascending: true }],
+          limit: 150,
+        });
+        data = Array.isArray(r2.data) ? r2.data : null;
+        error = r2.error;
+      }
+    }
 
     if (error) {
       noteRemoteChatFailure(error);
@@ -1641,38 +1762,48 @@ export async function ensureDirectConversation(
 
   saveConversationsLocally([conv]);
 
+  await ensureRelaySessionIfExpress(2000);
   const client = canQueryRemoteChat() ? getSupabaseClient() : null;
-  if (client) {
+  const useRelay = canQueryRemoteChat() && shouldRelayViaSigreServer();
+  if ((client || useRelay) && (useRelay || !isSupabaseFirebaseJwtEnabled() || hasActiveSupabaseAuthSession())) {
     try {
-      const { error: convErr } = await client.from('chat_conversations').upsert(
-        {
-          id: convId,
-          type: 'direct',
-          school_id: conv.schoolId,
-          initiated_by_dme: initiatedByDme,
-          title: target.name,
-          status: 'open',
-          created_by: actor.id,
-          last_message_at: now,
-        },
-        { onConflict: 'id', ignoreDuplicates: true }
-      );
+      const convRow = {
+        id: convId,
+        type: 'direct',
+        school_id: conv.schoolId,
+        initiated_by_dme: initiatedByDme,
+        title: target.name,
+        status: 'open',
+        created_by: actor.id,
+        last_message_at: now,
+      };
+      const partRows = participants.map((p) => ({
+        conversation_id: p.conversationId,
+        user_id: p.userId,
+        role_snapshot: p.roleSnapshot,
+        display_name: p.displayName,
+        school_id: p.schoolId || null,
+        school_name: p.schoolName || null,
+        avatar_url: p.avatarUrl || null,
+      }));
+      let convErr: any = null;
+      if (useRelay || !client) {
+        convErr = (await relaySupabaseRawWrite({ table: 'chat_conversations', mode: 'upsert', id: convId, row: convRow, ignoreDuplicates: true })).error;
+      } else {
+        convErr = (await client.from('chat_conversations').upsert(convRow, { onConflict: 'id', ignoreDuplicates: true })).error;
+        if (convErr && isAnonOrJwtAuthError(convErr)) {
+          convErr = (await relaySupabaseRawWrite({ table: 'chat_conversations', mode: 'upsert', id: convId, row: convRow, ignoreDuplicates: true })).error;
+        }
+      }
       if (convErr) {
         noteRemoteChatFailure(convErr);
       } else {
         noteRemoteChatSuccess();
-        await client.from('chat_participants').upsert(
-          participants.map((p) => ({
-            conversation_id: p.conversationId,
-            user_id: p.userId,
-            role_snapshot: p.roleSnapshot,
-            display_name: p.displayName,
-            school_id: p.schoolId || null,
-            school_name: p.schoolName || null,
-            avatar_url: p.avatarUrl || null,
-          })),
-          { onConflict: 'conversation_id,user_id', ignoreDuplicates: true }
-        );
+        if (useRelay || !client) {
+          await relaySupabaseRawWrite({ table: 'chat_participants', rows: partRows, onConflict: 'conversation_id,user_id', ignoreDuplicates: true });
+        } else {
+          await client.from('chat_participants').upsert(partRows, { onConflict: 'conversation_id,user_id', ignoreDuplicates: true });
+        }
       }
     } catch (err) {
       noteRemoteChatFailure(err);
@@ -1689,38 +1820,48 @@ export async function ensureSupportConversationInDb(
   const conv = existingConv || buildPinnedSupportConversation(actor);
   saveConversationsLocally([conv]);
 
+  await ensureRelaySessionIfExpress(2000);
   const client = canQueryRemoteChat() ? getSupabaseClient() : null;
-  if (client) {
+  const useRelay = canQueryRemoteChat() && shouldRelayViaSigreServer();
+  if ((client || useRelay) && (useRelay || !isSupabaseFirebaseJwtEnabled() || hasActiveSupabaseAuthSession())) {
     try {
-      const { error } = await client.from('chat_conversations').upsert(
-        {
-          id: conv.id,
-          type: 'support',
-          school_id: actor.schoolId || null,
-          initiated_by_dme: false,
-          title: SUPPORT_CHANNEL_TITLE,
-          status: conv.status || 'open',
-          created_by: conv.createdBy || actor.id,
-          last_message_at: conv.lastMessageAt,
-        },
-        { onConflict: 'id', ignoreDuplicates: true }
-      );
+      const convRow = {
+        id: conv.id,
+        type: 'support',
+        school_id: actor.schoolId || null,
+        initiated_by_dme: false,
+        title: SUPPORT_CHANNEL_TITLE,
+        status: conv.status || 'open',
+        created_by: conv.createdBy || actor.id,
+        last_message_at: conv.lastMessageAt,
+      };
+      const partRow = {
+        conversation_id: conv.id,
+        user_id: actor.id,
+        role_snapshot: resolveActorRoleSnapshot(actor),
+        display_name: actor.name,
+        school_id: actor.schoolId || null,
+        school_name: actor.schoolName || null,
+        avatar_url: actor.avatarUrl || null,
+      };
+      let error: any = null;
+      if (useRelay || !client) {
+        error = (await relaySupabaseRawWrite({ table: 'chat_conversations', mode: 'upsert', id: conv.id, row: convRow, ignoreDuplicates: true })).error;
+      } else {
+        error = (await client.from('chat_conversations').upsert(convRow, { onConflict: 'id', ignoreDuplicates: true })).error;
+        if (error && isAnonOrJwtAuthError(error)) {
+          error = (await relaySupabaseRawWrite({ table: 'chat_conversations', mode: 'upsert', id: conv.id, row: convRow, ignoreDuplicates: true })).error;
+        }
+      }
       if (error) {
         noteRemoteChatFailure(error);
       } else {
         noteRemoteChatSuccess();
-        await client.from('chat_participants').upsert(
-          {
-            conversation_id: conv.id,
-            user_id: actor.id,
-            role_snapshot: resolveActorRoleSnapshot(actor),
-            display_name: actor.name,
-            school_id: actor.schoolId || null,
-            school_name: actor.schoolName || null,
-            avatar_url: actor.avatarUrl || null,
-          },
-          { onConflict: 'conversation_id,user_id', ignoreDuplicates: true }
-        );
+        if (useRelay || !client) {
+          await relaySupabaseRawWrite({ table: 'chat_participants', mode: 'upsert', row: partRow, onConflict: 'conversation_id,user_id', ignoreDuplicates: true });
+        } else {
+          await client.from('chat_participants').upsert(partRow, { onConflict: 'conversation_id,user_id', ignoreDuplicates: true });
+        }
       }
     } catch (err) {
       noteRemoteChatFailure(err);
@@ -1736,22 +1877,30 @@ export async function ensureBroadcastConversationInDb(
   const conv = existingConv || buildPinnedBroadcastConversation(actor);
   saveConversationsLocally([conv]);
 
+  await ensureRelaySessionIfExpress(2000);
   const client = canQueryRemoteChat() ? getSupabaseClient() : null;
-  if (client) {
+  const useRelay = canQueryRemoteChat() && shouldRelayViaSigreServer();
+  if ((client || useRelay) && (useRelay || !isSupabaseFirebaseJwtEnabled() || hasActiveSupabaseAuthSession())) {
     try {
-      const { error } = await client.from('chat_conversations').upsert(
-        {
-          id: conv.id,
-          type: 'broadcast',
-          school_id: null,
-          initiated_by_dme: true,
-          title: BROADCAST_CHANNEL_TITLE,
-          status: 'open',
-          created_by: conv.createdBy || actor.id,
-          last_message_at: conv.lastMessageAt,
-        },
-        { onConflict: 'id', ignoreDuplicates: false }
-      );
+      const convRow = {
+        id: conv.id,
+        type: 'broadcast',
+        school_id: null,
+        initiated_by_dme: true,
+        title: BROADCAST_CHANNEL_TITLE,
+        status: 'open',
+        created_by: conv.createdBy || actor.id,
+        last_message_at: conv.lastMessageAt,
+      };
+      let error: any = null;
+      if (useRelay || !client) {
+        error = (await relaySupabaseRawWrite({ table: 'chat_conversations', mode: 'upsert', id: conv.id, row: convRow, ignoreDuplicates: false })).error;
+      } else {
+        error = (await client.from('chat_conversations').upsert(convRow, { onConflict: 'id', ignoreDuplicates: false })).error;
+        if (error && isAnonOrJwtAuthError(error)) {
+          error = (await relaySupabaseRawWrite({ table: 'chat_conversations', mode: 'upsert', id: conv.id, row: convRow, ignoreDuplicates: false })).error;
+        }
+      }
       if (error) {
         noteRemoteChatFailure(error);
       } else {
@@ -2197,8 +2346,10 @@ export async function drainChatOutbox(options?: {
         }
       }
 
+      await ensureRelaySessionIfExpress(2000);
       const client = isSupabaseConfigured() ? getSupabaseClient() : null;
-      if (!client) break;
+      const useRelay = shouldRelayViaSigreServer();
+      if ((!client && !useRelay) || (!useRelay && isSupabaseFirebaseJwtEnabled() && !hasActiveSupabaseAuthSession())) break;
 
       try {
         let finalMediaUrl = item.mediaUrl ?? null;
@@ -2225,23 +2376,29 @@ export async function drainChatOutbox(options?: {
           await ensureBroadcastConversationInDb(item.actor, item.conversation);
         }
 
-        const { error } = await client.from('chat_messages').upsert(
-          {
-            id: item.msgId,
-            conversation_id: item.conversationId,
-            sender_id: item.senderId,
-            sender_name: item.actor.name,
-            sender_role: resolveActorRoleSnapshot(item.actor),
-            reply_to_id: item.replyToId || null,
-            content_type: item.contentType,
-            body: item.body,
-            media_url: buildPersistedChatMediaUrl(finalMediaUrl, finalMediaMeta),
-            media_meta: finalMediaMeta,
-            reactions: {},
-            created_at: item.createdAt,
-          },
-          { onConflict: 'id' }
-        );
+        const msgRow = {
+          id: item.msgId,
+          conversation_id: item.conversationId,
+          sender_id: item.senderId,
+          sender_name: item.actor.name,
+          sender_role: resolveActorRoleSnapshot(item.actor),
+          reply_to_id: item.replyToId || null,
+          content_type: item.contentType,
+          body: item.body,
+          media_url: buildPersistedChatMediaUrl(finalMediaUrl, finalMediaMeta),
+          media_meta: finalMediaMeta,
+          reactions: {},
+          created_at: item.createdAt,
+        };
+        let error: any = null;
+        if (useRelay || !client) {
+          error = (await relaySupabaseRawWrite({ table: 'chat_messages', mode: 'upsert', id: item.msgId, row: msgRow })).error;
+        } else {
+          error = (await client.from('chat_messages').upsert(msgRow, { onConflict: 'id' })).error;
+          if (error && isAnonOrJwtAuthError(error)) {
+            error = (await relaySupabaseRawWrite({ table: 'chat_messages', mode: 'upsert', id: item.msgId, row: msgRow })).error;
+          }
+        }
 
         if (error) {
           noteRemoteChatFailure(error);
@@ -2548,8 +2705,11 @@ export async function sendInstitutionalMessage(params: {
   const hasPendingMedia = Boolean(
     mediaPending || cachedAttachment || (mediaUrl && mediaUrl.startsWith('blob:'))
   );
+  await ensureRelaySessionIfExpress(2000);
   const client = !offlineNow && canQueryRemoteChat() ? getSupabaseClient() : null;
-  let shouldQueueOffline = offlineNow || hasPendingMedia || (!client && isSupabaseConfigured());
+  const useRelay = !offlineNow && canQueryRemoteChat() && shouldRelayViaSigreServer();
+  const canSendRemote = Boolean(useRelay || (client && (!isSupabaseFirebaseJwtEnabled() || hasActiveSupabaseAuthSession())));
+  let shouldQueueOffline = offlineNow || hasPendingMedia || (!canSendRemote && isSupabaseConfigured());
 
   let newMsg: ChatMessageRecord = {
     id: msgId,
@@ -2568,10 +2728,10 @@ export async function sendInstitutionalMessage(params: {
     pending: shouldQueueOffline,
   };
 
-  if (!shouldQueueOffline && client) {
+  if (!shouldQueueOffline && (client || useRelay)) {
     try {
       const persistedMediaUrl = buildPersistedChatMediaUrl(newMsg.mediaUrl, newMsg.mediaMeta);
-      const { error } = await client.from('chat_messages').insert({
+      const msgRow = {
         id: newMsg.id,
         conversation_id: newMsg.conversationId,
         sender_id: newMsg.senderId,
@@ -2584,7 +2744,16 @@ export async function sendInstitutionalMessage(params: {
         media_meta: newMsg.mediaMeta,
         reactions: {},
         created_at: newMsg.createdAt,
-      });
+      };
+      let error: any = null;
+      if (useRelay || !client) {
+        error = (await relaySupabaseRawWrite({ table: 'chat_messages', mode: 'insert', id: newMsg.id, row: msgRow })).error;
+      } else {
+        error = (await client.from('chat_messages').insert(msgRow)).error;
+        if (error && isAnonOrJwtAuthError(error)) {
+          error = (await relaySupabaseRawWrite({ table: 'chat_messages', mode: 'insert', id: newMsg.id, row: msgRow })).error;
+        }
+      }
       if (error) {
         noteRemoteChatFailure(error);
         shouldQueueOffline = true;
@@ -2638,14 +2807,38 @@ export async function sendInstitutionalMessage(params: {
 }
 
 async function commitRemoteChatDelete(messageId: string, actorId: string): Promise<void> {
+  await ensureRelaySessionIfExpress(2000);
   const client = !isNavigatorOffline() && canQueryRemoteChat() ? getSupabaseClient() : null;
-  if (!client) return;
+  const useRelay = !isNavigatorOffline() && canQueryRemoteChat() && shouldRelayViaSigreServer();
+  if ((!client && !useRelay) || (!useRelay && isSupabaseFirebaseJwtEnabled() && !hasActiveSupabaseAuthSession())) return;
   try {
-    const { error } = await client
-      .from('chat_messages')
-      .delete()
-      .eq('id', messageId)
-      .eq('sender_id', actorId);
+    let error: any = null;
+    if (useRelay || !client) {
+      error = (
+        await relaySupabaseRawDelete({
+          table: 'chat_messages',
+          filters: [
+            { col: 'id', value: messageId },
+            { col: 'sender_id', value: actorId },
+          ],
+          recordTombstone: false,
+        })
+      ).error;
+    } else {
+      error = (await client.from('chat_messages').delete().eq('id', messageId).eq('sender_id', actorId)).error;
+      if (error && isAnonOrJwtAuthError(error)) {
+        error = (
+          await relaySupabaseRawDelete({
+            table: 'chat_messages',
+            filters: [
+              { col: 'id', value: messageId },
+              { col: 'sender_id', value: actorId },
+            ],
+            recordTombstone: false,
+          })
+        ).error;
+      }
+    }
     if (error) {
       noteRemoteChatFailure(error);
     } else {
@@ -2763,28 +2956,36 @@ export async function restoreDeletedChatMessage(params: {
     return restored;
   }
 
+  await ensureRelaySessionIfExpress(2000);
   const client = !offlineNow && canQueryRemoteChat() ? getSupabaseClient() : null;
-  if (client && !restored.pending && !wasDeferredRemote) {
+  const useRelay = !offlineNow && canQueryRemoteChat() && shouldRelayViaSigreServer();
+  if ((useRelay || (client && (!isSupabaseFirebaseJwtEnabled() || hasActiveSupabaseAuthSession()))) && !restored.pending && !wasDeferredRemote) {
     try {
       const persistedMediaUrl =
         restored.mediaUrl && restored.mediaUrl.startsWith('blob:') ? null : restored.mediaUrl;
-      const { error } = await client.from('chat_messages').upsert(
-        {
-          id: restored.id,
-          conversation_id: restored.conversationId,
-          sender_id: restored.senderId,
-          sender_name: restored.senderName,
-          sender_role: restored.senderRole,
-          reply_to_id: restored.replyToId || null,
-          content_type: restored.contentType,
-          body: restored.body,
-          media_url: persistedMediaUrl,
-          media_meta: restored.mediaMeta || {},
-          reactions: restored.reactions || {},
-          created_at: restored.createdAt,
-        },
-        { onConflict: 'id' }
-      );
+      const msgRow = {
+        id: restored.id,
+        conversation_id: restored.conversationId,
+        sender_id: restored.senderId,
+        sender_name: restored.senderName,
+        sender_role: restored.senderRole,
+        reply_to_id: restored.replyToId || null,
+        content_type: restored.contentType,
+        body: restored.body,
+        media_url: persistedMediaUrl,
+        media_meta: restored.mediaMeta || {},
+        reactions: restored.reactions || {},
+        created_at: restored.createdAt,
+      };
+      let error: any = null;
+      if (useRelay || !client) {
+        error = (await relaySupabaseRawWrite({ table: 'chat_messages', mode: 'upsert', id: restored.id, row: msgRow })).error;
+      } else {
+        error = (await client.from('chat_messages').upsert(msgRow, { onConflict: 'id' })).error;
+        if (error && isAnonOrJwtAuthError(error)) {
+          error = (await relaySupabaseRawWrite({ table: 'chat_messages', mode: 'upsert', id: restored.id, row: msgRow })).error;
+        }
+      }
       if (error) {
         noteRemoteChatFailure(error);
       } else {
@@ -2844,13 +3045,21 @@ export async function toggleMessageReaction(params: {
     reactions: nextReactions,
   });
 
+  await ensureRelaySessionIfExpress(2000);
   const client = canQueryRemoteChat() ? getSupabaseClient() : null;
-  if (client) {
+  const useRelay = canQueryRemoteChat() && shouldRelayViaSigreServer();
+  if ((client || useRelay) && (useRelay || !isSupabaseFirebaseJwtEnabled() || hasActiveSupabaseAuthSession())) {
     try {
-      const { error } = await client.rpc('sigre_chat_toggle_reaction', {
-        p_message_id: messageId,
-        p_emoji: emoji,
-      });
+      const { error } =
+        useRelay || !client
+          ? await executeSupabaseRpc('sigre_chat_toggle_reaction', {
+              p_message_id: messageId,
+              p_emoji: emoji,
+            })
+          : await client.rpc('sigre_chat_toggle_reaction', {
+              p_message_id: messageId,
+              p_emoji: emoji,
+            });
       if (error) {
         const errCode = String((error as any)?.code || '');
         const errMsg = String(error.message || '').toLowerCase();
@@ -2862,10 +3071,19 @@ export async function toggleMessageReaction(params: {
           noteRemoteChatFailure(error);
         } else {
           // Fallback direct update ONLY when RPC truly does not exist in schema
-          await client
-            .from('chat_messages')
-            .update({ reactions: nextReactions, updated_at: new Date().toISOString() })
-            .eq('id', messageId);
+          if (useRelay || !client) {
+            await relaySupabaseRawWrite({
+              table: 'chat_messages',
+              mode: 'update',
+              id: messageId,
+              row: { id: messageId, reactions: nextReactions, updated_at: new Date().toISOString() },
+            });
+          } else {
+            await client
+              .from('chat_messages')
+              .update({ reactions: nextReactions, updated_at: new Date().toISOString() })
+              .eq('id', messageId);
+          }
         }
       } else {
         noteRemoteChatSuccess();
@@ -2899,12 +3117,19 @@ export async function markConversationAsRead(
   saveConversationsLocally(next);
   emitUnreadCount(next);
 
+  await ensureRelaySessionIfExpress(2000);
   const client = canQueryRemoteChat() ? getSupabaseClient() : null;
-  if (client) {
+  const useRelay = canQueryRemoteChat() && shouldRelayViaSigreServer();
+  if ((client || useRelay) && (useRelay || !isSupabaseFirebaseJwtEnabled() || hasActiveSupabaseAuthSession())) {
     try {
-      const { error } = await client.rpc('sigre_chat_mark_conversation_read', {
-        p_conversation_id: conversationId,
-      });
+      const { error } =
+        useRelay || !client
+          ? await executeSupabaseRpc('sigre_chat_mark_conversation_read', {
+              p_conversation_id: conversationId,
+            })
+          : await client.rpc('sigre_chat_mark_conversation_read', {
+              p_conversation_id: conversationId,
+            });
       if (error) {
         noteRemoteChatFailure(error);
       } else {
@@ -2924,13 +3149,26 @@ export async function toggleSupportConversationStatus(
   const updated = all.map((c) => (c.id === conversationId ? { ...c, status: nextStatus } : c));
   saveConversationsLocally(updated);
 
+  await ensureRelaySessionIfExpress(2000);
   const client = canQueryRemoteChat() ? getSupabaseClient() : null;
-  if (client) {
+  const useRelay = canQueryRemoteChat() && shouldRelayViaSigreServer();
+  if ((client || useRelay) && (useRelay || !isSupabaseFirebaseJwtEnabled() || hasActiveSupabaseAuthSession())) {
     try {
-      const { error } = await client
-        .from('chat_conversations')
-        .update({ status: nextStatus, updated_at: new Date().toISOString() })
-        .eq('id', conversationId);
+      const patch = { id: conversationId, status: nextStatus, updated_at: new Date().toISOString() };
+      let error: any = null;
+      if (useRelay || !client) {
+        error = (await relaySupabaseRawWrite({ table: 'chat_conversations', mode: 'update', id: conversationId, row: patch })).error;
+      } else {
+        error = (
+          await client
+            .from('chat_conversations')
+            .update({ status: nextStatus, updated_at: patch.updated_at })
+            .eq('id', conversationId)
+        ).error;
+        if (error && isAnonOrJwtAuthError(error)) {
+          error = (await relaySupabaseRawWrite({ table: 'chat_conversations', mode: 'update', id: conversationId, row: patch })).error;
+        }
+      }
       if (error) {
         noteRemoteChatFailure(error);
       } else {
@@ -2981,16 +3219,46 @@ export async function fetchActiveChatNotes(actor: ChatActorProfile): Promise<Cha
   }
 
   const local = getCachedActiveNotes(actor);
+  await ensureRelaySessionIfExpress(2000);
   const client = canQueryRemoteChat() ? getSupabaseClient() : null;
-  if (!client) return local;
+  const useRelay = canQueryRemoteChat() && shouldRelayViaSigreServer();
+  if ((!client && !useRelay) || (!useRelay && isSupabaseFirebaseJwtEnabled() && !hasActiveSupabaseAuthSession())) return local;
 
   try {
-    const { data, error } = await client
-      .from('chat_notes')
-      .select('*')
-      .gt('expires_at', new Date().toISOString())
-      .order('created_at', { ascending: false })
-      .limit(40);
+    let data: any[] | null = null;
+    let error: any = null;
+    const nowIso = new Date().toISOString();
+    if (useRelay || !client) {
+      const res = await relaySupabaseRawQuery<any[]>({
+        table: 'chat_notes',
+        select: '*',
+        filters: [{ col: 'expires_at', op: 'gt', value: nowIso }],
+        order: [{ col: 'created_at', ascending: false }],
+        limit: 40,
+      });
+      data = Array.isArray(res.data) ? res.data : null;
+      error = res.error;
+    } else {
+      const res = await client
+        .from('chat_notes')
+        .select('*')
+        .gt('expires_at', nowIso)
+        .order('created_at', { ascending: false })
+        .limit(40);
+      data = res.data;
+      error = res.error;
+      if (error && isAnonOrJwtAuthError(error)) {
+        const r2 = await relaySupabaseRawQuery<any[]>({
+          table: 'chat_notes',
+          select: '*',
+          filters: [{ col: 'expires_at', op: 'gt', value: nowIso }],
+          order: [{ col: 'created_at', ascending: false }],
+          limit: 40,
+        });
+        data = Array.isArray(r2.data) ? r2.data : null;
+        error = r2.error;
+      }
+    }
 
     if (error) {
       noteRemoteChatFailure(error);
@@ -3052,11 +3320,12 @@ export async function publishChatNote(
   saveNotesLocally([note, ...existing]);
   broadcastLocalChatEvent({ type: 'note', note });
 
+  await ensureRelaySessionIfExpress(2000);
   const client = canQueryRemoteChat() ? getSupabaseClient() : null;
-  if (client) {
+  const useRelay = canQueryRemoteChat() && shouldRelayViaSigreServer();
+  if ((client || useRelay) && (useRelay || !isSupabaseFirebaseJwtEnabled() || hasActiveSupabaseAuthSession())) {
     try {
-      await client.from('chat_notes').delete().eq('user_id', actor.id);
-      const { error } = await client.from('chat_notes').insert({
+      const noteRow = {
         id: note.id,
         user_id: note.userId,
         school_id: note.schoolId,
@@ -3066,7 +3335,19 @@ export async function publishChatNote(
         text: note.text,
         expires_at: note.expiresAt,
         created_at: note.createdAt,
-      });
+      };
+      let error: any = null;
+      if (useRelay || !client) {
+        await relaySupabaseRawDelete({ table: 'chat_notes', filters: [{ col: 'user_id', value: actor.id }], recordTombstone: false });
+        error = (await relaySupabaseRawWrite({ table: 'chat_notes', mode: 'insert', id: note.id, row: noteRow })).error;
+      } else {
+        await client.from('chat_notes').delete().eq('user_id', actor.id);
+        error = (await client.from('chat_notes').insert(noteRow)).error;
+        if (error && isAnonOrJwtAuthError(error)) {
+          await relaySupabaseRawDelete({ table: 'chat_notes', filters: [{ col: 'user_id', value: actor.id }], recordTombstone: false });
+          error = (await relaySupabaseRawWrite({ table: 'chat_notes', mode: 'insert', id: note.id, row: noteRow })).error;
+        }
+      }
       if (error) {
         noteRemoteChatFailure(error);
       } else {
@@ -3085,10 +3366,20 @@ export async function clearOwnChatNote(userId: string): Promise<void> {
   saveNotesLocally(remaining);
   broadcastLocalChatEvent({ type: 'note-delete', userId });
 
+  await ensureRelaySessionIfExpress(2000);
   const client = canQueryRemoteChat() ? getSupabaseClient() : null;
-  if (client) {
+  const useRelay = canQueryRemoteChat() && shouldRelayViaSigreServer();
+  if ((client || useRelay) && (useRelay || !isSupabaseFirebaseJwtEnabled() || hasActiveSupabaseAuthSession())) {
     try {
-      const { error } = await client.from('chat_notes').delete().eq('user_id', userId);
+      let error: any = null;
+      if (useRelay || !client) {
+        error = (await relaySupabaseRawDelete({ table: 'chat_notes', filters: [{ col: 'user_id', value: userId }], recordTombstone: false })).error;
+      } else {
+        error = (await client.from('chat_notes').delete().eq('user_id', userId)).error;
+        if (error && isAnonOrJwtAuthError(error)) {
+          error = (await relaySupabaseRawDelete({ table: 'chat_notes', filters: [{ col: 'user_id', value: userId }], recordTombstone: false })).error;
+        }
+      }
       if (error) {
         noteRemoteChatFailure(error);
       } else {
@@ -3169,7 +3460,7 @@ export function subscribeInstitutionalChatRealtime(
   const client = isSupabaseConfigured() ? getSupabaseClient() : null;
 
   if (client) {
-    if (canQueryRemoteChat()) {
+    if (canQueryRemoteChat() && (!isSupabaseFirebaseJwtEnabled() || hasActiveSupabaseAuthSession())) {
       dbChannel = client
         .channel(`sigre-inst-chat-db-${actor.id}-${Math.random().toString(36).slice(2, 6)}`)
         .on(

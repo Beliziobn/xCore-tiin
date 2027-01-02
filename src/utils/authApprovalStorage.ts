@@ -17,7 +17,8 @@ import {
   getUserPassword,
   cachePasswordVerifierLocally,
 } from './passwordService';
-import { getSupabaseClient, isSupabaseConfigured, isSupabaseFirebaseJwtEnabled } from '../supabase';
+import { isSupabaseConfigured, isSupabaseFirebaseJwtEnabled } from '../supabase';
+import { executeSupabaseRpc } from './supabaseSync';
 import { isExpressApiAvailable, checkExpressApiResponse } from './apiAvailability';
 import { isPlaceholderSchoolName, resolveCanonicalSchool } from './schoolMatcher';
 import { postSigreBroadcast } from './realtimeBroadcast';
@@ -1277,8 +1278,10 @@ export async function syncApplicationsFromServer(force: boolean = false): Promis
       const [serverResult, firestoreResult] = await Promise.allSettled([
         isExpressApiAvailable()
           ? Promise.race([
-              fetch('/api/network/applications', { headers: { Accept: 'application/json' } }).then((r) =>
-                checkExpressApiResponse(r) ? r.json() : null
+              buildSigreAuthHeaders({ Accept: 'application/json' }).then((headers) =>
+                fetch('/api/network/applications', { credentials: 'include', headers }).then((r) =>
+                  checkExpressApiResponse(r) ? r.json() : null
+                )
               ),
               new Promise<null>((resolve) => setTimeout(() => resolve(null), 5000)),
             ])
@@ -1373,12 +1376,15 @@ export async function syncApplicationsFromServer(force: boolean = false): Promis
         return false;
       });
       if (isExpressApiAvailable() && missingOrUpgradedOnServer.length > 0) {
-        fetch('/api/network/applications', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ applications: missingOrUpgradedOnServer }),
-          keepalive: true,
-        }).catch(() => {});
+        void buildSigreAuthHeaders({ 'Content-Type': 'application/json' }).then((headers) =>
+          fetch('/api/network/applications', {
+            method: 'POST',
+            credentials: 'include',
+            headers,
+            body: JSON.stringify({ applications: missingOrUpgradedOnServer }),
+            keepalive: true,
+          })
+        ).catch(() => {});
       }
 
       // 5. Mirror missing 'pendente' or newly upgraded ('aprovado'/'rejeitado'/cargo-updated) apps to Supabase
@@ -2752,11 +2758,8 @@ async function callApproveUserAccountRpc(params: {
   if (!isSupabaseConfigured() || !isSupabaseFirebaseJwtEnabled()) {
     return { ok: false, skipped: true };
   }
-  const client = getSupabaseClient();
-  if (!client) return { ok: false, skipped: true };
-
   try {
-    const { error } = await client.rpc('sigre_approve_user_account', {
+    const { error } = await executeSupabaseRpc('sigre_approve_user_account', {
       p_target_user_id: targetUserId,
       p_decision: params.decision,
       p_role: params.role ? String(params.role).trim().toLowerCase() : null,
@@ -4504,6 +4507,7 @@ export async function deleteApplication(applicationId: string): Promise<boolean>
         const headers = await buildSigreAuthHeaders({ 'Content-Type': 'application/json' });
         await fetch(`/api/network/applications/${encodeURIComponent(applicationId)}`, {
           method: 'DELETE',
+          credentials: 'include',
           headers,
         });
       } catch (err) {
@@ -4608,6 +4612,7 @@ export async function clearAllHomologatedData(): Promise<{ success: boolean; cou
         const headers = await buildSigreAuthHeaders({ 'Content-Type': 'application/json' });
         const res = await fetch('/api/network/clear-homologated', {
           method: 'POST',
+          credentials: 'include',
           headers,
         });
         if (checkExpressApiResponse(res) && res.ok) {

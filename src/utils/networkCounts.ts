@@ -1,5 +1,12 @@
 import type { AdminSchool, AdminStudent, AdminTeacher } from '../types';
-import { getSupabaseClient } from '../supabase';
+import { getSupabaseClient, hasActiveSupabaseAuthSession, isSupabaseFirebaseJwtEnabled } from '../supabase';
+import {
+  ensureRelaySessionIfExpress,
+  isAnonOrJwtAuthError,
+  shouldRelayViaSigreServer,
+  supabaseFetchCollectionCount,
+  type SupabaseFilter,
+} from './supabaseSync';
 import { getSubdirectorRoleProfile } from './teacherStorage';
 import { doesStudentBelongToSchool, doesTeacherBelongToSchool, resolveCanonicalSchool } from './schoolMatcher';
 import { buildStudentAttendanceStatsMap } from './attendanceStorage';
@@ -154,6 +161,23 @@ export interface CanonicalStudentsCountFilters {
 export async function fetchCanonicalStudentsCountFromSupabase(
   filters?: CanonicalStudentsCountFilters
 ): Promise<number | null> {
+  const buildFilterArr = (): SupabaseFilter[] => {
+    const arr: SupabaseFilter[] = [];
+    if (filters?.schoolId) arr.push({ field: 'schoolId', op: '==', value: filters.schoolId.trim() });
+    if (filters?.schoolName) arr.push({ field: 'schoolName', op: '==', value: filters.schoolName.trim() });
+    if (filters?.classe) arr.push({ field: 'classe', op: '==', value: filters.classe.trim() });
+    if (filters?.turma) arr.push({ field: 'turma', op: '==', value: filters.turma.trim() });
+    if (filters?.status) arr.push({ field: 'status', op: '==', value: filters.status.trim() });
+    return arr;
+  };
+  await ensureRelaySessionIfExpress(2000);
+  if (shouldRelayViaSigreServer()) {
+    const count = await supabaseFetchCollectionCount('students', buildFilterArr(), { returnNegativeOnError: true });
+    return count >= 0 ? count : null;
+  }
+  if (isSupabaseFirebaseJwtEnabled() && !hasActiveSupabaseAuthSession()) {
+    return null;
+  }
   const client = getSupabaseClient();
   if (!client) return null;
   try {
@@ -165,6 +189,10 @@ export async function fetchCanonicalStudentsCountFromSupabase(
     if (filters?.status) query = query.eq('status', filters.status.trim());
     const { count, error } = await query;
     if (error) {
+      if (isAnonOrJwtAuthError(error)) {
+        const relayCnt = await supabaseFetchCollectionCount('students', buildFilterArr(), { returnNegativeOnError: true });
+        return relayCnt >= 0 ? relayCnt : null;
+      }
       if (typeof import.meta !== 'undefined' && (import.meta as any).env?.DEV) {
         console.error('[networkCounts] Falha ao contar alunos no Supabase:', {
           code: error.code,

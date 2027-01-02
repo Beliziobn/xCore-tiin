@@ -73,9 +73,22 @@ import {
   invalidateFirestoreReadCache,
   readCachedDashboardStatsSync,
 } from './utils/firestoreSync';
-import { hydrateSupabaseRuntimeConfig, isSupabaseConfigured } from './supabase';
+import {
+  hasActiveSupabaseAuthSession,
+  hydrateSupabaseRuntimeConfig,
+  isSupabaseConfigured,
+  isSupabaseFirebaseJwtEnabled,
+} from './supabase';
+import {
+  ensureSigreSessionReady,
+  exchangeFirebaseTokenForSigreSession,
+  logoutSigreServerSession,
+  refreshSigreServerSession,
+} from './utils/sigreSession';
 import { startNativeLiveUpdater } from './utils/nativeLiveUpdater';
 import {
+  clearReadErrorBackoff,
+  flushSigrePendingOutbox,
   rescuePendingOfflineQueueToSupabase,
   subscribeSigreGlobalRealtime,
   attachWindowFocusRevalidation,
@@ -629,11 +642,30 @@ export default function App() {
   const [gmpQuotaExceeded, setGmpQuotaExceeded] = useState(false);
   const [isDemoModalOpen, setIsDemoModalOpen] = useState(false);
   const forceRefreshHandlerRef = useRef<(() => void) | null>(null);
+  const lastAutoReauthRefreshAtRef = useRef<number>(0);
   const { showToast: dispatchUnifiedToast, showFeedback } = useSaveFeedback();
 
   const setCloudWriteErrorBanner = useCallback(
     (msg: string | null) => {
       if (!msg) return;
+      const isAuthIssue =
+        /sess[aã]o|firebase\s+n[aã]o\s+est[aá]\s+ativ|pgrst301|jwt/i.test(msg) ||
+        (isSupabaseFirebaseJwtEnabled() && !hasActiveSupabaseAuthSession());
+      if (isAuthIssue && isExpressApiAvailable()) {
+        void ensureSigreSessionReady(2000).then((ok) => {
+          if (ok) {
+            clearReadErrorBackoff();
+            setFirestoreReinitTick((t) => t + 1);
+            const now = Date.now();
+            if (now - lastAutoReauthRefreshAtRef.current > 15_000) {
+              lastAutoReauthRefreshAtRef.current = now;
+              setTimeout(() => {
+                forceRefreshHandlerRef.current?.();
+              }, 250);
+            }
+          }
+        });
+      }
       const hasFailedOutbox = getSigreFailedOutboxCount() > 0;
       showFeedback({
         variant: 'error',
@@ -677,7 +709,24 @@ export default function App() {
     const handleStatsUpdated = (ev: Event) => {
       const detail = (ev as CustomEvent)?.detail as DashboardStats | undefined;
       if (detail && typeof detail === 'object') {
-        setDashboardStats(detail);
+        setDashboardStats((prev) => {
+          if (!prev) return detail;
+          const authActive = hasActiveSupabaseAuthSession();
+          const jwtEnforced = isSupabaseFirebaseJwtEnabled();
+          const pick = (nextVal: number, prevVal: number) =>
+            !authActive && jwtEnforced && nextVal < prevVal ? prevVal : nextVal;
+          return {
+            ...detail,
+            totalSchools: pick(detail.totalSchools, prev.totalSchools),
+            totalTeachers: pick(detail.totalTeachers, prev.totalTeachers),
+            totalStudents: pick(detail.totalStudents, prev.totalStudents),
+            totalDirectors: pick(detail.totalDirectors, prev.totalDirectors),
+            totalStaff: pick(detail.totalStaff, prev.totalStaff),
+            totalUsers: pick(detail.totalUsers, prev.totalUsers),
+            totalEfectividade: pick(detail.totalEfectividade, prev.totalEfectividade),
+            totalDeclaracaoServico: pick(detail.totalDeclaracaoServico, prev.totalDeclaracaoServico),
+          };
+        });
       }
     };
     const handleForceRefreshEvent = () => {
@@ -949,10 +998,13 @@ export default function App() {
     })()
   );
 
-  // Initialize theme mode, hydrate runtime Supabase credentials & enable real-time OTA portal sync
+  // Initialize theme mode, hydrate runtime Supabase credentials, restore SIGRE server session & enable real-time OTA portal sync
   useEffect(() => {
     initTheme();
     void hydrateSupabaseRuntimeConfig();
+    if (isExpressApiAvailable()) {
+      void refreshSigreServerSession();
+    }
     return startNativeLiveUpdater();
   }, []);
 
@@ -1260,8 +1312,13 @@ export default function App() {
         .then((syncedSchools) => {
           isInitialSyncCompleteRef.current = true;
           if (Array.isArray(syncedSchools) && syncedSchools.length > 0) {
-            lastRawSyncRef.current.schools = JSON.stringify(syncedSchools);
-            React.startTransition(() => setAdminSchools(syncedSchools));
+            React.startTransition(() =>
+              setAdminSchools((prev) => {
+                const merged = deduplicateSchoolsCanonical([...prev, ...syncedSchools]);
+                lastRawSyncRef.current.schools = JSON.stringify(merged);
+                return merged;
+              })
+            );
           }
           React.startTransition(() => runSyncNow());
         })
@@ -1355,8 +1412,11 @@ export default function App() {
               .then((res) => {
                 if (res?.ok) {
                   if (Array.isArray(res.schools) && res.schools.length > 0) {
-                    lastRawSyncRef.current.schools = JSON.stringify(res.schools);
-                    setAdminSchools(res.schools);
+                    setAdminSchools((prev) => {
+                      const merged = deduplicateSchoolsCanonical([...prev, ...res.schools!]);
+                      lastRawSyncRef.current.schools = JSON.stringify(merged);
+                      return merged;
+                    });
                   }
                   runSyncNow();
                 }
@@ -1800,14 +1860,35 @@ export default function App() {
 
   useEffect(() => {
     const handleFirestoreReinit = () => {
+      clearReadErrorBackoff();
       resetRealtimeSyncScopeCache();
       setFirestoreReinitTick((t) => t + 1);
     };
+    const handleSigreSessionReady = () => {
+      handleFirestoreReinit();
+      if (currentUserRef.current?.status === 'ativo') {
+        void flushSigrePendingOutbox().catch(() => undefined);
+        void refreshDashboardStatsFromServerCounts(true).catch(() => undefined);
+      }
+    };
+    const handleFirebaseAuthChanged = (ev: Event) => {
+      const uid = (ev as CustomEvent)?.detail?.uid;
+      if (uid) {
+        if (isExpressApiAvailable()) {
+          void exchangeFirebaseTokenForSigreSession().catch(() => undefined);
+        }
+        handleFirestoreReinit();
+      }
+    };
     window.addEventListener('sigre-firestore-reinitialized', handleFirestoreReinit);
     window.addEventListener('sigre-supabase-ready', handleFirestoreReinit);
+    window.addEventListener('sigre-auth-session-ready', handleSigreSessionReady);
+    window.addEventListener('sigre-firebase-auth-changed', handleFirebaseAuthChanged);
     return () => {
       window.removeEventListener('sigre-firestore-reinitialized', handleFirestoreReinit);
       window.removeEventListener('sigre-supabase-ready', handleFirestoreReinit);
+      window.removeEventListener('sigre-auth-session-ready', handleSigreSessionReady);
+      window.removeEventListener('sigre-firebase-auth-changed', handleFirebaseAuthChanged);
     };
   }, []);
 
@@ -3919,7 +4000,11 @@ export default function App() {
     if (isForceSyncing) return;
     setIsForceSyncing(true);
     setCloudWriteErrorBanner(null);
+    clearReadErrorBackoff();
     try {
+      if (isExpressApiAvailable() && !hasActiveSupabaseAuthSession()) {
+        await ensureSigreSessionReady(3000);
+      }
       const res = await forceCloudFullSync({
         role: currentUser?.role || activeRole,
         schoolId: currentUser?.schoolId,
@@ -3931,17 +4016,44 @@ export default function App() {
         showToast(errMsg);
         return;
       }
+      const mergeListById = <T extends { id?: string }>(prev: T[], incoming: T[]): T[] => {
+        const map = new Map<string, T>();
+        for (const item of prev) {
+          const id = String(item?.id || '').trim();
+          if (id) map.set(id, item);
+        }
+        for (const item of incoming) {
+          const id = String(item?.id || '').trim();
+          if (!id) continue;
+          const existing = map.get(id);
+          map.set(id, existing ? { ...existing, ...item } : item);
+        }
+        return Array.from(map.values());
+      };
       if (res.counts) {
-        setDashboardStats(res.counts);
+        setDashboardStats((prev) => {
+          if (!prev) return res.counts!;
+          const authActive = hasActiveSupabaseAuthSession();
+          const jwtEnforced = isSupabaseFirebaseJwtEnabled();
+          const pick = (nextVal: number, prevVal: number) =>
+            !authActive && jwtEnforced && nextVal < prevVal ? prevVal : nextVal;
+          return {
+            ...res.counts!,
+            totalSchools: pick(res.counts!.totalSchools, prev.totalSchools),
+            totalTeachers: pick(res.counts!.totalTeachers, prev.totalTeachers),
+            totalStudents: pick(res.counts!.totalStudents, prev.totalStudents),
+            totalDirectors: pick(res.counts!.totalDirectors, prev.totalDirectors),
+          };
+        });
       }
-      if (Array.isArray(res.schools)) {
-        setAdminSchools(res.schools);
+      if (Array.isArray(res.schools) && res.schools.length > 0) {
+        setAdminSchools((prev) => deduplicateSchoolsCanonical([...prev, ...res.schools!]));
       }
-      if (Array.isArray(res.students)) {
-        setAdminStudents(res.students);
+      if (Array.isArray(res.students) && res.students.length > 0) {
+        setAdminStudents((prev) => mergeListById(prev, res.students!));
       }
-      if (Array.isArray(res.teachers)) {
-        setAdminTeachers(res.teachers);
+      if (Array.isArray(res.teachers) && res.teachers.length > 0) {
+        setAdminTeachers((prev) => mergeListById(prev, res.teachers!));
       }
       const efecTotal = res.counts?.totalEfectividade ?? res.efectividadeCount ?? 0;
       const stTotal = res.counts?.totalStudents ?? res.students?.length ?? 0;
@@ -4014,7 +4126,7 @@ export default function App() {
     syncSchoolsFromServer()
       .then((syncedSchools) => {
         if (Array.isArray(syncedSchools) && syncedSchools.length > 0) {
-          setAdminSchools(syncedSchools);
+          setAdminSchools((prev) => deduplicateSchoolsCanonical([...prev, ...syncedSchools]));
         }
         const tParsed = safeReadLocalStorageArray<AdminTeacher>('ucore_admin_teachers');
         if (tParsed.length > 0) setAdminTeachers(tParsed);
@@ -4068,6 +4180,7 @@ export default function App() {
     }
     clearAllSwrCache();
     setActiveCacheUid(null);
+    logoutSigreServerSession().catch(() => {});
     logoutGoogle().catch(() => {});
     const toastMessage =
       typeof customToast === 'string' && customToast.trim()

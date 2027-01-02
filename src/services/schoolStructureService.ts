@@ -13,8 +13,9 @@
  *   tenham turmas atribuídas/registadas — nunca materializa todas as turmas declaradas.
  */
 
-import { getSupabaseClient, isSupabaseConfigured } from '../supabase';
+import { isSupabaseConfigured } from '../supabase';
 import {
+  executeSupabaseRpc,
   fetchAllRows,
   isRpcMarkedUnavailable,
   markEntityCloudSynced,
@@ -2445,62 +2446,57 @@ export async function enrollStudentWithCapacityGuard(params: {
 
   // 1. Tentar RPC transaccional anti-race condition no Supabase (matricular_aluno_com_limite)
   if (isSupabaseConfigured() && !isRpcMarkedUnavailable('matricular_aluno_com_limite')) {
-    const client = getSupabaseClient();
-    if (client) {
-      try {
-        const { data, error } = await client.rpc('matricular_aluno_com_limite', {
-          p_student_id: studentId,
-          p_turma_id: turmaId,
-          p_payload: payload,
-          p_is_editing: isEditing,
-        });
-        if (!error && data?.ok) {
-          markScopeWriteConfirmed('students');
-          markScopeWriteConfirmed('turmas');
-          markEntityCloudSynced('students', studentId);
-          const confirmedStudent = { id: studentId, ...(data.data || payload) };
-          upsertSwrRecord('students', confirmedStudent);
-          idbUpsertRecord('students', confirmedStudent);
+    try {
+      const { data, error } = await executeSupabaseRpc<any>('matricular_aluno_com_limite', {
+        p_student_id: studentId,
+        p_turma_id: turmaId,
+        p_payload: payload,
+        p_is_editing: isEditing,
+      });
+      if (!error && data?.ok) {
+        markScopeWriteConfirmed('students');
+        markScopeWriteConfirmed('turmas');
+        markEntityCloudSynced('students', studentId);
+        const confirmedStudent = { id: studentId, ...(data.data || payload) };
+        upsertSwrRecord('students', confirmedStudent);
+        idbUpsertRecord('students', confirmedStudent);
+        return {
+          ok: true,
+          data: {
+            activeCount: Number(data.active_count || 0),
+            maxCapacity: Number(data.capacidade_maxima || DEFAULT_TURMA_CAPACITY),
+            salaNome: data.sala_nome,
+          },
+        };
+      }
+      if (error) {
+        const msg = String(error.message || '');
+        if (msg.includes('TURMA_LOTADA')) {
           return {
-            ok: true,
-            data: {
-              activeCount: Number(data.active_count || 0),
-              maxCapacity: Number(data.capacidade_maxima || DEFAULT_TURMA_CAPACITY),
-              salaNome: data.sala_nome,
-            },
+            ok: false,
+            error: msg.replace(/^.*TURMA_LOTADA:\s*/i, '') || 'Esta turma atingiu o limite máximo de alunos.',
+            code: 'TURMA_LOTADA',
           };
         }
-        if (error) {
-          const msg = String(error.message || '');
-          // Se a RPC recusou por lotação real, parar imediatamente!
-          if (msg.includes('TURMA_LOTADA')) {
-            return {
-              ok: false,
-              error: msg.replace(/^.*TURMA_LOTADA:\s*/i, '') || 'Esta turma atingiu o limite máximo de alunos.',
-              code: 'TURMA_LOTADA',
-            };
-          }
-          // Se a RPC ainda não existe no Supabase (migração SQL ainda não aplicada), memorizar por 24h em localStorage e usar escrita directa
-          const isMissingRpc =
-            error.code === '42883' ||
-            error.code === 'PGRST202' ||
-            msg.toLowerCase().includes('could not find the function') ||
-            msg.toLowerCase().includes('does not exist');
-          if (isMissingRpc) {
-            markRpcUnavailable('matricular_aluno_com_limite');
-          } else {
-            return {
-              ok: false,
-              error: `Erro ao confirmar matrícula no Supabase: ${msg}`,
-              code: error.code,
-            };
-          }
+        const isMissingRpc =
+          error.code === '42883' ||
+          error.code === 'PGRST202' ||
+          msg.toLowerCase().includes('could not find the function') ||
+          msg.toLowerCase().includes('does not exist');
+        if (isMissingRpc) {
+          markRpcUnavailable('matricular_aluno_com_limite');
+        } else {
+          return {
+            ok: false,
+            error: `Erro ao confirmar matrícula no Supabase: ${msg}`,
+            code: error.code,
+          };
         }
-      } catch (err: any) {
-        const msg = String(err?.message || '');
-        if (msg.includes('TURMA_LOTADA')) {
-          return { ok: false, error: msg, code: 'TURMA_LOTADA' };
-        }
+      }
+    } catch (err: any) {
+      const msg = String(err?.message || '');
+      if (msg.includes('TURMA_LOTADA')) {
+        return { ok: false, error: msg, code: 'TURMA_LOTADA' };
       }
     }
   }

@@ -23,6 +23,10 @@ import {
 import { registerInideMaterialsRoutes } from "./server/inideMaterialsRoutes";
 import { registerDemandsAndPortalRoutes } from "./server/demandsAndPortalRoutes";
 import {
+  registerSupabaseRelayAndAuthRoutes,
+  resolveSigreSessionOrFirebaseActor,
+} from "./server/supabaseRelay";
+import {
   CACHE_CONTROL,
   SingleFlightCoalescer,
   appendVaryHeader,
@@ -3463,6 +3467,33 @@ async function startServer() {
   ): Promise<{ ok: true; actorEmail: string; actorRole: string; verified: boolean } | { ok: false }> => {
     const authHeader = String(req.headers["authorization"] || "").trim();
     const bearerMatch = authHeader.match(/^Bearer\s+(.+)$/i);
+    const hasSigreToken = Boolean(
+      String(req.headers["x-sigre-session"] || "").trim() ||
+      String(req.headers.cookie || "").includes("sigre_session=")
+    );
+
+    if (hasSigreToken) {
+      const sigreResolved = await resolveSigreSessionOrFirebaseActor(req, {
+        getNetworkStore: () => networkStore,
+        verifyFirebaseIdToken,
+      });
+      if (sigreResolved.ok) {
+        const actorRole = sigreResolved.actor.role;
+        if (actorRole !== "admin" && actorRole !== "diretor") {
+          res.status(403).json({
+            success: false,
+            error: `Acesso negado: o perfil verificado (${actorRole}) não tem permissão para ${label}.`,
+          });
+          return { ok: false };
+        }
+        return {
+          ok: true,
+          actorEmail: sigreResolved.actor.email || sigreResolved.actor.uid,
+          actorRole,
+          verified: true,
+        };
+      }
+    }
 
     if (bearerMatch && bearerMatch[1]) {
       try {
@@ -4448,7 +4479,7 @@ async function startServer() {
     }
   };
 
-  app.post("/api/network/applications", (req, res) => {
+  app.post("/api/network/applications", async (req, res) => {
     const { application, applications, user } = req.body || {};
     if (application && typeof application === "object") {
       const nextStatus = String(application.status || "").trim().toLowerCase();
@@ -4458,22 +4489,35 @@ async function startServer() {
         nextStatus === "rejeitado" ||
         nextStatus === "rejeitada";
       if (isHomologationTransition) {
-        const actorEmailHeader = String(req.headers["x-admin-email"] || req.headers["x-sigre-actor-email"] || "").trim();
-        const actorRoleHeader = String(req.headers["x-sigre-actor-role"] || "").trim().toLowerCase();
-        const actorAdminRoleHeader = String(req.headers["x-sigre-actor-admin-role"] || "").trim().toLowerCase();
-        if (actorEmailHeader || actorRoleHeader || actorAdminRoleHeader) {
-          const sub = resolveActorSubRoles(actorEmailHeader, actorRoleHeader, req);
-          if (actorRoleHeader !== "admin" && !sub.isMasterAdmin) {
-            return res.status(403).json({
-              success: false,
-              error: "Apenas o Administrador Municipal pode homologar ou rejeitar candidaturas.",
-            });
-          }
-          if (sub.hasKnownSubRole && !sub.isMasterAdmin) {
+        const resolvedAuth = await resolveSigreSessionOrFirebaseActor(req, {
+          getNetworkStore: () => networkStore,
+          verifyFirebaseIdToken,
+        });
+        if (resolvedAuth.ok && resolvedAuth.actor) {
+          if (!resolvedAuth.actor.isDme && !resolvedAuth.actor.isMasterAdmin) {
             return res.status(403).json({
               success: false,
               error: "Apenas o Director Municipal ou Administrador Geral do Sistema pode homologar ou rejeitar candidaturas.",
             });
+          }
+        } else {
+          const actorEmailHeader = String(req.headers["x-admin-email"] || req.headers["x-sigre-actor-email"] || "").trim();
+          const actorRoleHeader = String(req.headers["x-sigre-actor-role"] || "").trim().toLowerCase();
+          const actorAdminRoleHeader = String(req.headers["x-sigre-actor-admin-role"] || "").trim().toLowerCase();
+          if (actorEmailHeader || actorRoleHeader || actorAdminRoleHeader) {
+            const sub = resolveActorSubRoles(actorEmailHeader, actorRoleHeader, req);
+            if (actorRoleHeader !== "admin" && !sub.isMasterAdmin) {
+              return res.status(403).json({
+                success: false,
+                error: "Apenas o Administrador Municipal pode homologar ou rejeitar candidaturas.",
+              });
+            }
+            if (sub.hasKnownSubRole && !sub.isMasterAdmin) {
+              return res.status(403).json({
+                success: false,
+                error: "Apenas o Director Municipal ou Administrador Geral do Sistema pode homologar ou rejeitar candidaturas.",
+              });
+            }
           }
         }
       }
@@ -7789,6 +7833,32 @@ async function startServer() {
       const bearerMatch = authHeader.match(/^Bearer\s+(.+)$/i);
       const label = opts?.label || "esta operação";
 
+      const hasSigreToken = Boolean(
+        String(req.headers["x-sigre-session"] || "").trim() ||
+        String(req.headers.cookie || "").includes("sigre_session=")
+      );
+      if (hasSigreToken) {
+        const sigreResolved = await resolveSigreSessionOrFirebaseActor(req, {
+          getNetworkStore: () => networkStore,
+          verifyFirebaseIdToken,
+        });
+        if (sigreResolved.ok) {
+          const a = sigreResolved.actor;
+          const schoolMeta = resolveSchoolMetaForActor(a.email);
+          const sub = resolveActorSubRoles(a.email || "", a.role, req);
+          return {
+            ok: true,
+            actorEmail: a.email || a.uid,
+            actorRole: a.role,
+            actorAdminRole: a.adminRole || sub.adminRole,
+            actorSchoolRole: a.schoolRole || sub.schoolRole,
+            actorSchoolId: a.schoolId || schoolMeta.schoolId,
+            actorSchoolName: a.schoolName || schoolMeta.schoolName,
+            verified: true,
+          };
+        }
+      }
+
       if (bearerMatch && bearerMatch[1]) {
         try {
           const identity = await verifyFirebaseIdToken(bearerMatch[1].trim());
@@ -7848,6 +7918,29 @@ async function startServer() {
         actorSchoolName: headerSchoolName || lookedUp.schoolName,
         verified: false,
       };
+    },
+  });
+
+  // Register authenticated SIGRE session & Supabase server relay bridge routes
+  registerSupabaseRelayAndAuthRoutes(app, {
+    getNetworkStore: () => networkStore as any,
+    persistNetworkStore: (syncImmediate = true) => {
+      persistNetworkStore(syncImmediate);
+    },
+    verifyFirebaseIdToken,
+    getClientIp: (req) => getClientIp(req),
+    writeAuditLog: (entry) => {
+      auditLogsStore.push({
+        id: `sb-aud-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        action: entry.action,
+        severity: entry.severity,
+        actorId: entry.actorId,
+        actorRole: entry.actorRole,
+        details: entry.details,
+        timestamp: new Date().toISOString(),
+        ipAddress: entry.ipAddress,
+      });
+      if (auditLogsStore.length > 500) auditLogsStore.shift();
     },
   });
 

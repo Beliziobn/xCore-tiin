@@ -1,9 +1,10 @@
 import { auth } from '../firebase';
+import { getSigreSessionToken } from './sigreSession';
 
 /**
  * Monta cabeçalhos autenticados para chamadas à API Express.
- * Envia automaticamente o token JWT real do Firebase Auth (`Authorization: Bearer ...`)
- * quando existe sessão autenticada, mantendo compatibilidade com os cabeçalhos existentes.
+ * Envia automaticamente o token de sessão SIGRE em memória (`X-SIGRE-Session`) e o JWT do Firebase Auth
+ * (`Authorization: Bearer ...`) quando disponíveis.
  */
 export async function buildSigreAuthHeaders(
   extraHeaders?: Record<string, string>
@@ -12,6 +13,11 @@ export async function buildSigreAuthHeaders(
     'x-sigre-client-request': 'sigre-quessua-2026',
     ...(extraHeaders || {}),
   };
+
+  const sigreToken = getSigreSessionToken();
+  if (sigreToken && !headers['X-SIGRE-Session']) {
+    headers['X-SIGRE-Session'] = sigreToken;
+  }
 
   if (typeof localStorage !== 'undefined' && !headers['x-sigre-actor-role']) {
     const storedRole = localStorage.getItem('ucore_active_role');

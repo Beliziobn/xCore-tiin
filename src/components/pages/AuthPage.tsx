@@ -7,6 +7,13 @@ import type { UserAccount, SchoolStaffRole, AdminStaffRole, AdminSchool } from '
 import { GoogleSignInButton } from '../common/GoogleSignInButton';
 import { googleSignIn, getActiveSupabaseGoogleUser } from '../../utils/googleAuth';
 import { isSupabaseConfigured } from '../../supabase';
+import { isExpressApiAvailable } from '../../utils/apiAvailability';
+import {
+  establishSigrePasswordSession,
+  exchangeFirebaseTokenForSigreSession,
+  registerAccountViaServer,
+  resetPasswordByBiViaServer,
+} from '../../utils/sigreSession';
 import { UCORE_MUNICIPALITIES, UCORE_DISCIPLINAS, searchPreRegisteredTeacher, searchPreRegisteredDirector, savePendingApplication, savePendingApplicationAsync, checkUserApprovalStatus, OFFICIAL_DME_ADMIN_EMAIL, syncApplicationsFromServer, getOccupiedDmeCargos, checkDuplicateRegistration, findRegisteredAccountByEmail, hydrateAccountRecordsFromCloud, isAccountDeleted, normalizeBi } from '../../utils/authApprovalStorage';
 import { initialAdminSchools, ensureAdminDataSeedLoaded } from '../../data/adminData';
 import { getRegisteredSchoolsFromStorage } from '../../utils/studentStorage';
@@ -556,6 +563,11 @@ export const AuthPage: React.FC<AuthPageProps> = ({
       cleanEmail === 'dmedoquessua@gmail.com' ||
       cleanEmail.includes('dmedoquessua');
     const isSuperAdmin = false;
+
+    // Exchange Firebase token for persistent SIGRE server session seamlessly on Google login
+    if (isExpressApiAvailable()) {
+      await exchangeFirebaseTokenForSigreSession().catch(() => false);
+    }
 
     // 1. Check local registered accounts first (0ms), then wait briefly for central sync
     // so fresh devices/browsers don't misclassify existing pending/rejected/approved accounts.
@@ -1357,8 +1369,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
       try {
         const isMasterAdmin = cleanEmail === 'dmedoquessua@gmail.com';
 
-        // 1. Check local account AND perform targeted multi-collection Cloud Firestore lookup
-        //    (runs independently from bulk syncApplicationsFromServer with a realistic 8s timeout)
+        // 1. Check local account AND establish authenticated SIGRE server session via Express API (no anon Supabase!)
         let accountLookup = findRegisteredAccountByEmail(cleanEmail);
         let firestoreUser: UserAccount | null = null;
         let cloudApp: any = null;
@@ -1366,98 +1377,157 @@ export const AuthPage: React.FC<AuthPageProps> = ({
         let cloudTeacher: any = null;
         let cloudDmeStaff: any = null;
         let cloudTimedOut = false;
+        let serverAuthenticated = false;
+        let remoteVerifiers: string[] = [];
 
-        // Kick off background applications sync without blocking targeted login lookup
-        syncApplicationsFromServer(true).catch(() => {});
-
-        if (!isMasterAdmin && !accountLookup.wasDeletedByAdmin && !isAccountDeleted(cleanEmail)) {
-          try {
-            const cloudLookup = await fetchAccountRecordsByEmailFromFirestore(email.trim(), 8000);
-            cloudTimedOut = cloudLookup.timedOut;
-            firestoreUser = cloudLookup.user;
-            cloudApp = cloudLookup.application;
-            cloudDirector = cloudLookup.director;
-            cloudTeacher = cloudLookup.teacher;
-            cloudDmeStaff = cloudLookup.dmeStaff;
-            hydrateAccountRecordsFromCloud(cloudLookup);
-            accountLookup = findRegisteredAccountByEmail(cleanEmail);
-          } catch {}
+        if (isExpressApiAvailable()) {
+          const serverLogin = await establishSigrePasswordSession(cleanEmail, password);
+          if (serverLogin.ok) {
+            serverAuthenticated = true;
+            const rec = serverLogin.records;
+            if (rec) {
+              firestoreUser = (rec.user as UserAccount | null) || null;
+              cloudApp = rec.application || null;
+              cloudDirector = rec.director || null;
+              cloudTeacher = rec.teacher || null;
+              cloudDmeStaff = rec.dmeStaff || null;
+              hydrateAccountRecordsFromCloud({
+                user: firestoreUser,
+                application: cloudApp,
+                director: cloudDirector,
+                teacher: cloudTeacher,
+                dmeStaff: cloudDmeStaff,
+              });
+              accountLookup = findRegisteredAccountByEmail(cleanEmail);
+            }
+            const cachedPwd = updatePassword(cleanEmail, password);
+            if (cachedPwd.verifier) {
+              remoteVerifiers = [cachedPwd.verifier];
+            }
+          } else if (serverLogin.status > 0 && serverLogin.status < 500) {
+            if (serverLogin.needsPasswordActivation) {
+              setLoading(false);
+              onAuthLoadingChange?.(false);
+              setForgotEmail(cleanEmail);
+              setForgotBi('');
+              setForgotNewPassword(password.length >= 6 ? password : '');
+              setForgotError('');
+              setForgotSuccess(false);
+              setForgotPasswordOpen(true);
+              setErrorMsg(
+                serverLogin.error ||
+                  'A sua conta foi localizada na nuvem, mas ainda não tem palavra-passe definida. Confirme o seu número de BI para activar.'
+              );
+              return;
+            }
+            if (!(isMasterAdmin && serverLogin.code === 'NO_PASSWORD_VERIFIER' && hasRegisteredPassword(cleanEmail))) {
+              setLoading(false);
+              onAuthLoadingChange?.(false);
+              setErrorMsg(
+                serverLogin.error ||
+                  'As credenciais introduzidas não são válidas. Verifique o seu e-mail e palavra-passe.'
+              );
+              return;
+            }
+          }
         }
 
-        if (accountLookup.wasDeletedByAdmin || isAccountDeleted(cleanEmail)) {
-          setLoading(false);
-          onAuthLoadingChange?.(false);
-          setErrorMsg(
-            'Esta conta foi apagada pela Administração do Sistema. As suas credenciais foram revogadas e já não têm validade para aceder à plataforma.'
+        if (!serverAuthenticated) {
+          // Fallback offline / ambiente estático sem servidor Express
+          syncApplicationsFromServer(true).catch(() => {});
+
+          if (!isMasterAdmin && !accountLookup.wasDeletedByAdmin && !isAccountDeleted(cleanEmail)) {
+            try {
+              const cloudLookup = await fetchAccountRecordsByEmailFromFirestore(email.trim(), 8000);
+              cloudTimedOut = cloudLookup.timedOut;
+              firestoreUser = cloudLookup.user;
+              cloudApp = cloudLookup.application;
+              cloudDirector = cloudLookup.director;
+              cloudTeacher = cloudLookup.teacher;
+              cloudDmeStaff = cloudLookup.dmeStaff;
+              hydrateAccountRecordsFromCloud(cloudLookup);
+              accountLookup = findRegisteredAccountByEmail(cleanEmail);
+            } catch {}
+          }
+
+          if (accountLookup.wasDeletedByAdmin || isAccountDeleted(cleanEmail)) {
+            setLoading(false);
+            onAuthLoadingChange?.(false);
+            setErrorMsg(
+              'Esta conta foi apagada pela Administração do Sistema. As suas credenciais foram revogadas e já não têm validade para aceder à plataforma.'
+            );
+            return;
+          }
+
+          if (
+            firestoreUser &&
+            isAccountDeleted(firestoreUser.id, firestoreUser.email, firestoreUser.biNumber)
+          ) {
+            firestoreUser = null;
+          }
+
+          const hasRegisteredAccount = Boolean(
+            isMasterAdmin ||
+              accountLookup.exists ||
+              firestoreUser ||
+              cloudApp ||
+              cloudDirector ||
+              cloudTeacher ||
+              cloudDmeStaff
           );
-          return;
-        }
 
-        if (
-          firestoreUser &&
-          isAccountDeleted(firestoreUser.id, firestoreUser.email, firestoreUser.biNumber)
-        ) {
-          firestoreUser = null;
-        }
+          if (!hasRegisteredAccount) {
+            setLoading(false);
+            onAuthLoadingChange?.(false);
+            setErrorMsg(
+              cloudTimedOut
+                ? 'Não foi possível contactar a base de dados de contas a tempo (ligação lenta). Verifique a sua ligação à internet e tente iniciar sessão novamente.'
+                : 'Nenhuma conta registada foi localizada para este endereço de e-mail. Crie a sua própria conta antes de iniciar sessão.'
+            );
+            return;
+          }
 
-        const hasRegisteredAccount = Boolean(
-          isMasterAdmin ||
-            accountLookup.exists ||
-            firestoreUser ||
-            cloudApp ||
-            cloudDirector ||
-            cloudTeacher ||
-            cloudDmeStaff
-        );
+          // 2. Strict 100% Exact Password Verification across all authoritative cloud & local verifiers
+          remoteVerifiers = [
+            firestoreUser?.passwordVerifier,
+            cloudApp?.passwordVerifier,
+            accountLookup.app?.passwordVerifier,
+            accountLookup.registeredUser?.passwordVerifier,
+            accountLookup.expectedVerifier,
+            cloudDirector?.passwordVerifier,
+            cloudTeacher?.passwordVerifier,
+            cloudDmeStaff?.passwordVerifier,
+          ].filter((v): v is string => typeof v === 'string' && v.trim().length > 0);
 
-        if (!hasRegisteredAccount) {
-          setLoading(false);
-          onAuthLoadingChange?.(false);
-          setErrorMsg(
-            cloudTimedOut
-              ? 'Não foi possível contactar a base de dados de contas a tempo (ligação lenta). Verifique a sua ligação à internet e tente iniciar sessão novamente.'
-              : 'Nenhuma conta registada foi localizada para este endereço de e-mail. Crie a sua própria conta antes de iniciar sessão.'
-          );
-          return;
-        }
+          const hasAnyStoredVerifier =
+            isMasterAdmin || remoteVerifiers.length > 0 || hasRegisteredPassword(cleanEmail);
 
-        // 2. Strict 100% Exact Password Verification across all authoritative cloud & local verifiers
-        const remoteVerifiers = [
-          firestoreUser?.passwordVerifier,
-          cloudApp?.passwordVerifier,
-          accountLookup.app?.passwordVerifier,
-          accountLookup.registeredUser?.passwordVerifier,
-          accountLookup.expectedVerifier,
-          cloudDirector?.passwordVerifier,
-          cloudTeacher?.passwordVerifier,
-          cloudDmeStaff?.passwordVerifier,
-        ].filter((v): v is string => typeof v === 'string' && v.trim().length > 0);
+          if (!hasAnyStoredVerifier) {
+            setLoading(false);
+            onAuthLoadingChange?.(false);
+            setForgotEmail(cleanEmail);
+            setForgotBi('');
+            setForgotNewPassword(password.length >= 6 ? password : '');
+            setForgotError('');
+            setForgotSuccess(false);
+            setForgotPasswordOpen(true);
+            setErrorMsg(
+              'A sua conta foi localizada na nuvem, mas ainda não tem palavra-passe definida neste domínio. Confirme o seu número de BI na janela aberta para activar a palavra-passe.'
+            );
+            return;
+          }
 
-        const hasAnyStoredVerifier =
-          isMasterAdmin || remoteVerifiers.length > 0 || hasRegisteredPassword(cleanEmail);
-
-        if (!hasAnyStoredVerifier) {
-          setLoading(false);
-          onAuthLoadingChange?.(false);
-          setForgotEmail(cleanEmail);
-          setForgotBi('');
-          setForgotNewPassword(password.length >= 6 ? password : '');
-          setForgotError('');
-          setForgotSuccess(false);
-          setForgotPasswordOpen(true);
-          setErrorMsg(
-            'A sua conta foi localizada na nuvem, mas ainda não tem palavra-passe definida neste domínio. Confirme o seu número de BI na janela aberta para activar a palavra-passe.'
-          );
-          return;
-        }
-
-        if (!verifyPassword(cleanEmail, password, remoteVerifiers)) {
-          setLoading(false);
-          onAuthLoadingChange?.(false);
-          setErrorMsg(
-            'A palavra-passe introduzida está incorrecta para esta conta. Verifique todos os caracteres ou utilize "Esqueceu a palavra-passe?".'
-          );
-          return;
+          if (!verifyPassword(cleanEmail, password, remoteVerifiers)) {
+            setLoading(false);
+            onAuthLoadingChange?.(false);
+            setErrorMsg(
+              'A palavra-passe introduzida está incorrecta para esta conta. Verifique todos os caracteres ou utilize "Esqueceu a palavra-passe?".'
+            );
+            return;
+          }
+        } else {
+          // Kick off full background applications sync now that SIGRE session is authenticated
+          syncApplicationsFromServer(true).catch(() => {});
         }
 
         // 3. Resolve exact role, scope, and cargo from the authenticated user's record
@@ -1908,60 +1978,83 @@ export const AuthPage: React.FC<AuthPageProps> = ({
           passwordVerifier,
         };
 
-        // Persist locally immediately and await Cloud Firestore write (max 6s) so new accounts
-        // are always saved reliably in Firestore even if the user closes the tab right after registering.
-        const cloudPersistTasks: Promise<unknown>[] = [saveUserToFirestore(newUser).catch(() => {})];
-        if (isPending) {
-          const appId = `app-${appType}-${Date.now()}`;
-          const appPayload = {
-            id: appId,
-            userId: newUserId,
-            type: appType as 'diretor' | 'professor' | 'funcionario' | 'membro_dme',
-            scope: institutionalScope,
-            schoolRole: institutionalScope === 'escola' ? schoolRole : undefined,
-            adminRole: institutionalScope === 'administracao' ? adminRole : undefined,
-            roleRequested: cargoTitle,
-            fullName: `${userFirst} ${lastName.trim() || 'Sigre'}`.trim(),
-            email: normalizedRegEmail,
-            phone: phone.trim() || '',
-            biNumber: biNumber.trim(),
-            schoolName: resolvedSchoolName,
-            schoolId: resolvedSchoolId,
-            municipality: selectedMunicipality,
-            targetApproverRole,
-            targetApproverEmail: targetDirectorEmail,
-            approverDirectorName: targetDirectorName,
-            subject: institutionalScope === 'escola' && schoolRole === 'professor' ? selectedSubject : undefined,
-            gradeClass: undefined,
-            status: 'pendente' as const,
-            isPreRegistered: institutionalScope === 'escola' ? Boolean(preRegResult?.found || approvedLinkTarget) : false,
-            preRegisteredDetails:
-              institutionalScope === 'escola'
-                ? (approvedLinkTarget
-                    ? `Pedido de vínculo à ficha docente existente (${approvedLinkTarget.name}, ${approvedLinkTarget.schoolName || resolvedSchoolName})`
-                    : preRegResult?.details)
-                : undefined,
-            linkedTeacherId: approvedLinkTarget?.id,
-            isLinkRequest: Boolean(approvedLinkTarget),
-            numeroAgente: approvedLinkTarget?.numeroAgente,
-            createdAt: new Date().toLocaleString('pt-AO'),
-            passwordVerifier,
-            notes:
-              institutionalScope === 'administracao'
-                ? `Inscrição para o cargo de ${cargoTitle} no quadro da Direcção Municipal da Educação de Quêssua. Enviada ao Administrador Central (${OFFICIAL_DME_ADMIN_EMAIL}) para homologação.`
-                : approvedLinkTarget
-                ? `Pedido de vínculo de conta à ficha docente existente de "${approvedLinkTarget.name}" (${approvedLinkTarget.schoolName || resolvedSchoolName}). Ao homologar, os dados oficiais já registados serão mantidos sem duplicação.`
-                : preRegResult?.found
-                ? `Registo pré-existente localizado para "${resolvedSchoolName}". Enviado directamente à conta central da Direcção Municipal da Educação (${OFFICIAL_DME_ADMIN_EMAIL}) para homologação.`
-                : `Inscrição de ${cargoTitle} (${resolvedSchoolName}) enviada directamente à conta central da Direcção Municipal da Educação (${OFFICIAL_DME_ADMIN_EMAIL}) para homologação.`,
-          };
-          savePendingApplication(appPayload);
-          cloudPersistTasks.push(savePendingApplicationAsync(appPayload, newUser).catch(() => {}));
+        const appId = `app-${appType}-${Date.now()}`;
+        const appPayload = {
+          id: appId,
+          userId: newUserId,
+          type: appType as 'diretor' | 'professor' | 'funcionario' | 'membro_dme',
+          scope: institutionalScope,
+          schoolRole: institutionalScope === 'escola' ? schoolRole : undefined,
+          adminRole: institutionalScope === 'administracao' ? adminRole : undefined,
+          roleRequested: cargoTitle,
+          fullName: `${userFirst} ${lastName.trim() || 'Sigre'}`.trim(),
+          email: normalizedRegEmail,
+          phone: phone.trim() || '',
+          biNumber: biNumber.trim(),
+          schoolName: resolvedSchoolName,
+          schoolId: resolvedSchoolId,
+          municipality: selectedMunicipality,
+          targetApproverRole,
+          targetApproverEmail: targetDirectorEmail,
+          approverDirectorName: targetDirectorName,
+          subject: institutionalScope === 'escola' && schoolRole === 'professor' ? selectedSubject : undefined,
+          gradeClass: undefined,
+          status: 'pendente' as const,
+          isPreRegistered: institutionalScope === 'escola' ? Boolean(preRegResult?.found || approvedLinkTarget) : false,
+          preRegisteredDetails:
+            institutionalScope === 'escola'
+              ? (approvedLinkTarget
+                  ? `Pedido de vínculo à ficha docente existente (${approvedLinkTarget.name}, ${approvedLinkTarget.schoolName || resolvedSchoolName})`
+                  : preRegResult?.details)
+              : undefined,
+          linkedTeacherId: approvedLinkTarget?.id,
+          isLinkRequest: Boolean(approvedLinkTarget),
+          numeroAgente: approvedLinkTarget?.numeroAgente,
+          createdAt: new Date().toLocaleString('pt-AO'),
+          passwordVerifier,
+          notes:
+            institutionalScope === 'administracao'
+              ? `Inscrição para o cargo de ${cargoTitle} no quadro da Direcção Municipal da Educação de Quêssua. Enviada ao Administrador Central (${OFFICIAL_DME_ADMIN_EMAIL}) para homologação.`
+              : approvedLinkTarget
+              ? `Pedido de vínculo de conta à ficha docente existente de "${approvedLinkTarget.name}" (${approvedLinkTarget.schoolName || resolvedSchoolName}). Ao homologar, os dados oficiais já registados serão mantidos sem duplicação.`
+              : preRegResult?.found
+              ? `Registo pré-existente localizado para "${resolvedSchoolName}". Enviado directamente à conta central da Direcção Municipal da Educação (${OFFICIAL_DME_ADMIN_EMAIL}) para homologação.`
+              : `Inscrição de ${cargoTitle} (${resolvedSchoolName}) enviada directamente à conta central da Direcção Municipal da Educação (${OFFICIAL_DME_ADMIN_EMAIL}) para homologação.`,
+        };
+
+        let serverRegistered = false;
+        if (isExpressApiAvailable()) {
+          const regRes = await registerAccountViaServer({
+            user: newUser,
+            application: appPayload,
+            rawPassword: password,
+          });
+          if (regRes.ok) {
+            serverRegistered = true;
+          } else if (regRes.status > 0 && regRes.status < 500) {
+            setLoading(false);
+            onAuthLoadingChange?.(false);
+            triggerHaptic('warning');
+            const msg = regRes.error || 'Não foi possível submeter esta inscrição.';
+            setErrorMsg(msg);
+            setStepErrors((prev) => ({ ...prev, 5: msg }));
+            return;
+          }
         }
-        await Promise.race([
-          Promise.allSettled(cloudPersistTasks),
-          new Promise<void>((resolve) => setTimeout(resolve, 6000)),
-        ]);
+
+        if (isPending) {
+          savePendingApplication(appPayload);
+        }
+        if (!serverRegistered) {
+          const cloudPersistTasks: Promise<unknown>[] = [saveUserToFirestore(newUser).catch(() => {})];
+          if (isPending) {
+            cloudPersistTasks.push(savePendingApplicationAsync(appPayload, newUser).catch(() => {}));
+          }
+          await Promise.race([
+            Promise.allSettled(cloudPersistTasks),
+            new Promise<void>((resolve) => setTimeout(resolve, 6000)),
+          ]);
+        }
 
         setSubmittedUserAccount(newUser);
         setRegistrationSubmitted(true);
@@ -2035,6 +2128,35 @@ export const AuthPage: React.FC<AuthPageProps> = ({
 
     setForgotLoading(true);
     try {
+      if (isExpressApiAvailable()) {
+        const serverReset = await resetPasswordByBiViaServer({
+          email: cleanEmail,
+          biNumber: inputBi,
+          newPassword: forgotNewPassword,
+        });
+        if (serverReset.ok) {
+          updatePassword(cleanEmail, forgotNewPassword);
+          setEmail(cleanEmail);
+          setPassword(forgotNewPassword);
+          setForgotSuccess(true);
+          setTimeout(() => {
+            setForgotSuccess(false);
+            setForgotPasswordOpen(false);
+            setForgotBi('');
+            setForgotNewPassword('');
+            setForgotConfirmPassword('');
+          }, 2600);
+          return;
+        }
+        if (serverReset.status > 0 && serverReset.status < 500) {
+          setForgotError(
+            serverReset.error ||
+              'Não foi possível validar os dados informados para redefinir a palavra-passe.'
+          );
+          return;
+        }
+      }
+
       const cloudLookup = await fetchAccountRecordsByEmailFromFirestore(cleanEmail, 8000);
       hydrateAccountRecordsFromCloud(cloudLookup);
       const localLookup = findRegisteredAccountByEmail(cleanEmail);
@@ -2088,7 +2210,6 @@ export const AuthPage: React.FC<AuthPageProps> = ({
         return;
       }
 
-      // BI verified against authoritative cloud record — update password locally AND in Cloud Firestore
       const pwdRes = updatePassword(cleanEmail, forgotNewPassword);
       const newVerifier = pwdRes.verifier || encodePasswordVerifier(cleanEmail, forgotNewPassword);
 

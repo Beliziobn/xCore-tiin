@@ -9,8 +9,18 @@
  *   e canal Broadcast institucional (`sigre_chat_broadcast_official`)
  */
 
-import { getSupabaseClient, isSupabaseConfigured } from '../supabase';
 import {
+  getSupabaseClient,
+  hasActiveSupabaseAuthSession,
+  isSupabaseConfigured,
+  isSupabaseFirebaseJwtEnabled,
+} from '../supabase';
+import {
+  ensureRelaySessionIfExpress,
+  isAnonOrJwtAuthError,
+  relaySupabaseRawQuery,
+  relaySupabaseRawWrite,
+  shouldRelayViaSigreServer,
   supabaseDeleteDoc,
   supabaseGetDoc,
   supabaseSetDocDetailed,
@@ -434,15 +444,43 @@ function isMissingReceiptsTableError(error: any): boolean {
 async function fetchReceiptsMapFromSupabase(): Promise<Map<string, Record<string, AnnouncementSchoolReceipt>>> {
   const byAnnouncement = new Map<string, Record<string, AnnouncementSchoolReceipt>>();
   if (cachedReceiptTableMissing || !isSupabaseConfigured()) return byAnnouncement;
+  await ensureRelaySessionIfExpress(2000);
   const client = getSupabaseClient();
-  if (!client) return byAnnouncement;
+  const relayMode = shouldRelayViaSigreServer();
+  if (!client && !relayMode) return byAnnouncement;
+  if (!relayMode && isSupabaseFirebaseJwtEnabled() && !hasActiveSupabaseAuthSession()) return byAnnouncement;
 
   try {
-    const { data, error } = await client
-      .from('announcement_receipts')
-      .select('*')
-      .order('updated_at', { ascending: false })
-      .limit(RECEIPTS_FETCH_LIMIT);
+    let data: any[] | null = null;
+    let error: any = null;
+    if (relayMode || !client) {
+      const res = await relaySupabaseRawQuery<any[]>({
+        table: 'announcement_receipts',
+        select: '*',
+        order: [{ col: 'updated_at', ascending: false }],
+        limit: RECEIPTS_FETCH_LIMIT,
+      });
+      data = Array.isArray(res.data) ? res.data : null;
+      error = res.error;
+    } else {
+      const res = await client
+        .from('announcement_receipts')
+        .select('*')
+        .order('updated_at', { ascending: false })
+        .limit(RECEIPTS_FETCH_LIMIT);
+      data = res.data;
+      error = res.error;
+      if (error && isAnonOrJwtAuthError(error)) {
+        const relayRes = await relaySupabaseRawQuery<any[]>({
+          table: 'announcement_receipts',
+          select: '*',
+          order: [{ col: 'updated_at', ascending: false }],
+          limit: RECEIPTS_FETCH_LIMIT,
+        });
+        data = Array.isArray(relayRes.data) ? relayRes.data : null;
+        error = relayRes.error;
+      }
+    }
 
     if (error) {
       if (isMissingReceiptsTableError(error)) cachedReceiptTableMissing = true;
@@ -481,15 +519,37 @@ export async function fetchUnifiedAnnouncements(params?: {
   local.forEach((item) => map.set(item.id, item));
 
   if (isSupabaseConfigured()) {
+    await ensureRelaySessionIfExpress(2000);
     const client = getSupabaseClient();
-    if (client) {
+    const relayMode = shouldRelayViaSigreServer();
+    if ((client || relayMode) && (relayMode || !isSupabaseFirebaseJwtEnabled() || hasActiveSupabaseAuthSession())) {
       try {
-        const [{ data: rows, error }, receiptsMap] = await Promise.all([
-          client
+        const fetchRows = async () => {
+          if (relayMode || !client) {
+            return relaySupabaseRawQuery<any[]>({
+              table: 'announcements',
+              select: 'id, school_id, school_name, status, updated_at, updated_at_ms, data',
+              order: [{ col: 'updated_at', ascending: false }],
+              limit: ANNOUNCEMENTS_FETCH_LIMIT,
+            });
+          }
+          const direct = await client
             .from('announcements')
             .select('id, school_id, school_name, status, updated_at, updated_at_ms, data')
             .order('updated_at', { ascending: false })
-            .limit(ANNOUNCEMENTS_FETCH_LIMIT),
+            .limit(ANNOUNCEMENTS_FETCH_LIMIT);
+          if (direct.error && isAnonOrJwtAuthError(direct.error)) {
+            return relaySupabaseRawQuery<any[]>({
+              table: 'announcements',
+              select: 'id, school_id, school_name, status, updated_at, updated_at_ms, data',
+              order: [{ col: 'updated_at', ascending: false }],
+              limit: ANNOUNCEMENTS_FETCH_LIMIT,
+            });
+          }
+          return direct;
+        };
+        const [{ data: rows, error }, receiptsMap] = await Promise.all([
+          fetchRows(),
           fetchReceiptsMapFromSupabase(),
         ]);
 
@@ -784,25 +844,48 @@ export async function updateUnifiedAnnouncementStatus(
 
   // Grava recibo dedicado (quando tabela existir) + actualiza metadata no documento principal
   if (isSupabaseConfigured()) {
+    await ensureRelaySessionIfExpress(2000);
     const client = getSupabaseClient();
-    if (client && !cachedReceiptTableMissing) {
+    const relayMode = shouldRelayViaSigreServer();
+    if ((client || relayMode) && !cachedReceiptTableMissing && (relayMode || !isSupabaseFirebaseJwtEnabled() || hasActiveSupabaseAuthSession())) {
       const receiptId = `${cleanId}__${schoolKey}`;
-      const { error } = await client.from('announcement_receipts').upsert(
-        {
+      const receiptRow = {
+        id: receiptId,
+        announcement_id: cleanId,
+        school_key: schoolKey,
+        school_id: actor.schoolId || null,
+        school_name: schoolName,
+        status: nextStatus,
+        updated_by_email: actor.email || null,
+        updated_by_name: actor.name || null,
+        updated_at: nowIso,
+        updated_at_ms: nowMs,
+      };
+      let receiptErr: any = null;
+      if (relayMode || !client) {
+        const res = await relaySupabaseRawWrite({
+          table: 'announcement_receipts',
+          mode: 'upsert',
           id: receiptId,
-          announcement_id: cleanId,
-          school_key: schoolKey,
-          school_id: actor.schoolId || null,
-          school_name: schoolName,
-          status: nextStatus,
-          updated_by_email: actor.email || null,
-          updated_by_name: actor.name || null,
-          updated_at: nowIso,
-          updated_at_ms: nowMs,
-        },
-        { onConflict: 'announcement_id,school_key' }
-      );
-      if (error && isMissingReceiptsTableError(error)) {
+          row: receiptRow,
+          onConflict: 'announcement_id,school_key',
+        });
+        receiptErr = res.error;
+      } else {
+        const res = await client.from('announcement_receipts').upsert(receiptRow, { onConflict: 'announcement_id,school_key' });
+        receiptErr = res.error;
+        if (receiptErr && isAnonOrJwtAuthError(receiptErr)) {
+          const r2 = await relaySupabaseRawWrite({
+            table: 'announcement_receipts',
+            mode: 'upsert',
+            id: receiptId,
+            row: receiptRow,
+            onConflict: 'announcement_id,school_key',
+          });
+          receiptErr = r2.error;
+        }
+      }
+      if (receiptErr && isMissingReceiptsTableError(receiptErr)) {
         cachedReceiptTableMissing = true;
       }
     }

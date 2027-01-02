@@ -1,4 +1,18 @@
-import { getSupabaseClient, hasActiveSupabaseAuthSession, isSupabaseConfigured } from '../supabase';
+import {
+  getSupabaseClient,
+  hasActiveSupabaseAuthSession,
+  isSupabaseConfigured,
+  isSupabaseFirebaseJwtEnabled,
+  waitForFirebaseAuthReady,
+} from '../supabase';
+import { isExpressApiAvailable, resolveApiUrl } from './apiAvailability';
+import {
+  callSupabaseRelay,
+  ensureRelaySessionIfExpress,
+  ensureSigreSessionReady,
+  shouldUseServerSupabaseRelay,
+} from './sigreSession';
+export { ensureRelaySessionIfExpress };
 import { sanitizeOversizedBase64InRecord, stripHeavyFieldsForList } from './imageCompressor';
 import {
   buildSwrKey,
@@ -1274,20 +1288,222 @@ function applySupabaseFilter(q: any, table: string, f: SupabaseFilter): any {
   return q.eq(`data->>${safeField}`, String(f.value));
 }
 
+export function shouldRelayViaSigreServer(): boolean {
+  return shouldUseServerSupabaseRelay();
+}
+
+export function isAnonOrJwtAuthError(error: any): boolean {
+  if (!error) return false;
+  const code = String(error?.code || '').toUpperCase();
+  const msg = `${error?.message || ''} ${error?.details || ''} ${error?.hint || ''}`.toLowerCase();
+  return (
+    code === '42501' ||
+    code === '401' ||
+    code === '403' ||
+    code === 'PGRST301' ||
+    msg.includes('permission denied') ||
+    msg.includes('to anon') ||
+    msg.includes('row-level security') ||
+    msg.includes('jwt') ||
+    msg.includes('unauthorized')
+  );
+}
+
+async function ensureAuthenticatedSessionOrRelay(
+  timeoutMs = 2500
+): Promise<{ useRelay: boolean; authenticated: boolean }> {
+  if (shouldUseServerSupabaseRelay()) {
+    return { useRelay: true, authenticated: true };
+  }
+  if (isExpressApiAvailable()) {
+    const relayReady = await ensureRelaySessionIfExpress(timeoutMs);
+    if (relayReady || shouldUseServerSupabaseRelay()) {
+      return { useRelay: true, authenticated: true };
+    }
+  }
+  if (!isSupabaseFirebaseJwtEnabled()) {
+    return { useRelay: false, authenticated: true };
+  }
+  if (hasActiveSupabaseAuthSession()) {
+    return { useRelay: shouldUseServerSupabaseRelay(), authenticated: true };
+  }
+  await waitForFirebaseAuthReady(timeoutMs);
+  if (shouldUseServerSupabaseRelay()) {
+    return { useRelay: true, authenticated: true };
+  }
+  if (isExpressApiAvailable() && hasActiveSupabaseAuthSession()) {
+    const relayReady = await ensureRelaySessionIfExpress(1500);
+    if (relayReady) {
+      return { useRelay: true, authenticated: true };
+    }
+  }
+  return { useRelay: shouldUseServerSupabaseRelay(), authenticated: hasActiveSupabaseAuthSession() };
+}
+
+async function tryRecoverRelayForAuthError(error: any): Promise<boolean> {
+  if (!isExpressApiAvailable()) return false;
+  if (shouldUseServerSupabaseRelay()) return true;
+  if (isAnonOrJwtAuthError(error)) {
+    return await ensureSigreSessionReady(2000);
+  }
+  return false;
+}
+
+export async function executeSupabaseRpc<T = any>(
+  fn: string,
+  args?: Record<string, any>
+): Promise<{ data: T | null; error: any }> {
+  const { useRelay, authenticated } = await ensureAuthenticatedSessionOrRelay(2500);
+  if (useRelay) {
+    try {
+      const res = await callSupabaseRelay<{ ok: boolean; data?: T; error?: any }>('/api/supabase/rpc', {
+        method: 'POST',
+        body: { fn, args: args || {} },
+      });
+      return { data: (res?.data ?? null) as T | null, error: res?.ok ? null : res?.error || { message: 'Falha RPC.' } };
+    } catch (err: any) {
+      return { data: null, error: { code: 'RELAY_ERROR', message: err?.message || 'Falha na chamada RPC.' } };
+    }
+  }
+  const client = getSupabaseClient();
+  if (!client) {
+    return { data: null, error: { code: 'NO_CLIENT', message: 'Ligação ao servidor central temporariamente indisponível.' } };
+  }
+  if (!authenticated && isSupabaseFirebaseJwtEnabled()) {
+    return { data: null, error: { code: 'AUTH_REQUIRED', message: MISSING_FIREBASE_AUTH_MSG } };
+  }
+  try {
+    const res = await withSupabaseWriteTimeout(client.rpc(fn, args || {}), SUPABASE_READ_TIMEOUT_MS);
+    if (res.error && (await tryRecoverRelayForAuthError(res.error))) {
+      const relayRes = await callSupabaseRelay<{ ok: boolean; data?: T; error?: any }>('/api/supabase/rpc', {
+        method: 'POST',
+        body: { fn, args: args || {} },
+      });
+      return {
+        data: (relayRes?.data ?? null) as T | null,
+        error: relayRes?.ok ? null : relayRes?.error || res.error,
+      };
+    }
+    return { data: (res.data ?? null) as T | null, error: res.error || null };
+  } catch (err: any) {
+    return { data: null, error: err };
+  }
+}
+
+export async function relaySupabaseRawQuery<T = any>(req: {
+  table: string;
+  select?: string;
+  filters?: Array<{ col: string; op?: string; value: any }>;
+  orExpr?: string;
+  order?: Array<{ col: string; ascending?: boolean }>;
+  range?: [number, number];
+  limit?: number;
+  head?: boolean;
+  countMode?: 'exact' | 'estimated';
+  maybeSingle?: boolean;
+  single?: boolean;
+}): Promise<{ data: T | null; count?: number | null; error: any }> {
+  try {
+    await ensureRelaySessionIfExpress(2000);
+    const res = await callSupabaseRelay<{ ok: boolean; data?: T; count?: number; error?: any }>('/api/supabase/query', {
+      method: 'POST',
+      body: {
+        op: 'raw_query',
+        ...req,
+      },
+    });
+    return {
+      data: (res?.data ?? null) as T | null,
+      count: typeof res?.count === 'number' ? res.count : null,
+      error: res?.ok ? null : res?.error || { message: 'Falha na consulta.' },
+    };
+  } catch (err: any) {
+    return { data: null, count: null, error: err };
+  }
+}
+
+export async function relaySupabaseRawWrite<T = any>(req: {
+  table: string;
+  mode?: 'upsert' | 'update' | 'insert';
+  id?: string;
+  row?: Record<string, any>;
+  rows?: Record<string, any>[];
+  filters?: Array<{ col: string; op?: string; value: any }>;
+  onConflict?: string;
+  ignoreDuplicates?: boolean;
+  allowUpsertIfMissing?: boolean;
+  select?: string;
+}): Promise<{ data: T | null; error: any }> {
+  try {
+    await ensureRelaySessionIfExpress(2000);
+    if (Array.isArray(req.rows)) {
+      const res = await callSupabaseRelay<{ ok: boolean; count?: number; error?: any }>('/api/supabase/batch-upsert', {
+        method: 'POST',
+        body: {
+          table: req.table,
+          rows: req.rows,
+          onConflict: req.onConflict || 'id',
+          ignoreDuplicates: Boolean(req.ignoreDuplicates),
+        },
+      });
+      return { data: (res?.ok ? req.rows : null) as T | null, error: res?.ok ? null : res?.error || { message: 'Falha no lote.' } };
+    }
+    const res = await callSupabaseRelay<{ ok: boolean; data?: T; error?: any }>('/api/supabase/write', {
+      method: 'POST',
+      body: {
+        table: req.table,
+        mode: req.mode || 'upsert',
+        id: req.id,
+        row: req.row,
+        filters: req.filters,
+        onConflict: req.onConflict,
+        ignoreDuplicates: req.ignoreDuplicates,
+        allowUpsertIfMissing: req.allowUpsertIfMissing,
+        select: req.select,
+      },
+    });
+    return {
+      data: (res?.data ?? null) as T | null,
+      error: res?.ok ? null : res?.error || { message: 'Falha ao gravar.' },
+    };
+  } catch (err: any) {
+    return { data: null, error: err };
+  }
+}
+
+export async function relaySupabaseRawDelete(req: {
+  table: string;
+  id?: string;
+  colName?: string;
+  filters?: Array<{ field?: string; col?: string; op?: string; value: any }>;
+  recordTombstone?: boolean;
+}): Promise<{ ok: boolean; error?: any }> {
+  try {
+    await ensureRelaySessionIfExpress(2000);
+    const res = await callSupabaseRelay<{ ok: boolean; error?: any }>('/api/supabase/delete', {
+      method: 'POST',
+      body: req,
+    });
+    return { ok: Boolean(res?.ok), error: res?.error };
+  } catch (err: any) {
+    return { ok: false, error: err };
+  }
+}
+
 export async function supabaseGetDocDetailed<T = any>(
   colName: string,
   docId: string,
   options?: { bypassCache?: boolean }
 ): Promise<{ ok: boolean; data: T | null; error?: any }> {
+  const table = resolveSupabaseTable(colName);
   const client = getSupabaseClient();
-  if (!client || !docId) {
+  if (!docId || (!client && !shouldUseServerSupabaseRelay() && !isExpressApiAvailable())) {
     return {
       ok: false,
       data: null,
       error: { message: 'Ligação ao servidor central temporariamente indisponível.' },
     };
   }
-  const table = resolveSupabaseTable(colName);
   if (!options?.bypassCache) {
     const cached = getCachedDocRead<T>(table, docId);
     if (cached.hit) {
@@ -1302,11 +1518,44 @@ export async function supabaseGetDocDetailed<T = any>(
   const dedupeKey = `doc::${table}::${docId}`;
   return dedupeInFlight(dedupeKey, async () => {
     try {
+      const fetchViaRelay = async (): Promise<{ ok: boolean; data: T | null; error?: any }> => {
+        const res = await callSupabaseRelay<{ ok: boolean; data?: any; error?: any }>('/api/supabase/query', {
+          method: 'POST',
+          body: { op: 'get', table, id: docId, select: 'id, data, updated_at' },
+        });
+        if (!res?.ok) return { ok: false, data: null, error: res?.error };
+        const record = res.data ? extractSupabaseRecord<T>(res.data) : null;
+        if (record && typeof record === 'object') {
+          recordConfirmedDocHash(table, docId, record as Record<string, any>);
+        }
+        setCachedDocRead(table, docId, record);
+        return { ok: true, data: record };
+      };
+
+      const { useRelay, authenticated } = await ensureAuthenticatedSessionOrRelay(2500);
+      if (useRelay) {
+        return await fetchViaRelay();
+      }
+      if (!client) {
+        return {
+          ok: false,
+          data: null,
+          error: { message: 'Ligação ao servidor central temporariamente indisponível.' },
+        };
+      }
+      if (!authenticated && isSupabaseFirebaseJwtEnabled()) {
+        return { ok: false, data: null, error: { code: 'AUTH_REQUIRED', message: MISSING_FIREBASE_AUTH_MSG } };
+      }
       const { data, error } = await withSupabaseWriteTimeout(
         client.from(table).select('id, data, updated_at').eq('id', docId).maybeSingle(),
         SUPABASE_READ_TIMEOUT_MS
       );
-      if (error) return { ok: false, data: null, error };
+      if (error) {
+        if (await tryRecoverRelayForAuthError(error)) {
+          return await fetchViaRelay();
+        }
+        return { ok: false, data: null, error };
+      }
       const record = data ? extractSupabaseRecord<T>(data) : null;
       if (record && typeof record === 'object') {
         recordConfirmedDocHash(table, docId, record as Record<string, any>);
@@ -1326,18 +1575,37 @@ export async function supabaseGetDoc<T = any>(colName: string, docId: string): P
 
 export async function supabaseDocExists(colName: string, docId: string): Promise<boolean> {
   const client = getSupabaseClient();
-  if (!client || !docId) return false;
+  if (!docId || (!client && !shouldUseServerSupabaseRelay() && !isExpressApiAvailable())) return false;
   const table = resolveSupabaseTable(colName);
   const cached = getCachedDocRead(table, docId);
   if (cached.hit) return cached.data !== null;
   const dedupeKey = `exists::${table}::${docId}`;
   return dedupeInFlight(dedupeKey, async () => {
     try {
+      const { useRelay, authenticated } = await ensureAuthenticatedSessionOrRelay(2500);
+      if (useRelay) {
+        const res = await callSupabaseRelay<{ ok: boolean; data?: any }>('/api/supabase/query', {
+          method: 'POST',
+          body: { op: 'exists', table, id: docId },
+        });
+        return Boolean(res?.ok && res.data);
+      }
+      if (!client) return false;
+      if (!authenticated && isSupabaseFirebaseJwtEnabled()) return false;
       const { count, error } = await withSupabaseWriteTimeout(
         client.from(table).select('id', { count: 'exact', head: true }).eq('id', docId),
         SUPABASE_READ_TIMEOUT_MS
       );
-      if (error) return false;
+      if (error) {
+        if (await tryRecoverRelayForAuthError(error)) {
+          const res = await callSupabaseRelay<{ ok: boolean; data?: any }>('/api/supabase/query', {
+            method: 'POST',
+            body: { op: 'exists', table, id: docId },
+          });
+          return Boolean(res?.ok && res.data);
+        }
+        return false;
+      }
       return Number(count || 0) > 0;
     } catch {
       return false;
@@ -1411,6 +1679,45 @@ let isFlushingOutbox = false;
 let outboxRetryTimer: ReturnType<typeof setTimeout> | null = null;
 let outboxRetryDelayMs = 1_000;
 
+export const MISSING_FIREBASE_AUTH_MSG =
+  'A sua sessão SIGRE expirou neste navegador. Inicie sessão novamente para sincronizar os seus dados com a nuvem — os seus dados locais continuam protegidos.';
+
+let lastAuthRequiredNoticeAt = 0;
+
+function notifyMissingFirebaseAuthOnce(table: string): void {
+  const now = Date.now();
+  if (now - lastAuthRequiredNoticeAt < 5_000) return;
+  lastAuthRequiredNoticeAt = now;
+  console.warn(`[Supabase] Operação aguardando confirmação de sessão SIGRE (${table}).`);
+  if (typeof window !== 'undefined') {
+    try {
+      window.dispatchEvent(
+        new CustomEvent('sigre-cloud-write-error', {
+          detail: {
+            collection: table,
+            message: MISSING_FIREBASE_AUTH_MSG,
+            code: 'AUTH_REQUIRED',
+            timestamp: now,
+          },
+        })
+      );
+    } catch {}
+  }
+}
+
+async function ensureSupabaseAuthBeforeWrite(table: string): Promise<boolean> {
+  if (!isSupabaseFirebaseJwtEnabled()) return true;
+  if (hasActiveSupabaseAuthSession()) return true;
+  if (isExpressApiAvailable()) {
+    const ready = await ensureSigreSessionReady(2000);
+    if (ready || hasActiveSupabaseAuthSession()) return true;
+  }
+  await waitForFirebaseAuthReady(2500);
+  if (hasActiveSupabaseAuthSession()) return true;
+  notifyMissingFirebaseAuthOnce(table);
+  return false;
+}
+
 export function formatSupabaseError(
   error: any,
   table?: string
@@ -1423,15 +1730,27 @@ export function formatSupabaseError(
 } {
   const code = error?.code ? String(error.code).trim() : undefined;
   const rawMessage = String(error?.message || error || 'Não foi possível concluir a sincronização com o servidor central agora.').trim();
+  const details = error?.details ? String(error.details).trim() : undefined;
+  const rawHint = error?.hint ? String(error.hint).trim() : undefined;
+  const lower = `${code || ''} ${rawMessage} ${details || ''} ${rawHint || ''}`.toLowerCase();
+  const isAnonPermissionDenied =
+    code === '42501' &&
+    (lower.includes('to anon') ||
+      lower.includes('permission denied') ||
+      (isSupabaseFirebaseJwtEnabled() && !hasActiveSupabaseAuthSession()));
+
   if (error) {
     console.warn('[SIGRE Sync] Detalhe técnico de sincronização:', { table, code, rawMessage });
   }
-  const details = error?.details ? String(error.details).trim() : undefined;
-  const hint = error?.hint ? String(error.hint).trim() : undefined;
-  const lower = `${code || ''} ${rawMessage} ${details || ''}`.toLowerCase();
 
   let message = rawMessage;
-  if (code === '53100' || code === '507' || lower.includes('insufficient_storage') || lower.includes('disk full') || lower.includes('out of disk') || lower.includes('storage quota')) {
+  let hint = isAnonPermissionDenied ? undefined : rawHint;
+  if (isAnonPermissionDenied) {
+    message =
+      isSupabaseFirebaseJwtEnabled() && !hasActiveSupabaseAuthSession()
+        ? MISSING_FIREBASE_AUTH_MSG
+        : 'Acesso negado pelas regras de segurança do servidor para esta operação.';
+  } else if (code === '53100' || code === '507' || lower.includes('insufficient_storage') || lower.includes('disk full') || lower.includes('out of disk') || lower.includes('storage quota')) {
     message = 'O servidor central atingiu o limite de armazenamento temporário. Os seus registos locais continuam protegidos.';
   } else if (lower.includes('egress') || (lower.includes('exceed') && lower.includes('quota'))) {
     message = 'O tráfego do servidor central atingiu o limite temporário. Os seus registos locais continuam protegidos.';
@@ -1741,13 +2060,39 @@ function withSupabaseWriteTimeout<T>(op: PromiseLike<T>, timeoutMs: number = 0):
 }
 
 async function executeRowWriteWithSchemaRecovery(
-  client: NonNullable<ReturnType<typeof getSupabaseClient>>,
+  client: ReturnType<typeof getSupabaseClient>,
   table: string,
   cleanId: string,
   initialRow: Record<string, any>,
   mode: 'upsert' | 'update',
   options?: { allowUpsertIfMissing?: boolean; timeoutMs?: number }
 ): Promise<{ data?: any; error?: any; usedUpsertFallback?: boolean }> {
+  const writeViaRelay = async (): Promise<{ data?: any; error?: any; usedUpsertFallback?: boolean }> => {
+    const res = await callSupabaseRelay<{ ok: boolean; data?: any; error?: any }>('/api/supabase/write', {
+      method: 'POST',
+      timeoutMs: options?.timeoutMs ?? SUPABASE_WRITE_TIMEOUT_MS,
+      body: {
+        table,
+        id: cleanId,
+        mode,
+        allowUpsertIfMissing: options?.allowUpsertIfMissing !== false,
+        row: initialRow,
+      },
+    });
+    if (res?.ok) {
+      return { data: res.data ?? { id: cleanId }, usedUpsertFallback: mode === 'update' };
+    }
+    return { error: res?.error || { code: 'RELAY_WRITE_FAILED', message: 'Falha ao gravar no servidor SIGRE.' } };
+  };
+
+  const { useRelay } = await ensureAuthenticatedSessionOrRelay(2500);
+  if (useRelay || !client) {
+    if (useRelay || shouldUseServerSupabaseRelay()) {
+      return await writeViaRelay();
+    }
+    return { error: { code: 'NO_CLIENT', message: 'Cliente Supabase ainda não inicializado.' } };
+  }
+
   let workingRow: Record<string, any> = { ...initialRow };
   let triedStatusFallback = false;
   let effectiveMode: 'upsert' | 'update' = mode;
@@ -1780,10 +2125,13 @@ async function executeRowWriteWithSchemaRecovery(
           effectiveMode = 'upsert';
           continue;
         }
+        if (isExpressApiAvailable() && (await ensureSigreSessionReady(1500))) {
+          return await writeViaRelay();
+        }
         return {
           error: {
             code: 'NO_ROWS_CONFIRMED',
-            message: `O servidor Supabase não devolveu o registo gravado em "${table}/${cleanId}". Verifique as políticas RLS.`,
+            message: `O servidor Supabase não devolveu o registo gravado em "${table}/${cleanId}".`,
           },
         };
       }
@@ -1800,6 +2148,10 @@ async function executeRowWriteWithSchemaRecovery(
     }
 
     const err = result.error;
+    // Se falhar por 42501/anon/JWT e existir sessão Express disponível, executa via ponte autenticada
+    if (await tryRecoverRelayForAuthError(err)) {
+      return await writeViaRelay();
+    }
     // Recuperação automática de coluna ausente (PGRST204 / 42703): move/preserva em `data` JSONB e retira da raiz
     const missingCol = extractMissingColumnName(err);
     if (missingCol === 'updated_at' && ackSelect !== 'id') {
@@ -1856,7 +2208,8 @@ export async function flushSigrePendingOutbox(): Promise<{
     return { flushed: 0, remaining: readOutbox().length, errors: [] };
   }
   const client = getSupabaseClient();
-  if (!client) {
+  const { useRelay: canUseRelayForOutbox } = await ensureAuthenticatedSessionOrRelay(2500);
+  if (!client && !canUseRelayForOutbox && !shouldUseServerSupabaseRelay()) {
     return { flushed: 0, remaining: readOutbox().length, errors: [] };
   }
   const allItems = readOutbox();
@@ -1950,8 +2303,26 @@ export async function flushSigrePendingOutbox(): Promise<{
         }
         try {
           if (item.op === 'delete') {
-            const { error } = await client.from(item.table).delete().eq('id', item.docId);
-            if (error) throw error;
+            if (canUseRelayForOutbox || shouldUseServerSupabaseRelay() || !client) {
+              const delRes = await callSupabaseRelay<{ ok: boolean; error?: any }>('/api/supabase/delete', {
+                method: 'POST',
+                body: { table: item.table, id: item.docId, recordTombstone: item.recordTombstone },
+              });
+              if (!delRes?.ok) throw delRes?.error || new Error('Falha ao eliminar no servidor.');
+            } else {
+              const { error } = await client.from(item.table).delete().eq('id', item.docId);
+              if (error) {
+                if (await tryRecoverRelayForAuthError(error)) {
+                  const delRes = await callSupabaseRelay<{ ok: boolean; error?: any }>('/api/supabase/delete', {
+                    method: 'POST',
+                    body: { table: item.table, id: item.docId, recordTombstone: item.recordTombstone },
+                  });
+                  if (!delRes?.ok) throw delRes?.error || error;
+                } else {
+                  throw error;
+                }
+              }
+            }
             clearConfirmedDocHash(item.table, item.docId);
             invalidateCachedDocRead(item.table, item.docId);
             deleteSwrRecord(item.table, item.docId);
@@ -2111,18 +2482,22 @@ if (typeof window !== 'undefined') {
     window.addEventListener('online', reopenAndFlushOutbox);
     window.addEventListener('sigre-network-reconnected', reopenAndFlushOutbox);
     window.addEventListener('sigre-supabase-ready', reopenAndFlushOutbox);
-    window.addEventListener('sigre-firebase-auth-changed', (evt: Event) => {
-      const uid = (evt as CustomEvent)?.detail?.uid;
-      if (!uid) return;
+    const reopenAuthFailuresAndFlush = () => {
       clearReadErrorBackoff();
       clearShortLivedReadCaches();
       const items = readOutbox();
       let reopened = 0;
       const next = items.map((item) => {
         const errText = String(item.lastError || '').toLowerCase();
-        if (item.failed && (errText.includes('42501') || errText.includes('permission denied') || errText.includes('anon'))) {
+        if (
+          item.failed &&
+          (errText.includes('42501') ||
+            errText.includes('permission denied') ||
+            errText.includes('anon') ||
+            errText.includes('auth_required'))
+        ) {
           reopened++;
-          return { ...item, failed: false };
+          return { ...item, failed: false, attempts: 0 };
         }
         return item;
       });
@@ -2133,6 +2508,12 @@ if (typeof window !== 'undefined') {
         outboxRetryDelayMs = 1_000;
         void flushSigrePendingOutbox();
       }
+    };
+    window.addEventListener('sigre-auth-session-ready', reopenAuthFailuresAndFlush);
+    window.addEventListener('sigre-firebase-auth-changed', (evt: Event) => {
+      const uid = (evt as CustomEvent)?.detail?.uid;
+      if (!uid) return;
+      reopenAuthFailuresAndFlush();
     });
     if (navigator.onLine !== false && readOutbox().length > 0) {
       setTimeout(() => {
@@ -2268,7 +2649,7 @@ export async function supabaseSetDocDetailed(
     };
   }
   const client = getSupabaseClient();
-  if (!client) {
+  if (!client && !shouldUseServerSupabaseRelay() && !isExpressApiAvailable()) {
     console.warn('[SIGRE Sync] Ligação ao servidor central ainda não inicializada.');
     return {
       ok: false,
@@ -2299,6 +2680,14 @@ export async function supabaseSetDocDetailed(
       offline: true,
       data: queuedRecord,
       error: 'Guardado na Caderneta Offline — será enviado automaticamente assim que a ligação voltar.',
+    };
+  }
+
+  if (!(await ensureSupabaseAuthBeforeWrite(table))) {
+    return {
+      ok: false,
+      code: 'AUTH_REQUIRED',
+      error: MISSING_FIREBASE_AUTH_MSG,
     };
   }
 
@@ -2452,7 +2841,7 @@ export async function supabaseUpdateDoc<T = any>(
     return { ok: false, error: 'Não foi possível identificar o registo para actualização.', code: 'INVALID_ID' };
   }
   const client = getSupabaseClient();
-  if (!client) {
+  if (!client && !shouldUseServerSupabaseRelay() && !isExpressApiAvailable()) {
     console.warn('[SIGRE Sync] Cliente de sincronização remota ainda não inicializado.');
     return {
       ok: false,
@@ -2472,6 +2861,14 @@ export async function supabaseUpdateDoc<T = any>(
       offline: true,
       data: queuedRecord as T,
       error: 'Sem internet — guardando assim que a ligação voltar',
+    };
+  }
+
+  if (!(await ensureSupabaseAuthBeforeWrite(table))) {
+    return {
+      ok: false,
+      code: 'AUTH_REQUIRED',
+      error: MISSING_FIREBASE_AUTH_MSG,
     };
   }
 
@@ -2645,7 +3042,7 @@ export async function supabaseDeleteConfirmed(
     return { ok: false, error: `ID inválido para eliminação em "${table}".`, code: 'INVALID_ID' };
   }
   const client = getSupabaseClient();
-  if (!client) {
+  if (!client && !shouldUseServerSupabaseRelay() && !isExpressApiAvailable()) {
     console.warn('[SIGRE Sync] Cliente de sincronização indisponível para eliminação.');
     return {
       ok: false,
@@ -2660,49 +3057,100 @@ export async function supabaseDeleteConfirmed(
     return { ok: true, queued: true, offline: true, error: 'Sem internet — guardando assim que a ligação voltar' };
   }
 
+  if (!(await ensureSupabaseAuthBeforeWrite(table))) {
+    return {
+      ok: false,
+      code: 'AUTH_REQUIRED',
+      error: MISSING_FIREBASE_AUTH_MSG,
+    };
+  }
+
+  const finishSuccessfulDelete = (skipClientTombstone: boolean) => {
+    clearConfirmedDocHash(table, cleanId);
+    if (!skipClientTombstone && client && options?.recordTombstone !== false && table !== 'tombstones') {
+      const normId = cleanId.toLowerCase().replace(/[^a-z0-9._:-]/g, '_');
+      const tombKey = `${colName}::${normId}`;
+      const tombId = `${table}__${normId}`.slice(0, 120);
+      const nowIso = new Date().toISOString();
+      const nowMs = Date.now();
+      void Promise.resolve(
+        client.from('tombstones').upsert(
+          buildSupabaseRow('tombstones', tombId, {
+            id: tombId,
+            key: tombKey,
+            col: colName,
+            table,
+            entityId: cleanId,
+            deletedAt: nowIso,
+            updatedAt: nowIso,
+            _updatedAt: nowMs,
+          }),
+          { onConflict: 'id' }
+        )
+      ).catch(() => {});
+    }
+    invalidateBadgeCountsCache();
+    invalidateCachedDocRead(table, cleanId);
+    invalidateEmailLookupCache(table);
+    deleteSwrRecord(table, cleanId);
+    markSyncReceiptAfterWrite(table, { docId: cleanId });
+    publishSigreRealtimeDelta({
+      table,
+      eventType: 'DELETE',
+      oldRow: { id: cleanId },
+    });
+    return { ok: true } as const;
+  };
+
   let lastError: any = null;
   for (let attempt = 0; attempt <= RETRY_BACKOFF_MS.length; attempt++) {
     try {
+      const { useRelay } = await ensureAuthenticatedSessionOrRelay(2500);
+      if (useRelay || shouldUseServerSupabaseRelay() || !client) {
+        const relayRes = await callSupabaseRelay<{ ok: boolean; error?: any }>('/api/supabase/delete', {
+          method: 'POST',
+          timeoutMs: SUPABASE_WRITE_TIMEOUT_MS,
+          body: {
+            table,
+            id: cleanId,
+            colName,
+            recordTombstone: options?.recordTombstone !== false,
+          },
+        });
+        if (relayRes?.ok) {
+          return finishSuccessfulDelete(true);
+        }
+        lastError = relayRes?.error || { message: 'Falha ao eliminar no servidor.' };
+        if (isTransientNetworkError(lastError) && attempt < RETRY_BACKOFF_MS.length) {
+          await new Promise((r) => setTimeout(r, RETRY_BACKOFF_MS[attempt]));
+          continue;
+        }
+        break;
+      }
+
       const { error } = await withSupabaseWriteTimeout(
         client.from(table).delete().eq('id', cleanId),
         SUPABASE_WRITE_TIMEOUT_MS
       );
       if (!error) {
-        clearConfirmedDocHash(table, cleanId);
-        if (options?.recordTombstone !== false && table !== 'tombstones') {
-          const normId = cleanId.toLowerCase().replace(/[^a-z0-9._:-]/g, '_');
-          const tombKey = `${colName}::${normId}`;
-          const tombId = `${table}__${normId}`.slice(0, 120);
-          const nowIso = new Date().toISOString();
-          const nowMs = Date.now();
-          // Tombstone best-effort em segundo plano para resposta imediata ao utilizador
-          void Promise.resolve(
-            client.from('tombstones').upsert(
-              buildSupabaseRow('tombstones', tombId, {
-                id: tombId,
-                key: tombKey,
-                col: colName,
-                table,
-                entityId: cleanId,
-                deletedAt: nowIso,
-                updatedAt: nowIso,
-                _updatedAt: nowMs,
-              }),
-              { onConflict: 'id' }
-            )
-          ).catch(() => {});
-        }
-        invalidateBadgeCountsCache();
-        invalidateCachedDocRead(table, cleanId);
-        invalidateEmailLookupCache(table);
-        deleteSwrRecord(table, cleanId);
-        markSyncReceiptAfterWrite(table, { docId: cleanId });
-        publishSigreRealtimeDelta({
-          table,
-          eventType: 'DELETE',
-          oldRow: { id: cleanId },
+        return finishSuccessfulDelete(false);
+      }
+      if (await tryRecoverRelayForAuthError(error)) {
+        const relayRes = await callSupabaseRelay<{ ok: boolean; error?: any }>('/api/supabase/delete', {
+          method: 'POST',
+          timeoutMs: SUPABASE_WRITE_TIMEOUT_MS,
+          body: {
+            table,
+            id: cleanId,
+            colName,
+            recordTombstone: options?.recordTombstone !== false,
+          },
         });
-        return { ok: true };
+        if (relayRes?.ok) {
+          return finishSuccessfulDelete(true);
+        }
+        lastError = relayRes?.error || error;
+        break;
       }
       lastError = error;
       if (isTransientNetworkError(error) && attempt < RETRY_BACKOFF_MS.length) {
@@ -2721,12 +3169,20 @@ export async function supabaseDeleteConfirmed(
   }
 
   const fmt = formatSupabaseError(lastError, table);
-  console.error(`[Supabase] Falha ao remover em ${table}/${cleanId}:`, {
-    code: fmt.code,
-    message: fmt.message,
-    details: fmt.details,
-    hint: fmt.hint,
-  });
+  if (fmt.code === '42501') {
+    console.warn(`[Supabase] Remoção recusada pelas permissões/RLS em ${table}/${cleanId}:`, {
+      code: fmt.code,
+      message: fmt.message,
+      details: fmt.details,
+    });
+  } else {
+    console.error(`[Supabase] Falha ao remover em ${table}/${cleanId}:`, {
+      code: fmt.code,
+      message: fmt.message,
+      details: fmt.details,
+      hint: fmt.hint,
+    });
+  }
 
   if (isTransientNetworkError(lastError) && table !== 'tombstones') {
     enqueueOutbox({ op: 'delete', table, docId: cleanId, recordTombstone: options?.recordTombstone });
@@ -2775,7 +3231,7 @@ export async function supabaseBatchUpsertDetailed(
 ): Promise<BatchUpsertDetailedResult> {
   const client = getSupabaseClient();
   const table = resolveSupabaseTable(colName);
-  if (!client) {
+  if (!client && !shouldUseServerSupabaseRelay() && !isExpressApiAvailable()) {
     return {
       table,
       attemptedCount: 0,
@@ -2812,6 +3268,17 @@ export async function supabaseBatchUpsertDetailed(
       errors: [],
     };
   }
+  if (!(await ensureSupabaseAuthBeforeWrite(table))) {
+    return {
+      table,
+      attemptedCount: allUniqueEntries.length,
+      upsertedCount: 0,
+      batches: 0,
+      failedBatches: 1,
+      confirmedCount: null,
+      errors: [MISSING_FIREBASE_AUTH_MSG],
+    };
+  }
   const chunkSize = Math.min(Math.max(options?.batchSize ?? 100, 1), 100);
   const totalBatches = Math.ceil(uniqueEntries.length / chunkSize);
   const chunks: Array<{ batchIndex: number; chunk: typeof uniqueEntries }> = [];
@@ -2824,6 +3291,7 @@ export async function supabaseBatchUpsertDetailed(
   let upsertedCount = noOpSkippedCount;
   let failedBatches = 0;
   let completedBatches = 0;
+  let lastConfirmedCountFromRelay: number | null = null;
   const errors: string[] = [];
 
   await runWithConcurrencyLimit(chunks, 3, async ({ batchIndex, chunk }) => {
@@ -2832,12 +3300,66 @@ export async function supabaseBatchUpsertDetailed(
     let batchErrorObj: any = null;
     for (let attempt = 0; attempt <= RETRY_BACKOFF_MS.length; attempt++) {
       try {
+        const { useRelay } = await ensureAuthenticatedSessionOrRelay(2500);
+        if (useRelay || shouldUseServerSupabaseRelay() || !client) {
+          const relayRes = await callSupabaseRelay<{ ok: boolean; count?: number; confirmedCount?: number | null; error?: any }>(
+            '/api/supabase/batch-upsert',
+            {
+              method: 'POST',
+              timeoutMs: SUPABASE_BATCH_TIMEOUT_MS,
+              body: {
+                table,
+                rows,
+                onConflict: 'id',
+                confirmCount: options?.confirmCount === true && batchIndex === totalBatches,
+              },
+            }
+          );
+          if (relayRes?.ok) {
+            if (typeof relayRes.confirmedCount === 'number') {
+              lastConfirmedCountFromRelay = relayRes.confirmedCount;
+            }
+            batchErrorObj = null;
+            break;
+          }
+          batchErrorObj = relayRes?.error || { message: 'Falha no envio em lote.' };
+          if (isTransientNetworkError(batchErrorObj) && attempt < RETRY_BACKOFF_MS.length) {
+            await new Promise((r) => setTimeout(r, RETRY_BACKOFF_MS[attempt]));
+            continue;
+          }
+          break;
+        }
+
         const { error } = await withSupabaseWriteTimeout(
           client.from(table).upsert(rows, { onConflict: 'id' }),
           SUPABASE_BATCH_TIMEOUT_MS
         );
         if (!error) {
           batchErrorObj = null;
+          break;
+        }
+        if (await tryRecoverRelayForAuthError(error)) {
+          const relayRes = await callSupabaseRelay<{ ok: boolean; confirmedCount?: number | null; error?: any }>(
+            '/api/supabase/batch-upsert',
+            {
+              method: 'POST',
+              timeoutMs: SUPABASE_BATCH_TIMEOUT_MS,
+              body: {
+                table,
+                rows,
+                onConflict: 'id',
+                confirmCount: options?.confirmCount === true && batchIndex === totalBatches,
+              },
+            }
+          );
+          if (relayRes?.ok) {
+            if (typeof relayRes.confirmedCount === 'number') {
+              lastConfirmedCountFromRelay = relayRes.confirmedCount;
+            }
+            batchErrorObj = null;
+            break;
+          }
+          batchErrorObj = relayRes?.error || error;
           break;
         }
         const missingCol = extractMissingColumnName(error);
@@ -2871,12 +3393,20 @@ export async function supabaseBatchUpsertDetailed(
       const fmt = formatSupabaseError(batchErrorObj, table);
       failedBatches += 1;
       errors.push(`${fmt.formatted} (lote ${batchIndex}/${totalBatches})`);
-      console.error(`[Supabase] Erro batch upsert em ${table} (${batchIndex}/${totalBatches}):`, {
-        code: fmt.code,
-        message: fmt.message,
-        details: fmt.details,
-        hint: fmt.hint,
-      });
+      if (fmt.code === '42501') {
+        console.warn(`[Supabase] Lote recusado pelas permissões/RLS em ${table} (${batchIndex}/${totalBatches}):`, {
+          code: fmt.code,
+          message: fmt.message,
+          details: fmt.details,
+        });
+      } else {
+        console.error(`[Supabase] Erro batch upsert em ${table} (${batchIndex}/${totalBatches}):`, {
+          code: fmt.code,
+          message: fmt.message,
+          details: fmt.details,
+          hint: fmt.hint,
+        });
+      }
     } else {
       upsertedCount += rows.length;
     }
@@ -2893,12 +3423,17 @@ export async function supabaseBatchUpsertDetailed(
     });
   }
 
-  let confirmedCount: number | null = null;
-  if (options?.confirmCount === true) {
+  let confirmedCount: number | null = lastConfirmedCountFromRelay;
+  if (options?.confirmCount === true && confirmedCount === null) {
     try {
-      const { count, error } = await client.from(table).select('id', { count: 'exact', head: true });
-      if (!error && typeof count === 'number') {
-        confirmedCount = count;
+      if (shouldUseServerSupabaseRelay() || !client) {
+        const cnt = await supabaseFetchCollectionCount(colName, undefined, { returnNegativeOnError: true });
+        if (cnt >= 0) confirmedCount = cnt;
+      } else {
+        const { count, error } = await client.from(table).select('id', { count: 'exact', head: true });
+        if (!error && typeof count === 'number') {
+          confirmedCount = count;
+        }
       }
     } catch {
       confirmedCount = null;
@@ -3029,9 +3564,27 @@ export async function supabaseDeleteAllFiltered(
   filters?: SupabaseFilter[]
 ): Promise<Array<{ id: string; data: any }>> {
   const client = getSupabaseClient();
-  if (!client) return [];
+  if (!client && !shouldUseServerSupabaseRelay() && !isExpressApiAvailable()) return [];
   const table = resolveSupabaseTable(colName);
+  if (!(await ensureSupabaseAuthBeforeWrite(table))) {
+    return [];
+  }
   try {
+    const { useRelay } = await ensureAuthenticatedSessionOrRelay(2500);
+    if (useRelay || shouldUseServerSupabaseRelay() || !client) {
+      const res = await callSupabaseRelay<{ ok: boolean; deletedRows?: Array<{ id: string; data: any }> }>(
+        '/api/supabase/delete',
+        {
+          method: 'POST',
+          body: { table, filters: filters || [] },
+        }
+      );
+      if (res?.ok) {
+        invalidateSwrTable(table);
+        return (res.deletedRows || []).map((r: any) => ({ id: r.id, data: extractSupabaseRecord(r) }));
+      }
+      return [];
+    }
     let q = client.from(table).select('id,data').limit(500);
     if (filters && filters.length > 0) {
       for (const f of filters) {
@@ -3039,7 +3592,23 @@ export async function supabaseDeleteAllFiltered(
       }
     }
     const { data, error } = await q;
-    if (error || !data || data.length === 0) return [];
+    if (error) {
+      if (await tryRecoverRelayForAuthError(error)) {
+        const res = await callSupabaseRelay<{ ok: boolean; deletedRows?: Array<{ id: string; data: any }> }>(
+          '/api/supabase/delete',
+          {
+            method: 'POST',
+            body: { table, filters: filters || [] },
+          }
+        );
+        if (res?.ok) {
+          invalidateSwrTable(table);
+          return (res.deletedRows || []).map((r: any) => ({ id: r.id, data: extractSupabaseRecord(r) }));
+        }
+      }
+      return [];
+    }
+    if (!data || data.length === 0) return [];
     const ids = data.map((r: any) => r.id).filter(Boolean);
     if (ids.length > 0) {
       await client.from(table).delete().in('id', ids);
@@ -3071,6 +3640,9 @@ function getReadBackoffMs(error: any): number {
     msg.includes('infinite recursion')
   ) {
     return 30 * 60_000;
+  }
+  if (code === 'AUTH_REQUIRED') {
+    return 2_000;
   }
   if (
     code === '42501' ||
@@ -3108,7 +3680,7 @@ export async function supabaseFetchCollectionCount(
 ): Promise<number> {
   const errSentinel = options?.returnNegativeOnError ? -1 : 0;
   const client = getSupabaseClient();
-  if (!client || isBrowserOffline()) return errSentinel;
+  if (isBrowserOffline() || (!client && !shouldUseServerSupabaseRelay() && !isExpressApiAvailable())) return errSentinel;
   const table = resolveSupabaseTable(colName);
   const backoffKey = `count::${table}`;
   if (isReadBackedOff(backoffKey)) return errSentinel;
@@ -3121,6 +3693,29 @@ export async function supabaseFetchCollectionCount(
 
   return dedupeInFlight(dedupeKey, async () => {
     try {
+      const fetchCountViaRelay = async (): Promise<number> => {
+        const res = await callSupabaseRelay<{ ok: boolean; count?: number; error?: any }>('/api/supabase/query', {
+          method: 'POST',
+          body: { op: 'count', table, filters, estimated: Boolean(options?.estimated) },
+        });
+        if (!res?.ok || typeof res.count !== 'number') {
+          if (res?.error) markReadBackoff(backoffKey, res.error);
+          return errSentinel;
+        }
+        readErrorBackoffUntil.delete(backoffKey);
+        return res.count >= 0 ? res.count : errSentinel;
+      };
+
+      const { useRelay, authenticated } = await ensureAuthenticatedSessionOrRelay(2500);
+      if (useRelay || shouldUseServerSupabaseRelay()) {
+        return await fetchCountViaRelay();
+      }
+      if (!client) return errSentinel;
+      if (!authenticated && isSupabaseFirebaseJwtEnabled()) {
+        markReadBackoff(backoffKey, { code: 'AUTH_REQUIRED' });
+        return errSentinel;
+      }
+
       let q = client.from(table).select('id', { count: countMode, head: true });
       if (filters && filters.length > 0) {
         for (const f of filters) {
@@ -3129,6 +3724,9 @@ export async function supabaseFetchCollectionCount(
       }
       const { count, error } = await withSupabaseWriteTimeout(q, SUPABASE_READ_TIMEOUT_MS);
       if (error || count === null || count === undefined) {
+        if (error && (await tryRecoverRelayForAuthError(error))) {
+          return await fetchCountViaRelay();
+        }
         if (error) markReadBackoff(backoffKey, error);
         return errSentinel;
       }
@@ -3148,7 +3746,7 @@ export async function supabaseFetchCollectionPage<T = any>(
   options?: SupabasePageOptions
 ): Promise<SupabasePageResult<T>> {
   const client = getSupabaseClient();
-  if (!client) {
+  if (!client && !shouldUseServerSupabaseRelay() && !isExpressApiAvailable()) {
     return { items: [], lastDoc: null, hasMore: false, ok: false, quotaExhausted: false };
   }
   const table = resolveSupabaseTable(colName);
@@ -3163,7 +3761,51 @@ export async function supabaseFetchCollectionPage<T = any>(
 
   const execPage = async (): Promise<SupabasePageResult<T>> => {
     const startedAt = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    const fetchPageViaRelay = async (): Promise<SupabasePageResult<T>> => {
+      const res = await callSupabaseRelay<{ ok: boolean; data?: any[]; error?: any }>('/api/supabase/query', {
+        method: 'POST',
+        body: {
+          op: 'page',
+          table,
+          select: selectCols,
+          orderCol,
+          ascending,
+          offset,
+          limit: pageSize + 1,
+          filters: options?.filters,
+          searchField: options?.searchField,
+          searchQuery: options?.searchQuery?.trim() || undefined,
+        },
+      });
+      if (!res?.ok || !Array.isArray(res.data)) {
+        return { items: [], lastDoc: null, hasMore: false, ok: false, quotaExhausted: false };
+      }
+      const rows = res.data;
+      const elapsed = (typeof performance !== 'undefined' ? performance.now() : Date.now()) - startedAt;
+      trackSupabaseQuery(`page:${table}`, elapsed, estimateBytes(rows));
+      const hasMore = rows.length > pageSize;
+      const sliced = hasMore ? rows.slice(0, pageSize) : rows;
+      const rawItems = sliced.map((r) => extractSupabaseRecord<T>(r)).filter(Boolean) as T[];
+      const items = options?.lightweight !== false ? rawItems.map((it) => stripHeavyFieldsForList(it)) : rawItems;
+      return {
+        items,
+        lastDoc: hasMore ? { __supabaseOffset: offset + pageSize } : null,
+        hasMore,
+        ok: true,
+        quotaExhausted: false,
+      };
+    };
+
     try {
+      const { useRelay, authenticated } = await ensureAuthenticatedSessionOrRelay(2500);
+      if (useRelay || shouldUseServerSupabaseRelay()) {
+        return await fetchPageViaRelay();
+      }
+      if (!client) return { items: [], lastDoc: null, hasMore: false, ok: false, quotaExhausted: false };
+      if (!authenticated && isSupabaseFirebaseJwtEnabled()) {
+        return { items: [], lastDoc: null, hasMore: false, ok: false, quotaExhausted: false };
+      }
+
       let q = client.from(table).select(selectCols);
       if (options?.signal) {
         q = (q as any).abortSignal(options.signal);
@@ -3186,6 +3828,9 @@ export async function supabaseFetchCollectionPage<T = any>(
       if (error) {
         if (options?.signal?.aborted) {
           return { items: [], lastDoc: null, hasMore: false, ok: false, quotaExhausted: false };
+        }
+        if (await tryRecoverRelayForAuthError(error)) {
+          return await fetchPageViaRelay();
         }
         logSyncWarn(`[Supabase] Erro ao listar ${table}:`, error.message);
         return { items: [], lastDoc: null, hasMore: false, ok: false, quotaExhausted: false };
@@ -3244,9 +3889,15 @@ export interface FetchAllRowsOptions<T = any> {
 export async function fetchAllRowsWithStatus<T = any>(
   colNameOrTable: string,
   options?: FetchAllRowsOptions<T>
-): Promise<{ ok: boolean; items: T[] }> {
+): Promise<{ ok: boolean; items: T[]; error?: { code?: string; message?: string } }> {
   const client = getSupabaseClient();
-  if (!client) return { ok: false, items: [] };
+  if (!client && !shouldUseServerSupabaseRelay() && !isExpressApiAvailable()) {
+    return {
+      ok: false,
+      items: [],
+      error: { code: 'NO_CLIENT', message: 'Cliente Supabase ainda não inicializado.' },
+    };
+  }
   const table = resolveSupabaseTable(colNameOrTable);
   const pageSize = Math.min(Math.max(options?.pageSize ?? 1000, 1), 1000);
   const maxItems =
@@ -3264,7 +3915,7 @@ export async function fetchAllRowsWithStatus<T = any>(
       ? Math.min(Math.max(options.firstChunkSize ?? 80, 20), pageSize)
       : null;
 
-  const execFetchAll = async (): Promise<{ ok: boolean; items: T[] }> => {
+  const execFetchAll = async (): Promise<{ ok: boolean; items: T[]; error?: { code?: string; message?: string } }> => {
     const queryStartedWall = Date.now();
     const queryStartedPerf = typeof performance !== 'undefined' ? performance.now() : queryStartedWall;
     const seenIds = new Set<string>();
@@ -3272,10 +3923,21 @@ export async function fetchAllRowsWithStatus<T = any>(
     let from = 0;
     let chunkIndex = 0;
     let hadError = false;
+    let lastErr: { code?: string; message?: string } | undefined;
 
     let activeSelectCols = selectCols;
     let activeOrderCol = orderCol;
     let retriedWithoutUpdatedAt = false;
+    const authCheck = await ensureAuthenticatedSessionOrRelay(2500);
+    let useRelay = authCheck.useRelay;
+
+    if (!useRelay && !authCheck.authenticated && isSupabaseFirebaseJwtEnabled()) {
+      return {
+        ok: false,
+        items: [],
+        error: { code: 'AUTH_REQUIRED', message: MISSING_FIREBASE_AUTH_MSG },
+      };
+    }
 
     try {
       while (allItems.length < maxItems) {
@@ -3288,22 +3950,50 @@ export async function fetchAllRowsWithStatus<T = any>(
         const batchLen = Math.min(targetBatch, remaining);
         const to = from + batchLen - 1;
 
-        let q = client.from(table).select(activeSelectCols);
-        if (options?.signal) {
-          q = (q as any).abortSignal(options.signal);
-        }
-        if (options?.filters && options.filters.length > 0) {
-          for (const f of options.filters) {
-            q = applySupabaseFilter(q, table, f);
+        let data: any[] | null = null;
+        let error: any = null;
+
+        if (useRelay || !client) {
+          const res = await callSupabaseRelay<{ ok: boolean; data?: any[]; error?: any }>('/api/supabase/query', {
+            method: 'POST',
+            body: {
+              op: 'list',
+              table,
+              select: activeSelectCols,
+              orderCol: activeOrderCol,
+              ascending,
+              from,
+              to,
+              filters: options?.filters,
+            },
+          });
+          data = res?.ok && Array.isArray(res.data) ? res.data : null;
+          error = res?.ok ? null : res?.error || { message: 'Falha ao listar via servidor.' };
+        } else {
+          let q = client.from(table).select(activeSelectCols);
+          if (options?.signal) {
+            q = (q as any).abortSignal(options.signal);
+          }
+          if (options?.filters && options.filters.length > 0) {
+            for (const f of options.filters) {
+              q = applySupabaseFilter(q, table, f);
+            }
+          }
+          q = q.order(activeOrderCol, { ascending });
+          if (activeOrderCol !== 'id') {
+            q = q.order('id', { ascending: true });
+          }
+          q = q.range(from, to);
+
+          const res = await withSupabaseWriteTimeout(q, SUPABASE_READ_TIMEOUT_MS);
+          data = Array.isArray(res.data) ? res.data : null;
+          error = res.error;
+          if (error && (await tryRecoverRelayForAuthError(error))) {
+            useRelay = true;
+            continue;
           }
         }
-        q = q.order(activeOrderCol, { ascending });
-        if (activeOrderCol !== 'id') {
-          q = q.order('id', { ascending: true });
-        }
-        q = q.range(from, to);
 
-        const { data, error } = await withSupabaseWriteTimeout(q, SUPABASE_READ_TIMEOUT_MS);
         if (error || !Array.isArray(data)) {
           const errCode = String((error as any)?.code || '');
           const errMsg = String((error as any)?.message || '');
@@ -3320,6 +4010,10 @@ export async function fetchAllRowsWithStatus<T = any>(
             continue;
           }
           hadError = true;
+          lastErr = {
+            code: errCode || (error as any)?.status?.toString?.() || undefined,
+            message: errMsg || 'Resposta inválida do Supabase.',
+          };
           if (error && !options?.signal?.aborted) {
             logSyncWarn(`[Supabase] Falha na paginação de ${table} (${from}-${to}):`, error.message);
           }
@@ -3357,8 +4051,12 @@ export async function fetchAllRowsWithStatus<T = any>(
         }
         from += data.length;
       }
-    } catch (err) {
+    } catch (err: any) {
       hadError = true;
+      lastErr = {
+        code: err?.code ? String(err.code) : undefined,
+        message: err?.message ? String(err.message) : 'Erro de rede ao consultar Supabase.',
+      };
       if (!options?.signal?.aborted) {
         logSyncWarn(`[Supabase] Erro ao paginar ${table}:`, err);
       }
@@ -3367,7 +4065,7 @@ export async function fetchAllRowsWithStatus<T = any>(
     const elapsed = (typeof performance !== 'undefined' ? performance.now() : Date.now()) - queryStartedPerf;
     trackSupabaseQuery(`fetchAll:${table}`, elapsed, estimateBytes(allItems));
     const ok = !hadError;
-    return { ok, items: allItems };
+    return ok ? { ok, items: allItems } : { ok, items: allItems, error: lastErr };
   };
 
   if (options?.signal || options?.onFirstChunk) {
@@ -3640,7 +4338,7 @@ export async function fetchIncrementalRowsSince<T = any>(
   const client = getSupabaseClient();
   const table = resolveSupabaseTable(colName);
   const parsedSinceMs = sinceIso ? Date.parse(sinceIso) : Number.NaN;
-  if (!client || isBrowserOffline() || !sinceIso || !Number.isFinite(parsedSinceMs)) {
+  if ((!client && !shouldUseServerSupabaseRelay()) || isBrowserOffline() || !sinceIso || !Number.isFinite(parsedSinceMs)) {
     return { ok: false, items: [], maxUpdatedAtIso: sinceIso || '' };
   }
   const backoffKey = `delta::${table}`;
@@ -3658,26 +4356,65 @@ export async function fetchIncrementalRowsSince<T = any>(
   return dedupeInFlight(dedupeKey, async () => {
     try {
       const useLightProjection = LIGHTWEIGHT_LIST_TABLES.has(table);
-      let q = client
-        .from(table)
-        .select('id, data, updated_at')
-        .gt('updated_at', normalizedSinceIso)
-        .order('updated_at', { ascending: true })
-        .limit(limit);
-      if (options?.filters && options.filters.length > 0) {
-        for (const f of options.filters) {
-          q = applySupabaseFilter(q, table, f);
+      let rowsData: any[] | null = null;
+      let errObj: any = null;
+
+      const { useRelay, authenticated } = await ensureAuthenticatedSessionOrRelay(2500);
+      if (!useRelay && !authenticated && isSupabaseFirebaseJwtEnabled()) {
+        return { ok: false, items: [], maxUpdatedAtIso: normalizedSinceIso };
+      }
+      if (useRelay || !client) {
+        const res = await callSupabaseRelay<{ ok: boolean; data?: any[]; error?: any }>('/api/supabase/query', {
+          method: 'POST',
+          body: {
+            op: 'delta',
+            table,
+            sinceIso: normalizedSinceIso,
+            limit,
+            filters: options?.filters,
+          },
+        });
+        rowsData = res?.ok && Array.isArray(res.data) ? res.data : null;
+        errObj = res?.ok ? null : res?.error;
+      } else {
+        let q = client
+          .from(table)
+          .select('id, data, updated_at')
+          .gt('updated_at', normalizedSinceIso)
+          .order('updated_at', { ascending: true })
+          .limit(limit);
+        if (options?.filters && options.filters.length > 0) {
+          for (const f of options.filters) {
+            q = applySupabaseFilter(q, table, f);
+          }
+        }
+        const { data, error } = await withSupabaseWriteTimeout(q, SUPABASE_READ_TIMEOUT_MS);
+        rowsData = Array.isArray(data) ? data : null;
+        errObj = error;
+        if (error && (await tryRecoverRelayForAuthError(error))) {
+          const res = await callSupabaseRelay<{ ok: boolean; data?: any[]; error?: any }>('/api/supabase/query', {
+            method: 'POST',
+            body: {
+              op: 'delta',
+              table,
+              sinceIso: normalizedSinceIso,
+              limit,
+              filters: options?.filters,
+            },
+          });
+          rowsData = res?.ok && Array.isArray(res.data) ? res.data : null;
+          errObj = res?.ok ? null : res?.error;
         }
       }
-      const { data, error } = await withSupabaseWriteTimeout(q, SUPABASE_READ_TIMEOUT_MS);
-      if (error || !Array.isArray(data)) {
-        if (error) markReadBackoff(backoffKey, error);
+
+      if (errObj || !Array.isArray(rowsData)) {
+        if (errObj) markReadBackoff(backoffKey, errObj);
         return { ok: false, items: [], maxUpdatedAtIso: normalizedSinceIso };
       }
       readErrorBackoffUntil.delete(backoffKey);
       let maxIso = normalizedSinceIso;
       const items: T[] = [];
-      for (const row of data) {
+      for (const row of rowsData) {
         if (row?.updated_at && String(row.updated_at) > maxIso) {
           maxIso = String(row.updated_at);
         }
@@ -3934,10 +4671,38 @@ export function supabaseSubscribeCollection<T = any>(
         return;
       }
 
+      const authActive = hasActiveSupabaseAuthSession();
+      const jwtEnforced = isSupabaseFirebaseJwtEnabled();
+      if (!authActive && jwtEnforced && currentItems.length > 0 && fetchRes.items.length === 0) {
+        logSyncWarn(`[Supabase] Leitura vazia sem sessão Firebase activa em ${table} — preservando ${currentItems.length} registos locais.`);
+        return;
+      }
+
       hasAuthoritativeNetworkData = true;
       const normalizedRemote = useLightProjection ? fetchRes.items.map(normalizeForList) : fetchRes.items;
       const dirtyGuarded = guardIncomingListWithDirtyBuffer(table, normalizedRemote as any[]) as T[];
-      currentItems = applyPendingOutboxOverlayToList(table, dirtyGuarded, options?.filters);
+      const overlaidRemote = applyPendingOutboxOverlayToList(table, dirtyGuarded, options?.filters);
+      const isSuspiciousShrink =
+        currentItems.length > 0 &&
+        overlaidRemote.length < currentItems.length &&
+        ((!authActive && jwtEnforced) || Boolean(maxItems && fetchRes.items.length >= maxItems));
+      if (isSuspiciousShrink) {
+        // Mescla não-destrutiva: mantém os registos locais existentes e actualiza apenas os que vieram do servidor
+        const mergedById = new Map<string, T>();
+        for (const existing of currentItems) {
+          const eid = String((existing as any)?.id || '').trim();
+          if (eid) mergedById.set(eid, existing);
+        }
+        for (const incoming of overlaidRemote) {
+          const iid = String((incoming as any)?.id || '').trim();
+          if (!iid) continue;
+          const prev = mergedById.get(iid);
+          mergedById.set(iid, prev ? ({ ...(prev as any), ...(incoming as any) } as T) : incoming);
+        }
+        currentItems = Array.from(mergedById.values());
+      } else {
+        currentItems = overlaidRemote;
+      }
       updateMaxUpdatedIso(currentItems as any[]);
       if (pendingRealtimeDeltas.length > 0) {
         const queued = pendingRealtimeDeltas;
@@ -3950,7 +4715,7 @@ export function supabaseSubscribeCollection<T = any>(
       if (currentItems.length > 0) {
         void setSwrCache(table, swrKey, currentItems);
         commitReceiptFromCurrent();
-      } else if (hasActiveSupabaseAuthSession()) {
+      } else if (authActive) {
         commitReceiptFromCurrent();
       }
     } catch (err) {
@@ -4387,8 +5152,11 @@ export function markRpcUnavailable(rpcName: string): void {
 }
 
 export async function supabaseIncrementDashboardStats(deltas: Record<string, number>): Promise<void> {
+  await ensureRelaySessionIfExpress(2000);
   const client = getSupabaseClient();
-  if (!client || TRIGGER_SCHEMA_MISMATCH_TABLES.has('stats')) return;
+  const relayMode = shouldUseServerSupabaseRelay();
+  if ((!client && !relayMode) || TRIGGER_SCHEMA_MISMATCH_TABLES.has('stats')) return;
+  if (!relayMode && isSupabaseFirebaseJwtEnabled() && !hasActiveSupabaseAuthSession()) return;
   try {
     const cleanDeltas: Record<string, number> = {};
     for (const [k, v] of Object.entries(deltas)) {
@@ -4400,7 +5168,7 @@ export async function supabaseIncrementDashboardStats(deltas: Record<string, num
 
     let shouldFallback = isRpcMarkedUnavailable('sigre_increment_dashboard_stats');
     if (!shouldFallback) {
-      const { error } = await client.rpc('sigre_increment_dashboard_stats', { deltas: cleanDeltas });
+      const { error } = await executeSupabaseRpc('sigre_increment_dashboard_stats', { deltas: cleanDeltas });
       if (error) {
         if (isUpdatedAtMsTriggerError(error)) {
           TRIGGER_SCHEMA_MISMATCH_TABLES.add('stats');
@@ -4410,14 +5178,12 @@ export async function supabaseIncrementDashboardStats(deltas: Record<string, num
           markRpcUnavailable('sigre_increment_dashboard_stats');
           shouldFallback = true;
         } else {
-          // 42501 / ACESSO_NEGADO (não-DME) ou erro transitório: não insistir com escrita directa
           return;
         }
       }
     }
 
     if (shouldFallback) {
-      // Fallback read-modify-write apenas quando a RPC realmente não existe no schema
       const current = (await supabaseGetDoc<Record<string, any>>('stats', 'dashboard')) || {};
       const next: Record<string, any> = { ...current, updatedAt: new Date().toISOString() };
       for (const [k, v] of Object.entries(cleanDeltas)) {
@@ -4464,12 +5230,12 @@ export async function supabaseFetchBadgeCounts(force: boolean = false): Promise<
   }
   if (inFlightBadgeCounts) return inFlightBadgeCounts;
   const client = getSupabaseClient();
-  if (!client) return null;
+  if (!client && !shouldUseServerSupabaseRelay() && !isExpressApiAvailable()) return null;
 
   inFlightBadgeCounts = (async () => {
     try {
       const startedAt = typeof performance !== 'undefined' ? performance.now() : Date.now();
-      const { data, error } = await client.rpc('get_sigre_badge_counts');
+      const { data, error } = await executeSupabaseRpc<any>('get_sigre_badge_counts');
       if (error) {
         if (isRpcMissingError(error)) {
           markRpcUnavailable('get_sigre_badge_counts');
@@ -4509,11 +5275,12 @@ export async function supabaseLookupByEmail(
   cleanEmail: string
 ): Promise<any[]> {
   const client = getSupabaseClient();
+  const { useRelay } = await ensureAuthenticatedSessionOrRelay(2500);
   if (!hasActiveSupabaseAuthSession()) return [];
   const safeEmail = String(cleanEmail || '')
     .trim()
     .replace(/[,()"'\\;]/g, '');
-  if (!client || !safeEmail || !safeEmail.includes('@')) return [];
+  if ((!client && !useRelay && !shouldUseServerSupabaseRelay()) || !safeEmail || !safeEmail.includes('@')) return [];
   const safeCols = emailCols.map((c) => c.replace(/[^a-zA-Z0-9_]/g, '')).filter(Boolean);
   if (safeCols.length === 0) return [];
 
@@ -4523,12 +5290,31 @@ export async function supabaseLookupByEmail(
   const dedupeKey = `email::${table}::${safeEmail.toLowerCase()}::${safeCols.join(',')}`;
   return dedupeInFlight(dedupeKey, async () => {
     try {
+      const lookupViaRelay = async (): Promise<any[]> => {
+        const res = await callSupabaseRelay<{ ok: boolean; data?: any[] }>('/api/supabase/query', {
+          method: 'POST',
+          body: { op: 'lookup_email', table, emailCols: safeCols, email: safeEmail },
+        });
+        if (!res?.ok || !Array.isArray(res.data)) return [];
+        const rows = res.data.map((r) => extractSupabaseRecord(r)).filter(Boolean);
+        setCachedEmailLookup(table, safeEmail, rows);
+        return rows;
+      };
+
+      if (useRelay || shouldUseServerSupabaseRelay() || !client) {
+        return await lookupViaRelay();
+      }
       const orExpr = safeCols.map((col) => `${col}.ilike.${safeEmail}`).join(',');
       const { data, error } = await withSupabaseWriteTimeout(
         client.from(table).select('id, data, updated_at').or(orExpr).limit(5),
         SUPABASE_READ_TIMEOUT_MS
       );
-      if (error || !Array.isArray(data)) return [];
+      if (error || !Array.isArray(data)) {
+        if (error && (await tryRecoverRelayForAuthError(error))) {
+          return await lookupViaRelay();
+        }
+        return [];
+      }
       const rows = data.map((r) => extractSupabaseRecord(r)).filter(Boolean);
       setCachedEmailLookup(table, safeEmail, rows);
       return rows;
@@ -4545,31 +5331,45 @@ export async function supabaseLookupByEmail(
 export async function supabaseFetchPublicSchoolsForSignup<T = Record<string, any>>(): Promise<T[]> {
   if (isRpcMarkedUnavailable('sigre_public_list_schools_for_signup') || isBrowserOffline()) return [];
   const client = getSupabaseClient();
-  if (!client) return [];
-  try {
-    const { data, error } = await withSupabaseWriteTimeout(
-      client.rpc('sigre_public_list_schools_for_signup'),
-      SUPABASE_READ_TIMEOUT_MS
-    );
-    if (error) {
-      if (isRpcMissingError(error)) {
+  if (client) {
+    try {
+      const { data, error } = await withSupabaseWriteTimeout(
+        client.rpc('sigre_public_list_schools_for_signup'),
+        SUPABASE_READ_TIMEOUT_MS
+      );
+      if (!error && Array.isArray(data) && data.length > 0) {
+        return data
+          .filter((row: any) => row && row.id && row.name)
+          .map((row: any) => ({
+            id: String(row.id),
+            name: String(row.name),
+            municipality: row.municipality ? String(row.municipality) : 'Quêssua',
+            codigoSige: row.codigo_sige ? String(row.codigo_sige) : undefined,
+            status: 'ativa',
+          })) as T[];
+      }
+      if (error && isRpcMissingError(error)) {
         markRpcUnavailable('sigre_public_list_schools_for_signup');
       }
-      return [];
+    } catch {
+      // fall through to Express public schools endpoint if available
     }
-    if (!Array.isArray(data)) return [];
-    return data
-      .filter((row: any) => row && row.id && row.name)
-      .map((row: any) => ({
-        id: String(row.id),
-        name: String(row.name),
-        municipality: row.municipality ? String(row.municipality) : 'Quêssua',
-        codigoSige: row.codigo_sige ? String(row.codigo_sige) : undefined,
-        status: 'ativa',
-      })) as T[];
-  } catch {
-    return [];
   }
+  if (isExpressApiAvailable()) {
+    try {
+      const res = await fetch(resolveApiUrl('/api/supabase/public-schools'), {
+        method: 'GET',
+        cache: 'no-store',
+      });
+      if (res.ok) {
+        const json = await res.json();
+        if (json?.ok && Array.isArray(json.schools)) {
+          return json.schools as T[];
+        }
+      }
+    } catch {}
+  }
+  return [];
 }
 
 export interface SigreRealtimeChangePayload {

@@ -36,9 +36,17 @@ import {
   isRetiredDuplicateOrPlaceholderSchoolId,
   resolveCanonicalSchool,
 } from './schoolMatcher';
-import { hasActiveSupabaseAuthSession, isSupabaseConfigured } from '../supabase';
-import { buildSigreAuthHeaders } from './authHeaders';
 import {
+  hasActiveSupabaseAuthSession,
+  isSupabaseConfigured,
+  isSupabaseFirebaseJwtEnabled,
+  testSupabaseConnection,
+  waitForFirebaseAuthReady,
+} from '../supabase';
+import { buildSigreAuthHeaders } from './authHeaders';
+import { ensureSigreSessionReady, exchangeFirebaseTokenForSigreSession, hasActiveSigreServerSession } from './sigreSession';
+import {
+  clearReadErrorBackoff,
   supabaseGetDoc,
   supabaseSetDoc,
   supabaseSetDocDetailed,
@@ -63,6 +71,7 @@ import {
   markEntityCloudSynced,
   wasEntityRecentlyCloudSynced,
   resolveSupabaseTable,
+  MISSING_FIREBASE_AUTH_MSG,
   type SupabaseFilter,
 } from './supabaseSync';
 import {
@@ -138,19 +147,27 @@ export interface CloudWriteResult {
   offline?: boolean;
 }
 
+let lastCloudWriteAuthErrorAt = 0;
+
 export function notifyCloudWriteError(
   collectionName: string,
   message: string,
   meta?: { code?: string; details?: string; hint?: string }
 ): void {
   if (typeof window === 'undefined') return;
+  const isAuthReq = meta?.code === 'AUTH_REQUIRED' || /sess[aã]o\s+google\/firebase/i.test(message || '');
+  if (isAuthReq) {
+    const now = Date.now();
+    if (now - lastCloudWriteAuthErrorAt < 5_000) return;
+    lastCloudWriteAuthErrorAt = now;
+  }
   try {
     window.dispatchEvent(
       new CustomEvent('sigre-cloud-write-error', {
         detail: {
           collection: collectionName,
           message: message || 'Não foi possível gravar na base de dados na nuvem. Verifique a ligação e tente novamente.',
-          code: meta?.code,
+          code: isAuthReq ? 'AUTH_REQUIRED' : meta?.code,
           details: meta?.details,
           hint: meta?.hint,
           timestamp: Date.now(),
@@ -167,6 +184,10 @@ function formatCloudWriteError(err: unknown, fallback: string): string {
   const hint = String((err as any)?.hint || '').trim();
   const lowerCode = code.toLowerCase();
   const lowerMsg = msg.toLowerCase();
+
+  if (lowerCode === 'auth_required' || /sess[aã]o\s+google\/firebase/i.test(msg)) {
+    return MISSING_FIREBASE_AUTH_MSG;
+  }
 
   if (code || msg || details || hint) {
     console.warn('[SIGRE CloudWrite] Detalhe técnico de gravação:', {
@@ -1061,27 +1082,40 @@ export async function fetchDashboardStats(): Promise<DashboardStats | null> {
     const rpcCounts = await supabaseFetchBadgeCounts();
     if (rpcCounts) {
       const nowIso = new Date().toISOString();
+      const prevStats = readCachedDashboardStatsSync();
+      const authActive = hasActiveSupabaseAuthSession();
+      const jwtEnforced = isSupabaseFirebaseJwtEnabled();
+      const pickRpcCount = (incoming: number, prevVal?: number): number => {
+        if (!authActive && jwtEnforced && typeof prevVal === 'number' && incoming < prevVal) {
+          return prevVal;
+        }
+        if (incoming === 0 && typeof prevVal === 'number' && prevVal > 0 && (!authActive || jwtEnforced)) {
+          return prevVal;
+        }
+        return incoming;
+      };
       const rpcStats: DashboardStats = {
-        totalSchools: rpcCounts.escolas,
-        totalDirectors: rpcCounts.directores,
-        totalTeachers: rpcCounts.professores,
-        totalStudents: rpcCounts.alunos,
-        totalStaff: 0,
-        totalUsers: 0,
-        totalApplications: rpcCounts.homologacoes_pendentes,
-        pendingApplications: rpcCounts.homologacoes_pendentes,
-        approvedApplications: 0,
-        rejectedApplications: 0,
-        totalQuickRequests: rpcCounts.servicos_pendentes,
-        pendingQuickRequests: rpcCounts.servicos_pendentes,
-        totalEfectividade: 0,
-        totalDeclaracaoServico: 0,
+        totalSchools: pickRpcCount(rpcCounts.escolas, prevStats?.totalSchools),
+        totalDirectors: pickRpcCount(rpcCounts.directores, prevStats?.totalDirectors),
+        totalTeachers: pickRpcCount(rpcCounts.professores, prevStats?.totalTeachers),
+        totalStudents: pickRpcCount(rpcCounts.alunos, prevStats?.totalStudents),
+        totalStaff: prevStats?.totalStaff ?? 0,
+        totalUsers: prevStats?.totalUsers ?? 0,
+        totalApplications: Math.max(prevStats?.totalApplications ?? 0, rpcCounts.homologacoes_pendentes),
+        pendingApplications: pickRpcCount(rpcCounts.homologacoes_pendentes, prevStats?.pendingApplications),
+        approvedApplications: prevStats?.approvedApplications ?? 0,
+        rejectedApplications: prevStats?.rejectedApplications ?? 0,
+        totalQuickRequests: Math.max(prevStats?.totalQuickRequests ?? 0, rpcCounts.servicos_pendentes),
+        pendingQuickRequests: pickRpcCount(rpcCounts.servicos_pendentes, prevStats?.pendingQuickRequests),
+        totalEfectividade: prevStats?.totalEfectividade ?? 0,
+        totalDeclaracaoServico: prevStats?.totalDeclaracaoServico ?? 0,
         updatedAt: nowIso,
       };
       firestoreReadTtlCache.set(memKey, {
         value: rpcStats,
         expiresAt: Date.now() + 60_000,
       });
+      writeCachedDashboardStatsSync(rpcStats);
       void setSwrCache(STATS_COL, swrStatsKey, rpcStats);
       recordSyncReceipt(STATS_COL, {
         scopeId: DASHBOARD_STATS_DOC_ID,
@@ -1275,10 +1309,16 @@ export async function refreshDashboardStatsFromServerCounts(force: boolean = fal
     const rpcCounts = isSupabaseConfigured() ? await supabaseFetchBadgeCounts(force) : null;
     const prevCached = localStats;
 
+    const authActiveForStats = hasActiveSupabaseAuthSession();
+    const jwtEnforcedForStats = isSupabaseFirebaseJwtEnabled();
     const resolveSafeCount = (incoming: number, prevVal?: number): number => {
       if (incoming < 0) return typeof prevVal === 'number' && prevVal >= 0 ? prevVal : 0;
-      // Em modo `estimated`, `reltuples` pode devolver 0 temporariamente antes de ANALYZE: preservar valor anterior válido
-      if (!force && incoming === 0 && typeof prevVal === 'number' && prevVal > 0) {
+      // Sem sessão Firebase activa em modo JWT, nunca deixar contagem anónima/RLS reduzir os totais em cache
+      if (!authActiveForStats && jwtEnforcedForStats && typeof prevVal === 'number' && incoming < prevVal) {
+        return prevVal;
+      }
+      // Em modo `estimated` ou perante 0 transitório sem confirmação explícita de limpeza, preservar valor anterior válido
+      if (incoming === 0 && typeof prevVal === 'number' && prevVal > 0 && (!force || !authActiveForStats)) {
         return prevVal;
       }
       return incoming;
@@ -2004,7 +2044,8 @@ export async function deleteApplicationFromFirestore(appId: string): Promise<voi
       addEntityTombstone(APPLICATIONS_COL, docId, true);
     }
     return;
-  } catch (error) {
+  } catch (error: any) {
+    if (error?.code === 'AUTH_REQUIRED') return;
     logFirestorePermissionOrQuotaError(error, OperationType.DELETE, APPLICATIONS_COL);
     notifyCloudWriteError(APPLICATIONS_COL, formatCloudWriteError(error, 'Erro ao eliminar candidatura/homologação no Supabase.'));
   }
@@ -2555,7 +2596,12 @@ export async function deleteUserFromFirestore(userIdOrEmail: string): Promise<vo
     if (isSupabaseConfigured()) {
       const delRes = await supabaseDeleteConfirmed(USERS_COL, docId, { recordTombstone: true });
       if (!delRes.ok) {
-        notifyCloudWriteError(USERS_COL, delRes.error || 'Falha ao eliminar utilizador no Supabase.');
+        if (delRes.code !== 'AUTH_REQUIRED') {
+          notifyCloudWriteError(USERS_COL, delRes.error || 'Falha ao eliminar utilizador no Supabase.', {
+            code: delRes.code,
+            details: delRes.details,
+          });
+        }
         return;
       }
       addEntityTombstone(USERS_COL, docId, true);
@@ -3027,7 +3073,8 @@ export async function deleteTeacherFromFirestore(teacherId: string): Promise<voi
       addEntityTombstone(TEACHERS_COL, docId, true);
     }
     return;
-  } catch (error) {
+  } catch (error: any) {
+    if (error?.code === 'AUTH_REQUIRED') return;
     logFirestorePermissionOrQuotaError(error, OperationType.DELETE, TEACHERS_COL);
     notifyCloudWriteError(TEACHERS_COL, formatCloudWriteError(error, 'Erro ao eliminar professor no Supabase.'));
   }
@@ -6139,18 +6186,11 @@ export function initViewScopedRealtimeSync(
               }
             };
 
-            if (!isSupabaseConfigured()) {
-              localReg.forEach(ingestTeacherItem);
-              localAdmin.forEach(ingestTeacherItem);
-              localDir.forEach(ingestTeacherItem);
-            } else {
-              // Preserva edições recém-gravadas neste dispositivo (<= 30s) para que leituras em cache/SWR não revertam alterações
-              const keepRecentLocal = (rec: any) =>
-                Boolean(rec?.id && wasEntityRecentlyCloudSynced(TEACHERS_COL, String(rec.id), 30_000));
-              localReg.filter(keepRecentLocal).forEach(ingestTeacherItem);
-              localAdmin.filter(keepRecentLocal).forEach(ingestTeacherItem);
-              localDir.filter(keepRecentLocal).forEach(ingestTeacherItem);
-            }
+            // Preserva sempre registos locais não-eliminados (tombstones já filtram exclusões legítimas)
+            // para que leituras parciais, filtradas por RLS ou sem sessão nunca façam listas caírem de 50 -> 4.
+            localReg.forEach(ingestTeacherItem);
+            localAdmin.forEach(ingestTeacherItem);
+            localDir.forEach(ingestTeacherItem);
             cloudTeachers.forEach(ingestTeacherItem);
 
             const c1 = safeWriteJsonIfChanged('ucore_registered_teachers_v2', regList);
@@ -6497,20 +6537,12 @@ export function initViewScopedRealtimeSync(
               teacherMap.set(key, teacherStObj);
             };
 
-            // Supabase é a fonte principal; preserva apenas edições locais recém-confirmadas (<= 30s) para evitar reversão por cache SWR
-            if (!isSupabaseConfigured()) {
-              localTeacher.forEach(ingestStudentItem);
-              localDir.forEach(ingestStudentItem);
-              localAdmin.forEach(ingestStudentItem);
-              localReg.forEach(ingestStudentItem);
-            } else {
-              const keepRecentLocalStudent = (rec: any) =>
-                Boolean(rec?.id && wasEntityRecentlyCloudSynced(STUDENTS_COL, String(rec.id), 30_000));
-              localTeacher.filter(keepRecentLocalStudent).forEach(ingestStudentItem);
-              localDir.filter(keepRecentLocalStudent).forEach(ingestStudentItem);
-              localAdmin.filter(keepRecentLocalStudent).forEach(ingestStudentItem);
-              localReg.filter(keepRecentLocalStudent).forEach(ingestStudentItem);
-            }
+            // Preserva sempre alunos locais não-eliminados para impedir quedas falsas (ex.: 50 -> 4)
+            // em leituras parciais, filtradas por RLS ou sem sessão Firebase activa.
+            localTeacher.forEach(ingestStudentItem);
+            localDir.forEach(ingestStudentItem);
+            localAdmin.forEach(ingestStudentItem);
+            localReg.forEach(ingestStudentItem);
             cloudStudents.forEach(ingestStudentItem);
 
             const unifiedAdminStudents = Array.from(adminMap.values());
@@ -6623,15 +6655,9 @@ export function initViewScopedRealtimeSync(
             adminMap.set(key, { ...(existingAdmin || {}), ...adminObj });
           };
 
-          if (!isSupabaseConfigured()) {
-            localReg.forEach(ingestDirector);
-            localAdmin.forEach(ingestDirector);
-          } else {
-            const keepRecentLocalDir = (rec: any) =>
-              Boolean(rec?.id && wasEntityRecentlyCloudSynced(DIRECTORS_COL, String(rec.id), 30_000));
-            localReg.filter(keepRecentLocalDir).forEach(ingestDirector);
-            localAdmin.filter(keepRecentLocalDir).forEach(ingestDirector);
-          }
+          // Preserva sempre directores locais não-eliminados (tombstones já excluem remoções legítimas)
+          localReg.forEach(ingestDirector);
+          localAdmin.forEach(ingestDirector);
           cloudDirs.forEach(ingestDirector);
 
           const c1 = safeWriteJsonIfChanged('ucore_registered_directors_v2', Array.from(regMap.values()));
@@ -6656,14 +6682,12 @@ export function initViewScopedRealtimeSync(
         try {
           const localStaff = safeReadJsonArray<any>('ucore_dme_staff_list');
           const map = new Map<string, any>();
-          if (!isSupabaseConfigured()) {
-            localStaff.forEach((s) => {
-              if (!s || isBannedSchoolOrEntity(s)) return;
-              const k = norm(s.id || s.email || s.role);
-              if (!k || isEntityTombstoned(DME_STAFF_COL, k)) return;
-              map.set(k, s);
-            });
-          }
+          localStaff.forEach((s) => {
+            if (!s || isBannedSchoolOrEntity(s)) return;
+            const k = norm(s.id || s.email || s.role);
+            if (!k || isEntityTombstoned(DME_STAFF_COL, k)) return;
+            map.set(k, s);
+          });
           cloudStaff.forEach((cs) => {
             if (!cs || isBannedSchoolOrEntity(cs)) return;
             const k = norm(cs.id || cs.email || cs.role);
@@ -6691,13 +6715,11 @@ export function initViewScopedRealtimeSync(
           const deletedSet = new Set(deletedRaw.map((id) => norm(id)));
           const map = new Map<string, any>();
 
-          if (!isSupabaseConfigured()) {
-            localRecs.forEach((lr) => {
-              if (!lr || !lr.id || isBannedSchoolOrEntity(lr)) return;
-              if (deletedSet.has(norm(lr.id)) || isEntityTombstoned(EFECTIVIDADE_COL, lr.id)) return;
-              map.set(lr.id, lr);
-            });
-          }
+          localRecs.forEach((lr) => {
+            if (!lr || !lr.id || isBannedSchoolOrEntity(lr)) return;
+            if (deletedSet.has(norm(lr.id)) || isEntityTombstoned(EFECTIVIDADE_COL, lr.id)) return;
+            map.set(lr.id, lr);
+          });
           recentCloudRecords.forEach((cr) => {
             if (!cr || !cr.id || isBannedSchoolOrEntity(cr)) return;
             if (deletedSet.has(norm(cr.id)) || isEntityTombstoned(EFECTIVIDADE_COL, cr.id)) return;
@@ -6731,13 +6753,11 @@ export function initViewScopedRealtimeSync(
           const deletedSet = new Set(deletedRaw.map((id) => norm(id)));
           const map = new Map<string, any>();
 
-          if (!isSupabaseConfigured()) {
-            localRecs.forEach((lr) => {
-              if (!lr || !lr.id || isBannedSchoolOrEntity(lr)) return;
-              if (deletedSet.has(norm(lr.id)) || isEntityTombstoned(DECLARACAO_SERVICO_COL, lr.id)) return;
-              map.set(lr.id, lr);
-            });
-          }
+          localRecs.forEach((lr) => {
+            if (!lr || !lr.id || isBannedSchoolOrEntity(lr)) return;
+            if (deletedSet.has(norm(lr.id)) || isEntityTombstoned(DECLARACAO_SERVICO_COL, lr.id)) return;
+            map.set(lr.id, lr);
+          });
           recentCloudRecords.forEach((cr) => {
             if (!cr || !cr.id || isBannedSchoolOrEntity(cr)) return;
             if (deletedSet.has(norm(cr.id)) || isEntityTombstoned(DECLARACAO_SERVICO_COL, cr.id)) return;
@@ -6771,14 +6791,12 @@ export function initViewScopedRealtimeSync(
         try {
           const localStaff = safeReadJsonArray<any>('ucore_registered_staff_v1');
           const map = new Map<string, any>();
-          if (!isSupabaseConfigured()) {
-            localStaff.forEach((ls) => {
-              if (!ls || isBannedSchoolOrEntity(ls)) return;
-              const k = norm(ls.id || ls.bi || ls.agente || ls.nomeCompleto || ls.name);
-              if (!k || isEntityTombstoned(STAFF_COL, k) || (ls.id && isEntityTombstoned(STAFF_COL, ls.id))) return;
-              map.set(k, ls);
-            });
-          }
+          localStaff.forEach((ls) => {
+            if (!ls || isBannedSchoolOrEntity(ls)) return;
+            const k = norm(ls.id || ls.bi || ls.agente || ls.nomeCompleto || ls.name);
+            if (!k || isEntityTombstoned(STAFF_COL, k) || (ls.id && isEntityTombstoned(STAFF_COL, ls.id))) return;
+            map.set(k, ls);
+          });
           cloudStaff.forEach((cs) => {
             if (!cs || isBannedSchoolOrEntity(cs)) return;
             const k = norm(cs.id || cs.bi || cs.agente || cs.nomeCompleto || cs.name);
@@ -6854,19 +6872,17 @@ export function initViewScopedRealtimeSync(
           return 0;
         };
         const safeCloudPautas = Array.isArray(cloudPautas) ? cloudPautas : [];
-        if (!isSupabaseConfigured()) {
-          (Array.isArray(localPautas) ? localPautas : []).forEach((rawLp) => {
-            if (!rawLp || isBannedSchoolOrEntity(rawLp)) return;
-            const lp = normalizeMiniPautaRecord(rawLp);
-            if (!lp) return;
-            const k = getKey(lp);
-            if (!k) return;
-            const existing = map.get(k);
-            if (!existing || parseRecordTs(lp) >= parseRecordTs(existing)) {
-              map.set(k, lp);
-            }
-          });
-        }
+        (Array.isArray(localPautas) ? localPautas : []).forEach((rawLp) => {
+          if (!rawLp || isBannedSchoolOrEntity(rawLp)) return;
+          const lp = normalizeMiniPautaRecord(rawLp);
+          if (!lp) return;
+          const k = getKey(lp);
+          if (!k) return;
+          const existing = map.get(k);
+          if (!existing || parseRecordTs(lp) >= parseRecordTs(existing)) {
+            map.set(k, lp);
+          }
+        });
         safeCloudPautas.forEach((rawCp) => {
           if (!rawCp || isBannedSchoolOrEntity(rawCp)) return;
           const cp = normalizeMiniPautaRecord(rawCp);
@@ -6965,12 +6981,10 @@ export function initViewScopedRealtimeSync(
         try {
           const localAnn = safeReadJsonArray<SchoolAnnouncement>('ucore_school_announcements_v1');
           const map = new Map<string, SchoolAnnouncement>();
-          if (!isSupabaseConfigured()) {
-            localAnn.forEach((la) => {
-              if (!la || !la.id || isEntityTombstoned(ANNOUNCEMENTS_COL, la.id) || isBannedSchoolOrEntity(la)) return;
-              map.set(la.id, la);
-            });
-          }
+          localAnn.forEach((la) => {
+            if (!la || !la.id || isEntityTombstoned(ANNOUNCEMENTS_COL, la.id) || isBannedSchoolOrEntity(la)) return;
+            map.set(la.id, la);
+          });
           cloudAnn.forEach((ca) => {
             if (!ca || !ca.id || isEntityTombstoned(ANNOUNCEMENTS_COL, ca.id) || isBannedSchoolOrEntity(ca)) return;
             map.set(ca.id, mergeByRealtimeTimestamp(map.get(ca.id), ca));
@@ -6993,12 +7007,10 @@ export function initViewScopedRealtimeSync(
         try {
           const localRooms = safeReadJsonArray<DirectorRoom>('ucore_director_rooms');
           const map = new Map<string, DirectorRoom>();
-          if (!isSupabaseConfigured()) {
-            localRooms.forEach((lr) => {
-              if (!lr || !lr.id || isEntityTombstoned(ROOMS_COL, lr.id) || isBannedSchoolOrEntity(lr)) return;
-              map.set(lr.id, lr);
-            });
-          }
+          localRooms.forEach((lr) => {
+            if (!lr || !lr.id || isEntityTombstoned(ROOMS_COL, lr.id) || isBannedSchoolOrEntity(lr)) return;
+            map.set(lr.id, lr);
+          });
           cloudRooms.forEach((cr) => {
             if (!cr || !cr.id || isEntityTombstoned(ROOMS_COL, cr.id) || isBannedSchoolOrEntity(cr)) return;
             map.set(cr.id, mergeByRealtimeTimestamp(map.get(cr.id), cr));
@@ -7021,12 +7033,10 @@ export function initViewScopedRealtimeSync(
         try {
           const localClasses = safeReadJsonArray<DirectorClass>('ucore_director_classes');
           const map = new Map<string, DirectorClass>();
-          if (!isSupabaseConfigured()) {
-            localClasses.forEach((lc) => {
-              if (!lc || !lc.id || isEntityTombstoned(CLASSES_COL, lc.id) || isBannedSchoolOrEntity(lc)) return;
-              map.set(lc.id, lc);
-            });
-          }
+          localClasses.forEach((lc) => {
+            if (!lc || !lc.id || isEntityTombstoned(CLASSES_COL, lc.id) || isBannedSchoolOrEntity(lc)) return;
+            map.set(lc.id, lc);
+          });
           cloudClasses.forEach((cc) => {
             if (!cc || !cc.id || isEntityTombstoned(CLASSES_COL, cc.id) || isBannedSchoolOrEntity(cc)) return;
             map.set(cc.id, mergeByRealtimeTimestamp(map.get(cc.id), cc));
@@ -7050,12 +7060,10 @@ export function initViewScopedRealtimeSync(
         try {
           const localGuias = safeReadJsonArray<any>('sigre_guias_ferias_records_v1');
           const map = new Map<string, any>();
-          if (!isSupabaseConfigured()) {
-            localGuias.forEach((lg) => {
-              if (!lg || !lg.id || isEntityTombstoned(GUIAS_FERIAS_COL, lg.id) || isBannedSchoolOrEntity(lg)) return;
-              map.set(lg.id, lg);
-            });
-          }
+          localGuias.forEach((lg) => {
+            if (!lg || !lg.id || isEntityTombstoned(GUIAS_FERIAS_COL, lg.id) || isBannedSchoolOrEntity(lg)) return;
+            map.set(lg.id, lg);
+          });
           cloudGuias.forEach((cg) => {
             if (!cg || !cg.id || isEntityTombstoned(GUIAS_FERIAS_COL, cg.id) || isBannedSchoolOrEntity(cg)) return;
             map.set(cg.id, mergeByRealtimeTimestamp(map.get(cg.id), cg));
@@ -7079,12 +7087,10 @@ export function initViewScopedRealtimeSync(
         try {
           const localGuias = safeReadJsonArray<any>('sigre_guias_colocacao_records_v1');
           const map = new Map<string, any>();
-          if (!isSupabaseConfigured()) {
-            localGuias.forEach((lg) => {
-              if (!lg || !lg.id || isEntityTombstoned(GUIAS_COLOCACAO_COL, lg.id) || isBannedSchoolOrEntity(lg)) return;
-              map.set(lg.id, lg);
-            });
-          }
+          localGuias.forEach((lg) => {
+            if (!lg || !lg.id || isEntityTombstoned(GUIAS_COLOCACAO_COL, lg.id) || isBannedSchoolOrEntity(lg)) return;
+            map.set(lg.id, lg);
+          });
           cloudGuias.forEach((cg) => {
             if (!cg || !cg.id || isEntityTombstoned(GUIAS_COLOCACAO_COL, cg.id) || isBannedSchoolOrEntity(cg)) return;
             map.set(cg.id, mergeByRealtimeTimestamp(map.get(cg.id), cg));
@@ -7108,12 +7114,10 @@ export function initViewScopedRealtimeSync(
         try {
           const localFichas = safeReadJsonArray<any>('sigre_fichas_avaliacao_records_v1');
           const map = new Map<string, any>();
-          if (!isSupabaseConfigured()) {
-            localFichas.forEach((lf) => {
-              if (!lf || !lf.id || isEntityTombstoned(FICHAS_AVALIACAO_COL, lf.id) || isBannedSchoolOrEntity(lf)) return;
-              map.set(lf.id, lf);
-            });
-          }
+          localFichas.forEach((lf) => {
+            if (!lf || !lf.id || isEntityTombstoned(FICHAS_AVALIACAO_COL, lf.id) || isBannedSchoolOrEntity(lf)) return;
+            map.set(lf.id, lf);
+          });
           cloudFichas.forEach((cf) => {
             if (!cf || !cf.id || isEntityTombstoned(FICHAS_AVALIACAO_COL, cf.id) || isBannedSchoolOrEntity(cf)) return;
             map.set(cf.id, mergeByRealtimeTimestamp(map.get(cf.id), cf));
@@ -7137,12 +7141,10 @@ export function initViewScopedRealtimeSync(
         try {
           const localCadastros = safeReadJsonArray<any>('cadastro-docente-registos');
           const map = new Map<string, any>();
-          if (!isSupabaseConfigured()) {
-            localCadastros.forEach((lc) => {
-              if (!lc || !lc.id || isEntityTombstoned(CADASTRO_DOCENTE_COL, lc.id) || isBannedSchoolOrEntity(lc)) return;
-              map.set(String(lc.id), lc);
-            });
-          }
+          localCadastros.forEach((lc) => {
+            if (!lc || !lc.id || isEntityTombstoned(CADASTRO_DOCENTE_COL, lc.id) || isBannedSchoolOrEntity(lc)) return;
+            map.set(String(lc.id), lc);
+          });
           cloudCadastros.forEach((cc) => {
             if (!cc || !cc.id || isEntityTombstoned(CADASTRO_DOCENTE_COL, cc.id) || isBannedSchoolOrEntity(cc)) return;
             map.set(String(cc.id), mergeByRealtimeTimestamp(map.get(String(cc.id)), cc));
@@ -7732,8 +7734,23 @@ export async function forceCloudFullSync(scope?: {
       { key: 'pautasFinais', run: () => fetchAllRowsWithStatus<any>('pautas_finais', { filters: schoolIdFilter, maxItems: 200, orderField: 'updatedAt', orderDirection: 'desc' }) },
       { key: 'homologacoes', run: () => fetchAllRowsWithStatus<any>('homologacoes', { maxItems: 200, orderField: 'updatedAt', orderDirection: 'desc' }) },
     ];
+    // Aguarda restauração automática da sessão SIGRE / Firebase Auth antes de disparar leituras
+    clearReadErrorBackoff();
+    if (isSupabaseFirebaseJwtEnabled()) {
+      if (isExpressApiAvailable() && !hasActiveSigreServerSession()) {
+        await ensureSigreSessionReady(3500);
+      }
+      if (!hasActiveSupabaseAuthSession()) {
+        await waitForFirebaseAuthReady(3000);
+      }
+      if (auth?.currentUser && isExpressApiAvailable() && !hasActiveSigreServerSession()) {
+        await exchangeFirebaseTokenForSigreSession(false).catch(() => false);
+      }
+    }
+
     const resultsMap: Record<string, any> = {};
     const taskOkMap: Record<string, boolean> = {};
+    const taskErrorMap: Record<string, { code?: string; message?: string }> = {};
     const authReadyForWrite = hasActiveSupabaseAuthSession();
     await runWithConcurrencyLimit(syncTasks, 4, async (task) => {
       try {
@@ -7744,12 +7761,19 @@ export async function forceCloudFullSync(scope?: {
         } else {
           const ok = Boolean(res?.ok);
           const items = Array.isArray(res?.items) ? res.items : [];
+          if (!ok && res?.error) {
+            taskErrorMap[task.key] = res.error;
+          }
           // Só aceita lista vazia se a leitura teve ok=true E a sessão está autenticada (evita [] silencioso de RLS anónimo)
           taskOkMap[task.key] = ok && (items.length > 0 || authReadyForWrite);
           resultsMap[task.key] = items;
         }
-      } catch {
+      } catch (err: any) {
         taskOkMap[task.key] = false;
+        taskErrorMap[task.key] = {
+          code: err?.code ? String(err.code) : undefined,
+          message: err?.message ? String(err.message) : 'Erro inesperado na consulta.',
+        };
         resultsMap[task.key] = task.key === 'counts' ? null : [];
       }
     });
@@ -7801,39 +7825,62 @@ export async function forceCloudFullSync(scope?: {
     const cleanGrades = grades.filter((g) => g && !isBannedSchoolOrEntity(g));
     const cleanAnnouncements = announcements.filter((a) => a && a.id && !isBannedSchoolOrEntity(a));
 
-    const writeMirrorIfOk = (taskKey: string, storageKeys: string[], rows: any[]) => {
-      if (!taskOkMap[taskKey]) return;
+    const writeMirrorIfOk = (
+      taskKey: string,
+      storageKeys: string[],
+      rows: any[],
+      tombstoneCol: string,
+      isSchoolList = false
+    ): any[] => {
+      if (!taskOkMap[taskKey]) return rows;
+      let latestMerged = rows;
       for (const sk of storageKeys) {
-        safeWriteJsonIfChanged(sk, rows);
+        const localExisting = safeReadJsonArray<any>(sk);
+        const merged = mergeByIdNonDestructive(localExisting, rows, tombstoneCol);
+        const finalList = isSchoolList
+          ? deduplicateSchoolsCanonical(
+              merged.filter((s) => s && s.name && !isBannedSchoolOrEntity(s) && !isPlaceholderSchoolName(s.name)),
+              (s) => isBannedSchoolOrEntity(s)
+            )
+          : merged;
+        if (sk === storageKeys[0]) latestMerged = finalList;
+        safeWriteJsonIfChanged(sk, finalList);
       }
+      return latestMerged;
     };
 
+    let mergedSchoolsOut = cleanSchools;
+    let mergedTeachersOut = cleanTeachers;
+    let mergedStudentsOut = cleanStudents;
+    let mergedEfecOut = cleanEfec;
+    let mergedAppsOut = cleanApps;
+
     if (typeof window !== 'undefined' && typeof localStorage !== 'undefined') {
-      writeMirrorIfOk('schools', ['ucore_admin_schools', 'ucore_registered_schools_v1'], cleanSchools);
-      writeMirrorIfOk('teachers', ['ucore_admin_teachers', 'ucore_registered_teachers_v2', 'ucore_director_teachers_v1'], cleanTeachers);
-      writeMirrorIfOk('students', ['ucore_admin_students', 'ucore_registered_students_v2', 'ucore_director_students'], cleanStudents);
-      writeMirrorIfOk('directors', ['ucore_admin_directors'], cleanDirectors);
-      writeMirrorIfOk('dmeStaff', ['ucore_dme_staff_list'], cleanDmeStaff);
-      writeMirrorIfOk('staff', ['ucore_registered_staff_v1'], cleanStaff);
-      writeMirrorIfOk('users', ['ucore_registered_users'], cleanUsers);
-      writeMirrorIfOk('applications', ['ucore_pending_applications'], cleanApps);
-      writeMirrorIfOk('quickRequests', ['sigre_quick_services_local_cache'], cleanQuick);
-      writeMirrorIfOk('efectividade', ['sigre_cadastramento_efectividade_v2'], cleanEfec);
-      writeMirrorIfOk('declaracaoServico', ['sigre_declaracao_servico_v1'], cleanDecl);
-      writeMirrorIfOk('guiasFerias', ['sigre_guias_ferias_records_v1'], cleanGuiasFerias);
-      writeMirrorIfOk('guiasColocacao', ['sigre_guias_colocacao_records_v1'], cleanGuiasColocacao);
-      writeMirrorIfOk('fichasAvaliacao', ['sigre_fichas_avaliacao_records_v1'], cleanFichas);
-      writeMirrorIfOk('cadastroDocente', ['cadastro-docente-registos'], cleanCadastro);
-      writeMirrorIfOk('rooms', ['ucore_director_rooms'], cleanRooms);
-      writeMirrorIfOk('classes', ['ucore_director_classes'], cleanClasses);
-      writeMirrorIfOk('grades', ['sigre_teacher_mini_pautas_v5_blank'], cleanGrades);
-      writeMirrorIfOk('announcements', ['ucore_school_announcements_v1'], cleanAnnouncements);
+      mergedSchoolsOut = writeMirrorIfOk('schools', ['ucore_admin_schools', 'ucore_registered_schools_v1'], cleanSchools, SCHOOLS_COL, true);
+      mergedTeachersOut = writeMirrorIfOk('teachers', ['ucore_admin_teachers', 'ucore_registered_teachers_v2', 'ucore_director_teachers_v1'], cleanTeachers, TEACHERS_COL);
+      mergedStudentsOut = writeMirrorIfOk('students', ['ucore_admin_students', 'ucore_registered_students_v2', 'ucore_director_students'], cleanStudents, STUDENTS_COL);
+      writeMirrorIfOk('directors', ['ucore_admin_directors'], cleanDirectors, DIRECTORS_COL);
+      writeMirrorIfOk('dmeStaff', ['ucore_dme_staff_list'], cleanDmeStaff, DME_STAFF_COL);
+      writeMirrorIfOk('staff', ['ucore_registered_staff_v1'], cleanStaff, STAFF_COL);
+      writeMirrorIfOk('users', ['ucore_registered_users'], cleanUsers, USERS_COL);
+      mergedAppsOut = writeMirrorIfOk('applications', ['ucore_pending_applications'], cleanApps, APPLICATIONS_COL);
+      writeMirrorIfOk('quickRequests', ['sigre_quick_services_local_cache'], cleanQuick, QUICK_REQUESTS_COL);
+      mergedEfecOut = writeMirrorIfOk('efectividade', ['sigre_cadastramento_efectividade_v2'], cleanEfec, EFECTIVIDADE_COL);
+      writeMirrorIfOk('declaracaoServico', ['sigre_declaracao_servico_v1'], cleanDecl, DECLARACAO_SERVICO_COL);
+      writeMirrorIfOk('guiasFerias', ['sigre_guias_ferias_records_v1'], cleanGuiasFerias, GUIAS_FERIAS_COL);
+      writeMirrorIfOk('guiasColocacao', ['sigre_guias_colocacao_records_v1'], cleanGuiasColocacao, GUIAS_COLOCACAO_COL);
+      writeMirrorIfOk('fichasAvaliacao', ['sigre_fichas_avaliacao_records_v1'], cleanFichas, FICHAS_AVALIACAO_COL);
+      writeMirrorIfOk('cadastroDocente', ['cadastro-docente-registos'], cleanCadastro, CADASTRO_DOCENTE_COL);
+      writeMirrorIfOk('rooms', ['ucore_director_rooms'], cleanRooms, ROOMS_COL);
+      writeMirrorIfOk('classes', ['ucore_director_classes'], cleanClasses, CLASSES_COL);
+      writeMirrorIfOk('grades', ['sigre_teacher_mini_pautas_v5_blank'], cleanGrades, GRADES_COL);
+      writeMirrorIfOk('announcements', ['ucore_school_announcements_v1'], cleanAnnouncements, ANNOUNCEMENTS_COL);
 
       if (taskOkMap.efectividade) {
-        window.dispatchEvent(new CustomEvent('sigre-efectividade-updated', { detail: { records: cleanEfec, forced: true } }));
+        window.dispatchEvent(new CustomEvent('sigre-efectividade-updated', { detail: { records: mergedEfecOut, forced: true } }));
       }
       if (taskOkMap.declaracaoServico) {
-        window.dispatchEvent(new CustomEvent('sigre-declaracao-servico-updated', { detail: { records: cleanDecl, forced: true } }));
+        window.dispatchEvent(new CustomEvent('sigre-declaracao-servico-updated', { detail: { records: safeReadJsonArray<any>('sigre_declaracao_servico_v1'), forced: true } }));
       }
       if (taskOkMap.applications) {
         window.dispatchEvent(new CustomEvent('ucore_applications_updated', { detail: { forced: true } }));
@@ -7854,7 +7901,7 @@ export async function forceCloudFullSync(scope?: {
         window.dispatchEvent(new CustomEvent('sigre-ficha-avaliacao-updated', { detail: { forced: true } }));
       }
       if (taskOkMap.cadastroDocente) {
-        window.dispatchEvent(new CustomEvent('sigre-cadastro-docente-updated', { detail: { records: cleanCadastro, forced: true } }));
+        window.dispatchEvent(new CustomEvent('sigre-cadastro-docente-updated', { detail: { records: safeReadJsonArray<any>('cadastro-docente-registos'), forced: true } }));
       }
       if (counts) {
         window.dispatchEvent(new CustomEvent('sigre-dashboard-stats-updated', { detail: counts }));
@@ -7863,16 +7910,16 @@ export async function forceCloudFullSync(scope?: {
     }
 
     const syncedReceiptEntries: Array<[string, string, Array<Record<string, any>>]> = [
-      ['schools', SCHOOLS_COL, cleanSchools as any[]],
-      ['teachers', TEACHERS_COL, cleanTeachers as any[]],
-      ['students', STUDENTS_COL, cleanStudents as any[]],
+      ['schools', SCHOOLS_COL, mergedSchoolsOut as any[]],
+      ['teachers', TEACHERS_COL, mergedTeachersOut as any[]],
+      ['students', STUDENTS_COL, mergedStudentsOut as any[]],
       ['directors', DIRECTORS_COL, cleanDirectors as any[]],
       ['dmeStaff', DME_STAFF_COL, cleanDmeStaff as any[]],
       ['staff', STAFF_COL, cleanStaff as any[]],
       ['users', USERS_COL, cleanUsers as any[]],
-      ['applications', APPLICATIONS_COL, cleanApps as any[]],
+      ['applications', APPLICATIONS_COL, mergedAppsOut as any[]],
       ['quickRequests', QUICK_REQUESTS_COL, cleanQuick as any[]],
-      ['efectividade', EFECTIVIDADE_COL, cleanEfec as any[]],
+      ['efectividade', EFECTIVIDADE_COL, mergedEfecOut as any[]],
       ['declaracaoServico', DECLARACAO_SERVICO_COL, cleanDecl as any[]],
       ['guiasFerias', GUIAS_FERIAS_COL, cleanGuiasFerias as any[]],
       ['guiasColocacao', GUIAS_COLOCACAO_COL, cleanGuiasColocacao as any[]],
@@ -7902,20 +7949,74 @@ export async function forceCloudFullSync(scope?: {
     const failedTasks = Object.keys(taskOkMap).filter((k) => !taskOkMap[k] && k !== 'counts');
     const coreFailed = !taskOkMap.schools && !taskOkMap.teachers && !taskOkMap.students;
     if (coreFailed && failedTasks.length > 0) {
+      const firstCoreErr = taskErrorMap.schools || taskErrorMap.teachers || taskErrorMap.students || taskErrorMap[failedTasks[0]];
+      const errCode = String(firstCoreErr?.code || '');
+      const errMsg = String(firstCoreErr?.message || '');
+      const errLower = `${errCode} ${errMsg}`.toLowerCase();
+      const health = await testSupabaseConnection().catch(() => null);
+      console.warn('[SIGRE Sync Diagnóstico]', {
+        authReadyForWrite,
+        firebaseJwtMode: isSupabaseFirebaseJwtEnabled(),
+        failedTasks,
+        firstCoreErr,
+        health,
+      });
+
+      const authReadyAfterSync = authReadyForWrite || hasActiveSupabaseAuthSession();
+      let diagnosticMsg =
+        'O servidor central não respondeu agora — os seus dados locais permanecem protegidos e não foram apagados.';
+      if (!authReadyAfterSync && isSupabaseFirebaseJwtEnabled()) {
+        diagnosticMsg = MISSING_FIREBASE_AUTH_MSG;
+      } else if (
+        errCode === 'PGRST301' ||
+        errCode === '401' ||
+        errLower.includes('jwt') ||
+        errLower.includes('jws') ||
+        errLower.includes('unauthorized') ||
+        (health?.connected && health.authRequired)
+      ) {
+        diagnosticMsg = `O Supabase recusou a autenticação (${errCode || 'JWT'}). Confirme no painel do Supabase: Authentication → Third-Party Auth → Firebase (sigre-7b309).`;
+      } else if (errCode === '42501' || errCode === '403' || errLower.includes('permission denied') || errLower.includes('row-level security')) {
+        diagnosticMsg = `Acesso bloqueado pelas regras RLS do Supabase (${errCode || '42501'}). Verifique se esta conta está registada e verificada em public.admins ou public.users.`;
+      } else if (errCode === '42P01' || errCode === 'PGRST205') {
+        diagnosticMsg = `Tabela em falta no esquema do Supabase (${errCode}).`;
+      } else if (errCode === 'ETIMEDOUT' || errLower.includes('timeout') || errLower.includes('failed to fetch') || errLower.includes('network')) {
+        diagnosticMsg = `Tempo limite ou falha de rede ao contactar o Supabase (${errCode || 'REDE'}). Os seus dados locais continuam seguros.`;
+      } else if (errCode || errMsg) {
+        diagnosticMsg = `Falha ao ler do Supabase (${errCode || 'ERRO'}: ${errMsg.slice(0, 120)}). Os seus dados locais permanecem protegidos.`;
+      }
       return {
         ok: false,
-        error: 'O servidor central não respondeu agora — os seus dados locais permanecem protegidos e não foram apagados.',
+        error: diagnosticMsg,
       };
+    }
+
+    if (
+      authReadyForWrite &&
+      isSupabaseFirebaseJwtEnabled() &&
+      cleanSchools.length === 0 &&
+      cleanTeachers.length === 0 &&
+      cleanStudents.length === 0
+    ) {
+      const health = await testSupabaseConnection().catch(() => null);
+      if (health?.connected && (!health.hasProfile && !health.isDme)) {
+        console.warn('[SIGRE Sync Diagnóstico — 0 registos por RLS]', { health });
+        return {
+          ok: false,
+          error:
+            'Ligação ao Supabase ativa, mas esta conta ainda não tem perfil reconhecido nas regras RLS (has_profile=false, is_dme=false). Confirme o e-mail/UID em public.users ou public.admins.',
+        };
+      }
     }
 
     return {
       ok: true,
       counts: counts || undefined,
-      ...(taskOkMap.schools ? { schools: cleanSchools } : {}),
-      ...(taskOkMap.students ? { students: cleanStudents } : {}),
-      ...(taskOkMap.teachers ? { teachers: cleanTeachers } : {}),
-      ...(taskOkMap.efectividade ? { efectividadeCount: cleanEfec.length } : {}),
-      ...(taskOkMap.applications ? { applicationsCount: cleanApps.length } : {}),
+      ...(taskOkMap.schools ? { schools: mergedSchoolsOut } : {}),
+      ...(taskOkMap.students ? { students: mergedStudentsOut } : {}),
+      ...(taskOkMap.teachers ? { teachers: mergedTeachersOut } : {}),
+      ...(taskOkMap.efectividade ? { efectividadeCount: mergedEfecOut.length } : {}),
+      ...(taskOkMap.applications ? { applicationsCount: mergedAppsOut.length } : {}),
     };
   } catch (err) {
     console.error('[forceCloudFullSync] Falha ao sincronizar com o Supabase:', err);

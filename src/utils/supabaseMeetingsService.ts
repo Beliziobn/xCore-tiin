@@ -1,5 +1,14 @@
-import { getSupabaseClient } from '../supabase';
+import { getSupabaseClient, hasActiveSupabaseAuthSession, isSupabaseFirebaseJwtEnabled } from '../supabase';
 import { auth } from '../firebase';
+import {
+  ensureRelaySessionIfExpress,
+  executeSupabaseRpc,
+  isAnonOrJwtAuthError,
+  relaySupabaseRawDelete,
+  relaySupabaseRawQuery,
+  relaySupabaseRawWrite,
+  shouldRelayViaSigreServer,
+} from './supabaseSync';
 import type {
   MeetingChatMessage,
   MeetingParticipant,
@@ -64,15 +73,45 @@ export function writeCachedMeetingRooms(rooms: MeetingRoomSummary[]): void {
 }
 
 export async function listActiveSupabaseMeetingRooms(): Promise<MeetingRoomSummary[]> {
+  await ensureRelaySessionIfExpress(2000);
   const client = getSupabaseClient();
-  if (!client) return [];
+  const relayMode = shouldRelayViaSigreServer();
+  if (!client && !relayMode) return [];
+  if (!relayMode && isSupabaseFirebaseJwtEnabled() && !hasActiveSupabaseAuthSession()) return [];
   try {
-    const { data, error } = await client
-      .from('meetings')
-      .select('id, title, host_id, host_name, school_id, school_name, participant_count, status, created_at, updated_at, data')
-      .neq('status', 'ended')
-      .order('updated_at', { ascending: false })
-      .limit(30);
+    let data: any[] | null = null;
+    let error: any = null;
+    if (relayMode || !client) {
+      const res = await relaySupabaseRawQuery<any[]>({
+        table: 'meetings',
+        select: 'id, title, host_id, host_name, school_id, school_name, participant_count, status, created_at, updated_at, data',
+        filters: [{ col: 'status', op: 'neq', value: 'ended' }],
+        order: [{ col: 'updated_at', ascending: false }],
+        limit: 30,
+      });
+      data = Array.isArray(res.data) ? res.data : null;
+      error = res.error;
+    } else {
+      const res = await client
+        .from('meetings')
+        .select('id, title, host_id, host_name, school_id, school_name, participant_count, status, created_at, updated_at, data')
+        .neq('status', 'ended')
+        .order('updated_at', { ascending: false })
+        .limit(30);
+      data = res.data;
+      error = res.error;
+      if (error && isAnonOrJwtAuthError(error)) {
+        const relayRes = await relaySupabaseRawQuery<any[]>({
+          table: 'meetings',
+          select: 'id, title, host_id, host_name, school_id, school_name, participant_count, status, created_at, updated_at, data',
+          filters: [{ col: 'status', op: 'neq', value: 'ended' }],
+          order: [{ col: 'updated_at', ascending: false }],
+          limit: 30,
+        });
+        data = Array.isArray(relayRes.data) ? relayRes.data : null;
+        error = relayRes.error;
+      }
+    }
     if (error || !Array.isArray(data)) return [];
 
     const now = Date.now();
@@ -147,9 +186,14 @@ export async function scheduleSupabaseMeetingRoom(params: ScheduleMeetingParams)
     audience: params.audience?.trim() || undefined,
   };
 
+  await ensureRelaySessionIfExpress(2000);
   const client = getSupabaseClient();
-  if (!client) {
+  const relayMode = shouldRelayViaSigreServer();
+  if (!client && !relayMode) {
     throw new Error('Ligação ao servidor indisponível.');
+  }
+  if (!relayMode && isSupabaseFirebaseJwtEnabled() && !hasActiveSupabaseAuthSession()) {
+    throw new Error('Sessão SIGRE expirada. Inicie sessão novamente.');
   }
 
   const payload = {
@@ -167,22 +211,29 @@ export async function scheduleSupabaseMeetingRoom(params: ScheduleMeetingParams)
     updatedAt: nowIso,
   };
 
-  const { error } = await client.from('meetings').upsert(
-    {
-      id: safeRoomId,
-      title: summary.title,
-      host_name: summary.hostName,
-      host_id: safeHostId || null,
-      school_id: safeSchoolId || null,
-      school_name: summary.schoolName,
-      status: 'scheduled',
-      participant_count: 0,
-      created_at: nowIso,
-      updated_at: nowIso,
-      data: payload,
-    },
-    { onConflict: 'id' }
-  );
+  const row = {
+    id: safeRoomId,
+    title: summary.title,
+    host_name: summary.hostName,
+    host_id: safeHostId || null,
+    school_id: safeSchoolId || null,
+    school_name: summary.schoolName,
+    status: 'scheduled',
+    participant_count: 0,
+    created_at: nowIso,
+    updated_at: nowIso,
+    data: payload,
+  };
+
+  let error: any = null;
+  if (relayMode || !client) {
+    error = (await relaySupabaseRawWrite({ table: 'meetings', mode: 'upsert', id: safeRoomId, row })).error;
+  } else {
+    error = (await client.from('meetings').upsert(row, { onConflict: 'id' })).error;
+    if (error && isAnonOrJwtAuthError(error)) {
+      error = (await relaySupabaseRawWrite({ table: 'meetings', mode: 'upsert', id: safeRoomId, row })).error;
+    }
+  }
 
   if (error) {
     throw new Error('Não foi possível agendar a reunião neste momento.');
@@ -192,95 +243,137 @@ export async function scheduleSupabaseMeetingRoom(params: ScheduleMeetingParams)
 }
 
 export async function cancelSupabaseScheduledMeeting(roomId: string): Promise<void> {
+  await ensureRelaySessionIfExpress(2000);
   const client = getSupabaseClient();
-  if (!client) throw new Error('Ligação ao servidor indisponível.');
+  const relayMode = shouldRelayViaSigreServer();
+  if (!client && !relayMode) throw new Error('Ligação ao servidor indisponível.');
+  if (!relayMode && isSupabaseFirebaseJwtEnabled() && !hasActiveSupabaseAuthSession()) {
+    throw new Error('Sessão SIGRE expirada. Inicie sessão novamente.');
+  }
   const safeRoomId = sanitizeId(roomId);
-  const { data: existing } = await client
-    .from('meetings')
-    .select('data, host_id, school_id')
-    .eq('id', safeRoomId)
-    .maybeSingle();
+  let existing: any = null;
+  if (relayMode || !client) {
+    existing = (await relaySupabaseRawQuery<any>({
+      table: 'meetings',
+      select: 'data, host_id, school_id',
+      filters: [{ col: 'id', value: safeRoomId }],
+      maybeSingle: true,
+    })).data;
+  } else {
+    existing = (await client.from('meetings').select('data, host_id, school_id').eq('id', safeRoomId).maybeSingle()).data;
+  }
   const prev = (existing?.data && typeof existing.data === 'object' ? existing.data : {}) as Record<string, any>;
   const nowIso = new Date().toISOString();
-  const { error } = await client
-    .from('meetings')
-    .update({
+  const patch = {
+    status: 'ended',
+    updated_at: nowIso,
+    data: {
+      ...prev,
+      id: safeRoomId,
+      hostId: existing?.host_id || prev.hostId || '',
+      schoolId: existing?.school_id || prev.schoolId || '',
       status: 'ended',
-      updated_at: nowIso,
-      data: {
-        ...prev,
-        id: safeRoomId,
-        hostId: existing?.host_id || prev.hostId || '',
-        schoolId: existing?.school_id || prev.schoolId || '',
-        status: 'ended',
-        cancelledAt: Date.now(),
-        updatedAt: nowIso,
-      },
-    })
-    .eq('id', safeRoomId);
+      cancelledAt: Date.now(),
+      updatedAt: nowIso,
+    },
+  };
+  let error: any = null;
+  if (relayMode || !client) {
+    error = (await relaySupabaseRawWrite({ table: 'meetings', mode: 'update', id: safeRoomId, row: { id: safeRoomId, ...patch } })).error;
+  } else {
+    error = (await client.from('meetings').update(patch).eq('id', safeRoomId)).error;
+    if (error && isAnonOrJwtAuthError(error)) {
+      error = (await relaySupabaseRawWrite({ table: 'meetings', mode: 'update', id: safeRoomId, row: { id: safeRoomId, ...patch } })).error;
+    }
+  }
   if (error) {
     throw new Error('Não foi possível cancelar a reunião agendada.');
   }
 }
 
 export async function restoreSupabaseScheduledMeeting(room: MeetingRoomSummary): Promise<void> {
+  await ensureRelaySessionIfExpress(2000);
   const client = getSupabaseClient();
-  if (!client) throw new Error('Ligação ao servidor indisponível.');
+  const relayMode = shouldRelayViaSigreServer();
+  if (!client && !relayMode) throw new Error('Ligação ao servidor indisponível.');
+  if (!relayMode && isSupabaseFirebaseJwtEnabled() && !hasActiveSupabaseAuthSession()) {
+    throw new Error('Sessão SIGRE expirada. Inicie sessão novamente.');
+  }
   const safeRoomId = sanitizeId(room.id);
   const nowIso = new Date().toISOString();
-  const { error } = await client
-    .from('meetings')
-    .update({
+  const patch = {
+    status: 'scheduled',
+    updated_at: nowIso,
+    data: {
+      id: safeRoomId,
+      title: room.title,
+      hostName: room.hostName,
+      hostId: room.hostId || '',
+      schoolId: room.schoolId || '',
+      schoolName: room.schoolName,
       status: 'scheduled',
-      updated_at: nowIso,
-      data: {
-        id: safeRoomId,
-        title: room.title,
-        hostName: room.hostName,
-        hostId: room.hostId || '',
-        schoolId: room.schoolId || '',
-        schoolName: room.schoolName,
-        status: 'scheduled',
-        scheduledAt: room.scheduledAt || '',
-        audience: room.audience || '',
-        participantCount: 0,
-        createdAt: room.createdAt,
-        updatedAt: nowIso,
-      },
-    })
-    .eq('id', safeRoomId);
+      scheduledAt: room.scheduledAt || '',
+      audience: room.audience || '',
+      participantCount: 0,
+      createdAt: room.createdAt,
+      updatedAt: nowIso,
+    },
+  };
+  let error: any = null;
+  if (relayMode || !client) {
+    error = (await relaySupabaseRawWrite({ table: 'meetings', mode: 'update', id: safeRoomId, row: { id: safeRoomId, ...patch } })).error;
+  } else {
+    error = (await client.from('meetings').update(patch).eq('id', safeRoomId)).error;
+    if (error && isAnonOrJwtAuthError(error)) {
+      error = (await relaySupabaseRawWrite({ table: 'meetings', mode: 'update', id: safeRoomId, row: { id: safeRoomId, ...patch } })).error;
+    }
+  }
   if (error) {
     throw new Error('Não foi possível restaurar a reunião agendada.');
   }
 }
 
 export async function startScheduledSupabaseMeeting(roomId: string): Promise<void> {
+  await ensureRelaySessionIfExpress(2000);
   const client = getSupabaseClient();
-  if (!client) return;
+  const relayMode = shouldRelayViaSigreServer();
+  if (!client && !relayMode) return;
+  if (!relayMode && isSupabaseFirebaseJwtEnabled() && !hasActiveSupabaseAuthSession()) return;
   const safeRoomId = sanitizeId(roomId);
-  const { data: existing } = await client
-    .from('meetings')
-    .select('data, host_id, school_id')
-    .eq('id', safeRoomId)
-    .maybeSingle();
+  let existing: any = null;
+  if (relayMode || !client) {
+    existing = (await relaySupabaseRawQuery<any>({
+      table: 'meetings',
+      select: 'data, host_id, school_id',
+      filters: [{ col: 'id', value: safeRoomId }],
+      maybeSingle: true,
+    })).data;
+  } else {
+    existing = (await client.from('meetings').select('data, host_id, school_id').eq('id', safeRoomId).maybeSingle()).data;
+  }
   if (!existing) return;
   const prev = (existing.data && typeof existing.data === 'object' ? existing.data : {}) as Record<string, any>;
   const nowIso = new Date().toISOString();
-  await client
-    .from('meetings')
-    .update({
+  const patch = {
+    status: 'active',
+    updated_at: nowIso,
+    data: {
+      ...prev,
+      id: safeRoomId,
+      hostId: existing.host_id || prev.hostId || '',
+      schoolId: existing.school_id || prev.schoolId || '',
       status: 'active',
-      updated_at: nowIso,
-      data: {
-        ...prev,
-        id: safeRoomId,
-        hostId: existing.host_id || prev.hostId || '',
-        schoolId: existing.school_id || prev.schoolId || '',
-        status: 'active',
-        updatedAt: nowIso,
-      },
-    })
-    .eq('id', safeRoomId);
+      updatedAt: nowIso,
+    },
+  };
+  if (relayMode || !client) {
+    await relaySupabaseRawWrite({ table: 'meetings', mode: 'update', id: safeRoomId, row: { id: safeRoomId, ...patch } });
+  } else {
+    const res = await client.from('meetings').update(patch).eq('id', safeRoomId);
+    if (res.error && isAnonOrJwtAuthError(res.error)) {
+      await relaySupabaseRawWrite({ table: 'meetings', mode: 'update', id: safeRoomId, row: { id: safeRoomId, ...patch } });
+    }
+  }
 }
 
 export async function ensureSupabaseMeetingRoom(
@@ -291,8 +384,11 @@ export async function ensureSupabaseMeetingRoom(
   hostId?: string,
   schoolId?: string
 ): Promise<void> {
+  await ensureRelaySessionIfExpress(2000);
   const client = getSupabaseClient();
-  if (!client) return;
+  const relayMode = shouldRelayViaSigreServer();
+  if (!client && !relayMode) return;
+  if (!relayMode && isSupabaseFirebaseJwtEnabled() && !hasActiveSupabaseAuthSession()) return;
   const safeRoomId = sanitizeId(roomId);
   const nowIso = new Date().toISOString();
   const fallback = readMeetingFallbackIdentity();
@@ -309,30 +405,37 @@ export async function ensureSupabaseMeetingRoom(
     createdAt: nowIso,
     updatedAt: nowIso,
   };
-  await client.from('meetings').upsert(
-    {
-      id: safeRoomId,
-      title: payload.title,
-      host_name: payload.hostName,
-      host_id: safeHostId || null,
-      school_id: safeSchoolId || null,
-      school_name: payload.schoolName,
-      status: 'active',
-      created_at: nowIso,
-      updated_at: nowIso,
-      data: payload,
-    },
-    { onConflict: 'id' }
-  );
+  const row = {
+    id: safeRoomId,
+    title: payload.title,
+    host_name: payload.hostName,
+    host_id: safeHostId || null,
+    school_id: safeSchoolId || null,
+    school_name: payload.schoolName,
+    status: 'active',
+    created_at: nowIso,
+    updated_at: nowIso,
+    data: payload,
+  };
+  if (relayMode || !client) {
+    await relaySupabaseRawWrite({ table: 'meetings', mode: 'upsert', id: safeRoomId, row });
+  } else {
+    const res = await client.from('meetings').upsert(row, { onConflict: 'id' });
+    if (res.error && isAnonOrJwtAuthError(res.error)) {
+      await relaySupabaseRawWrite({ table: 'meetings', mode: 'upsert', id: safeRoomId, row });
+    }
+  }
 }
 
 export async function updateSupabaseRoomParticipantCount(roomId: string, _count?: number): Promise<void> {
+  await ensureRelaySessionIfExpress(2000);
   const client = getSupabaseClient();
-  if (!client) return;
+  const relayMode = shouldRelayViaSigreServer();
+  if (!client && !relayMode) return;
+  if (!relayMode && isSupabaseFirebaseJwtEnabled() && !hasActiveSupabaseAuthSession()) return;
   const safeRoomId = sanitizeId(roomId);
-  // Contagem gerida por trigger/RPC segura (evita overwrite sem host_id/school_id)
   try {
-    await client.rpc('sigre_refresh_meeting_participant_count', { p_room_id: safeRoomId });
+    await executeSupabaseRpc('sigre_refresh_meeting_participant_count', { p_room_id: safeRoomId });
   } catch {
     // Trigger server-side em meeting_participants já mantém participant_count actualizado
   }
@@ -344,8 +447,11 @@ export async function joinSupabaseMeetingParticipant(
   participant: MeetingParticipant,
   schoolId?: string
 ): Promise<void> {
+  await ensureRelaySessionIfExpress(2000);
   const client = getSupabaseClient();
-  if (!client) return;
+  const relayMode = shouldRelayViaSigreServer();
+  if (!client && !relayMode) return;
+  if (!relayMode && isSupabaseFirebaseJwtEnabled() && !hasActiveSupabaseAuthSession()) return;
   const safeRoomId = sanitizeId(roomId);
   const safePeerId = sanitizeId(peerId);
   const rowId = `${safeRoomId}__${safePeerId}`;
@@ -369,19 +475,28 @@ export async function joinSupabaseMeetingParticipant(
     isScreenSharing: Boolean(participant.isScreenSharing),
     lastSeen,
   };
-  const { error } = await client.from('meeting_participants').upsert(
-    {
-      id: rowId,
-      room_id: safeRoomId,
-      socket_id: safePeerId,
-      sender_id: safeSenderId || null,
-      school_id: safeSchoolId,
-      last_seen: lastSeen,
-      updated_at: new Date().toISOString(),
-      data: payload,
-    },
-    { onConflict: 'id' }
-  );
+  const row = {
+    id: rowId,
+    room_id: safeRoomId,
+    socket_id: safePeerId,
+    sender_id: safeSenderId || null,
+    school_id: safeSchoolId,
+    last_seen: lastSeen,
+    updated_at: new Date().toISOString(),
+    data: payload,
+  };
+  if (relayMode || !client) {
+    const res = await relaySupabaseRawWrite({ table: 'meeting_participants', mode: 'upsert', id: rowId, row });
+    if (res.error) {
+      await executeSupabaseRpc('sigre_join_meeting_by_code', {
+        p_room_id: safeRoomId,
+        p_peer_id: safePeerId,
+        p_participant: payload,
+      });
+    }
+    return;
+  }
+  const { error } = await client.from('meeting_participants').upsert(row, { onConflict: 'id' });
   if (error) {
     const code = String((error as any)?.code || '');
     const msg = String(error.message || '').toLowerCase();
@@ -405,40 +520,66 @@ export async function updateSupabaseMeetingParticipant(
   peerId: string,
   patch: Partial<MeetingParticipant>
 ): Promise<void> {
+  await ensureRelaySessionIfExpress(2000);
   const client = getSupabaseClient();
-  if (!client) return;
+  const relayMode = shouldRelayViaSigreServer();
+  if (!client && !relayMode) return;
+  if (!relayMode && isSupabaseFirebaseJwtEnabled() && !hasActiveSupabaseAuthSession()) return;
   const safeRoomId = sanitizeId(roomId);
   const safePeerId = sanitizeId(peerId);
   const rowId = `${safeRoomId}__${safePeerId}`;
-  const { data: existing } = await client
-    .from('meeting_participants')
-    .select('data, sender_id, school_id')
-    .eq('id', rowId)
-    .maybeSingle();
+  const existing = relayMode || !client
+    ? (await relaySupabaseRawQuery<any>({
+        table: 'meeting_participants',
+        select: 'data, sender_id, school_id',
+        filters: [{ col: 'id', value: rowId }],
+        maybeSingle: true,
+      })).data
+    : (await client
+        .from('meeting_participants')
+        .select('data, sender_id, school_id')
+        .eq('id', rowId)
+        .maybeSingle()).data;
   if (!existing) return;
   const prev = (existing.data && typeof existing.data === 'object' ? existing.data : {}) as Record<string, any>;
   const lastSeen = Date.now();
-  await client
-    .from('meeting_participants')
-    .update({
-      last_seen: lastSeen,
-      updated_at: new Date().toISOString(),
-      data: {
-        ...prev,
-        ...patch,
-        senderId: existing.sender_id || prev.senderId || prev.id || '',
-        lastSeen,
-      },
-    })
-    .eq('id', rowId);
+  const updateRow = {
+    last_seen: lastSeen,
+    updated_at: new Date().toISOString(),
+    data: {
+      ...prev,
+      ...patch,
+      senderId: existing.sender_id || prev.senderId || prev.id || '',
+      lastSeen,
+    },
+  };
+  if (relayMode || !client) {
+    await relaySupabaseRawWrite({ table: 'meeting_participants', mode: 'update', id: rowId, row: { id: rowId, ...updateRow } });
+  } else {
+    const res = await client.from('meeting_participants').update(updateRow).eq('id', rowId);
+    if (res.error && isAnonOrJwtAuthError(res.error)) {
+      await relaySupabaseRawWrite({ table: 'meeting_participants', mode: 'update', id: rowId, row: { id: rowId, ...updateRow } });
+    }
+  }
 }
 
 export async function leaveSupabaseMeetingParticipant(roomId: string, peerId: string): Promise<void> {
+  await ensureRelaySessionIfExpress(2000);
   const client = getSupabaseClient();
-  if (!client) return;
+  const relayMode = shouldRelayViaSigreServer();
+  if (!client && !relayMode) return;
+  if (!relayMode && isSupabaseFirebaseJwtEnabled() && !hasActiveSupabaseAuthSession()) return;
   const safeRoomId = sanitizeId(roomId);
   const safePeerId = sanitizeId(peerId);
-  await client.from('meeting_participants').delete().eq('id', `${safeRoomId}__${safePeerId}`);
+  const rowId = `${safeRoomId}__${safePeerId}`;
+  if (relayMode || !client) {
+    await relaySupabaseRawDelete({ table: 'meeting_participants', id: rowId, recordTombstone: false });
+  } else {
+    const res = await client.from('meeting_participants').delete().eq('id', rowId);
+    if (res.error && isAnonOrJwtAuthError(res.error)) {
+      await relaySupabaseRawDelete({ table: 'meeting_participants', id: rowId, recordTombstone: false });
+    }
+  }
 }
 
 export async function sendSupabaseSignal(
@@ -449,8 +590,11 @@ export async function sendSupabaseSignal(
   senderId?: string,
   schoolId?: string
 ): Promise<void> {
+  await ensureRelaySessionIfExpress(2000);
   const client = getSupabaseClient();
-  if (!client) return;
+  const relayMode = shouldRelayViaSigreServer();
+  if (!client && !relayMode) return;
+  if (!relayMode && isSupabaseFirebaseJwtEnabled() && !hasActiveSupabaseAuthSession()) return;
   const safeRoomId = sanitizeId(roomId);
   const safeFrom = sanitizeId(fromPeerId);
   const safeTo = sanitizeId(toPeerId);
@@ -459,7 +603,7 @@ export async function sendSupabaseSignal(
   const signalId = `sig_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
   const serializedPayload = JSON.stringify(signalData);
   const createdAt = Date.now();
-  await client.from('meeting_signals').insert({
+  const row = {
     id: signalId,
     room_id: safeRoomId,
     from_peer_id: safeFrom,
@@ -476,7 +620,15 @@ export async function sendSupabaseSignal(
       schoolId: safeSchoolId || '',
       createdAt,
     },
-  });
+  };
+  if (relayMode || !client) {
+    await relaySupabaseRawWrite({ table: 'meeting_signals', mode: 'insert', id: signalId, row });
+  } else {
+    const res = await client.from('meeting_signals').insert(row);
+    if (res.error && isAnonOrJwtAuthError(res.error)) {
+      await relaySupabaseRawWrite({ table: 'meeting_signals', mode: 'insert', id: signalId, row });
+    }
+  }
 }
 
 export function subscribeSupabaseParticipants(
@@ -494,6 +646,7 @@ export function subscribeSupabaseParticipants(
 
   const pull = async () => {
     if (!active) return;
+    if (isSupabaseFirebaseJwtEnabled() && !hasActiveSupabaseAuthSession()) return;
     const { data } = await client
       .from('meeting_participants')
       .select('id, socket_id, last_seen, data')
@@ -630,6 +783,7 @@ export function subscribeSupabaseSignals(
 
   const pullSignals = async () => {
     if (!active) return;
+    if (isSupabaseFirebaseJwtEnabled() && !hasActiveSupabaseAuthSession()) return;
     try {
       const { data } = await client
         .from('meeting_signals')
@@ -719,24 +873,33 @@ export async function sendSupabaseMeetingChat(
   message: MeetingChatMessage,
   schoolId?: string
 ): Promise<void> {
+  await ensureRelaySessionIfExpress(2000);
   const client = getSupabaseClient();
-  if (!client) return;
+  const relayMode = shouldRelayViaSigreServer();
+  if (!client && !relayMode) return;
+  if (!relayMode && isSupabaseFirebaseJwtEnabled() && !hasActiveSupabaseAuthSession()) return;
   const safeRoomId = sanitizeId(roomId);
   const msgId = sanitizeId(message.id || `chat_${Date.now()}`);
   const createdAt = Date.now();
   const safeSenderId = String(message.senderId || '').trim() || null;
   const safeSchoolId = String(schoolId || '').trim() || null;
-  await client.from('meeting_chat').upsert(
-    {
-      id: `${safeRoomId}__${msgId}`,
-      room_id: safeRoomId,
-      sender_id: safeSenderId,
-      school_id: safeSchoolId,
-      created_at_ms: createdAt,
-      data: { ...message, id: msgId, senderId: safeSenderId || '', schoolId: safeSchoolId || '', createdAt },
-    },
-    { onConflict: 'id' }
-  );
+  const rowId = `${safeRoomId}__${msgId}`;
+  const row = {
+    id: rowId,
+    room_id: safeRoomId,
+    sender_id: safeSenderId,
+    school_id: safeSchoolId,
+    created_at_ms: createdAt,
+    data: { ...message, id: msgId, senderId: safeSenderId || '', schoolId: safeSchoolId || '', createdAt },
+  };
+  if (relayMode || !client) {
+    await relaySupabaseRawWrite({ table: 'meeting_chat', mode: 'upsert', id: rowId, row });
+  } else {
+    const res = await client.from('meeting_chat').upsert(row, { onConflict: 'id' });
+    if (res.error && isAnonOrJwtAuthError(res.error)) {
+      await relaySupabaseRawWrite({ table: 'meeting_chat', mode: 'upsert', id: rowId, row });
+    }
+  }
 }
 
 export function subscribeSupabaseMeetingChat(
@@ -750,6 +913,7 @@ export function subscribeSupabaseMeetingChat(
 
   const pull = async () => {
     if (!active) return;
+    if (isSupabaseFirebaseJwtEnabled() && !hasActiveSupabaseAuthSession()) return;
     const { data } = await client
       .from('meeting_chat')
       .select('id, created_at_ms, data')
@@ -855,6 +1019,7 @@ export function subscribeSupabaseRoomMeta(
 
   const pullMeta = async () => {
     if (!active) return;
+    if (isSupabaseFirebaseJwtEnabled() && !hasActiveSupabaseAuthSession()) return;
     try {
       const { data } = await client
         .from('meetings')
@@ -942,14 +1107,24 @@ export async function triggerSupabaseHostAction(
   roomId: string,
   action: 'mute-all' | 'end-meeting'
 ): Promise<void> {
+  await ensureRelaySessionIfExpress(2000);
   const client = getSupabaseClient();
-  if (!client) return;
+  const relayMode = shouldRelayViaSigreServer();
+  if (!client && !relayMode) return;
+  if (!relayMode && isSupabaseFirebaseJwtEnabled() && !hasActiveSupabaseAuthSession()) return;
   const safeRoomId = sanitizeId(roomId);
-  const { data: existing } = await client
-    .from('meetings')
-    .select('data, host_id, school_id')
-    .eq('id', safeRoomId)
-    .maybeSingle();
+  const existing = relayMode || !client
+    ? (await relaySupabaseRawQuery<any>({
+        table: 'meetings',
+        select: 'data, host_id, school_id',
+        filters: [{ col: 'id', value: safeRoomId }],
+        maybeSingle: true,
+      })).data
+    : (await client
+        .from('meetings')
+        .select('data, host_id, school_id')
+        .eq('id', safeRoomId)
+        .maybeSingle()).data;
   if (!existing) return;
   const prev = (existing.data && typeof existing.data === 'object' ? existing.data : {}) as Record<string, any>;
   const nowIso = new Date().toISOString();
@@ -973,12 +1148,17 @@ export async function triggerSupabaseHostAction(
           endedAt: nowMs,
           updatedAt: nowIso,
         };
-  await client
-    .from('meetings')
-    .update({
-      ...(action === 'end-meeting' ? { status: 'ended' } : {}),
-      updated_at: nowIso,
-      data: nextData,
-    })
-    .eq('id', safeRoomId);
+  const patch = {
+    ...(action === 'end-meeting' ? { status: 'ended' } : {}),
+    updated_at: nowIso,
+    data: nextData,
+  };
+  if (relayMode || !client) {
+    await relaySupabaseRawWrite({ table: 'meetings', mode: 'update', id: safeRoomId, row: { id: safeRoomId, ...patch } });
+  } else {
+    const res = await client.from('meetings').update(patch).eq('id', safeRoomId);
+    if (res.error && isAnonOrJwtAuthError(res.error)) {
+      await relaySupabaseRawWrite({ table: 'meetings', mode: 'update', id: safeRoomId, row: { id: safeRoomId, ...patch } });
+    }
+  }
 }

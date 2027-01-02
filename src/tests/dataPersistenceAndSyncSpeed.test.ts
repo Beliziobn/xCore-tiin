@@ -236,6 +236,74 @@ describe('Blindagem de persistência L1/L2 e velocidade de comunicação', () =>
     assert.match(syncBody, /fetchAllRowsWithStatus</);
     assert.match(syncBody, /writeMirrorIfOk\('schools'/);
     assert.match(syncBody, /if \(!taskOkMap\[taskKey\]\) continue;/);
-    assert.match(syncBody, /\.\.\.\(taskOkMap\.schools \? \{ schools: cleanSchools \} : \{\}\)/);
+    assert.match(syncBody, /\.\.\.\(taskOkMap\.schools \? \{ schools: mergedSchoolsOut \} : \{\}\)/);
+    assert.match(syncBody, /mergeByIdNonDestructive\(localExisting, rows, tombstoneCol\)/);
+  });
+
+  it('blindagem contra quedas falsas (50 -> 4): unificadores preservam locais, RPC mantém cache, pull não reduz sem auth e reconexão Google não limpa dados', () => {
+    const fsSrc = readSrc('src/utils/firestoreSync.ts');
+    const unifiedStart = fsSrc.indexOf('export function initViewScopedRealtimeSync(');
+    const unifiedEnd = fsSrc.indexOf('export function initUnifiedRealtimeDatabaseSync(', unifiedStart);
+    const unifiedBody = fsSrc.slice(unifiedStart, unifiedEnd);
+    assert.doesNotMatch(unifiedBody, /if \(!isSupabaseConfigured\(\)\) \{\s*localReg\.forEach\(ingestTeacherItem\);/);
+    assert.doesNotMatch(unifiedBody, /if \(!isSupabaseConfigured\(\)\) \{\s*localTeacher\.forEach\(ingestStudentItem\);/);
+    assert.doesNotMatch(unifiedBody, /if \(!isSupabaseConfigured\(\)\) \{\s*localReg\.forEach\(ingestDirector\);/);
+    assert.doesNotMatch(unifiedBody, /const keepRecentLocal\s*=/);
+    assert.doesNotMatch(unifiedBody, /const keepRecentLocalStudent\s*=/);
+    assert.doesNotMatch(unifiedBody, /const keepRecentLocalDir\s*=/);
+
+    const statsStart = fsSrc.indexOf('const rpcCounts = await supabaseFetchBadgeCounts();');
+    const statsBody = fsSrc.slice(statsStart, statsStart + 2600);
+    assert.match(statsBody, /totalStaff:\s*prevStats\?\.totalStaff \?\? 0/);
+    assert.match(statsBody, /totalEfectividade:\s*prevStats\?\.totalEfectividade \?\? 0/);
+    assert.match(statsBody, /totalDeclaracaoServico:\s*prevStats\?\.totalDeclaracaoServico \?\? 0/);
+    assert.match(statsBody, /writeCachedDashboardStatsSync\(rpcStats\)/);
+
+    const sbSrc = readSrc('src/utils/supabaseSync.ts');
+    assert.match(sbSrc, /if \(!authActive && jwtEnforced && currentItems\.length > 0 && fetchRes\.items\.length === 0\)/);
+    assert.match(sbSrc, /const isSuspiciousShrink =/);
+
+    const appSrc = readSrc('src/App.tsx');
+    const bannerStart = appSrc.indexOf('const setCloudWriteErrorBanner = useCallback(');
+    const bannerEnd = appSrc.indexOf('useEffect(() => {\n    const handleGmpQuotaExceeded', bannerStart);
+    const bannerBody = appSrc.slice(bannerStart, bannerEnd > bannerStart ? bannerEnd : bannerStart + 1800);
+    assert.doesNotMatch(bannerBody, /Reconectar Google/);
+    assert.doesNotMatch(bannerBody, /await googleSignIn\(\)/);
+    assert.match(bannerBody, /ensureSigreSessionReady\(/);
+    assert.doesNotMatch(bannerBody, /executeCleanLogout|clearAllSwrCache/);
+
+    const authSrc = readSrc('src/components/pages/AuthPage.tsx');
+    assert.doesNotMatch(authSrc, /Reconectar Google/);
+    assert.match(authSrc, /establishSigrePasswordSession\(/);
+    assert.match(authSrc, /exchangeFirebaseTokenForSigreSession\(/);
+
+    const fsBannerSrc = readSrc('src/utils/firestoreSync.ts');
+    assert.doesNotMatch(fsBannerSrc, /Termine sessão e volte a entrar com Google/);
+    assert.match(fsBannerSrc, /ensureSigreSessionReady\(/);
+  });
+
+  it('bloqueia escritas anónimas sem sessão e encaminha via ponte autenticada SIGRE sem spam TO anon', () => {
+    const sbSrc = readSrc('src/utils/supabaseSync.ts');
+    assert.match(sbSrc, /async function ensureSupabaseAuthBeforeWrite\(table:\s*string\):\s*Promise<boolean>/);
+    assert.match(sbSrc, /function notifyMissingFirebaseAuthOnce\(table:\s*string\):\s*void/);
+    assert.ok((sbSrc.match(/ensureSupabaseAuthBeforeWrite\(table\)/g) || []).length >= 5);
+    assert.match(sbSrc, /callSupabaseRelay[(<]/);
+    assert.match(sbSrc, /let hint = isAnonPermissionDenied \? undefined : rawHint;/);
+    assert.match(sbSrc, /if \(fmt\.code === '42501'\)/);
+
+    const pedSrc = readSrc('src/services/pedagogicalSupabaseService.ts');
+    assert.match(pedSrc, /if \(code === 'AUTH_REQUIRED'\)/);
+    assert.match(pedSrc, /if \(res\.code !== 'AUTH_REQUIRED'\)/);
+
+    const fsSrc = readSrc('src/utils/firestoreSync.ts');
+    assert.match(fsSrc, /if \(delRes\.code !== 'AUTH_REQUIRED'\)/);
+    assert.match(fsSrc, /if \(error\?\.code === 'AUTH_REQUIRED'\) return;/);
+    assert.doesNotMatch(fsSrc, /ainda está a ser validada/);
+
+    assert.match(sbSrc, /async function ensureAuthenticatedSessionOrRelay\(/);
+    assert.match(readSrc('src/utils/networkCounts.ts'), /ensureRelaySessionIfExpress\(/);
+    assert.match(readSrc('src/services/announcementsUnifiedService.ts'), /ensureRelaySessionIfExpress\(/);
+    assert.match(readSrc('src/utils/supabaseMeetingsService.ts'), /ensureRelaySessionIfExpress\(/);
+    assert.match(readSrc('src/services/institutionalChatService.ts'), /ensureRelaySessionIfExpress\(/);
   });
 });
