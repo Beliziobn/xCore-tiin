@@ -1108,6 +1108,7 @@ export type QuickServiceType =
   | 'DECLARACAO_SERVICO'
   | 'GUIA_FERIAS'
   | 'GUIA_COLOCACAO'
+  | 'PEDIDO_VAGA'
   | 'FICHA_AVALIACAO'
   | 'DECLARACAO_MATRICULA' 
   | 'GUIA_TRANSFERENCIA';
@@ -1232,6 +1233,7 @@ export interface QuickServiceRequest {
     sigreServico?: Record<string, any>;
     sigreGuiaFerias?: Record<string, any>;
     sigreGuiaColocacao?: Record<string, any>;
+    sigrePedidoVaga?: Record<string, any>;
 
     // General & notes
     notes?: string;

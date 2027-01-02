@@ -106,9 +106,14 @@ export function getSupabaseAnonKey(): string {
 export function isSupabaseFirebaseJwtEnabled(): boolean {
   const winCfg = readWindowRuntimeConfig();
   if (typeof winCfg?.firebaseJwtAuth === 'boolean') return winCfg.firebaseJwtAuth;
+  if (envUseFirebaseJwtForSupabase) return true;
+  // Em domínios estáticos (ex.: sigredmedoquessua.com sem servidor Express), um valor antigo
+  // cached em localStorage (firebaseJwtAuth: true) nunca deve bloquear utilizadores com AUTH_REQUIRED
+  // antes de /version.json confirmar explicitamente esse modo.
+  if (!isExpressApiAvailable()) return false;
   const stored = readStoredRuntimeConfig();
   if (typeof stored?.firebaseJwtAuth === 'boolean') return stored.firebaseJwtAuth;
-  return envUseFirebaseJwtForSupabase;
+  return false;
 }
 
 let firebaseAuthSettled = false;
@@ -370,7 +375,9 @@ export function configureSupabaseRuntime(config: {
 
   const prevUrl = getSupabaseUrl();
   const prevKey = getSupabaseAnonKey();
-  const changed = prevUrl !== cleanUrl || prevKey !== cleanKey || !supabaseInstance;
+  const prevJwt = isSupabaseFirebaseJwtEnabled();
+  const nextJwt = typeof config?.firebaseJwtAuth === 'boolean' ? config.firebaseJwtAuth : prevJwt;
+  const changed = prevUrl !== cleanUrl || prevKey !== cleanKey || prevJwt !== nextJwt || !supabaseInstance;
 
   if (typeof window !== 'undefined') {
     const win = window as any;
@@ -453,9 +460,8 @@ export async function hydrateSupabaseRuntimeConfig(): Promise<boolean> {
       } catch {}
     }
     supabase = getSupabaseClient();
-    // Auto-heal browsers whose localStorage previously cached firebaseJwtAuth: false
+    // Auto-heal bidirecional de browsers cujo localStorage tenha cached firebaseJwtAuth desactualizado
     if (
-      !currentJwtFlag &&
       !envUseFirebaseJwtForSupabase &&
       !runtimeAuthFlagVerified &&
       typeof window !== 'undefined' &&
@@ -464,7 +470,12 @@ export async function hydrateSupabaseRuntimeConfig(): Promise<boolean> {
       runtimeAuthFlagVerified = true;
       void (async () => {
         const origin = String(window.location?.origin || '').trim();
-        const probeUrls = origin && !origin.startsWith('file:') ? ['/api/runtime-config', '/version.json'] : [];
+        const probeUrls =
+          origin && !origin.startsWith('file:')
+            ? isExpressApiAvailable()
+              ? ['/api/runtime-config', '/version.json']
+              : ['/version.json']
+            : [];
         for (const ep of probeUrls) {
           try {
             const r = await fetch(ep, { method: 'GET', cache: 'no-store' });
@@ -472,12 +483,16 @@ export async function hydrateSupabaseRuntimeConfig(): Promise<boolean> {
             const ct = (r.headers.get('content-type') || '').toLowerCase();
             if (!ct.includes('application/json') && !ep.endsWith('.json')) continue;
             const d = await r.json();
-            if (d?.supabaseFirebaseAuth === true) {
-              configureSupabaseRuntime({
-                url: String(d.supabaseUrl || url),
-                anonKey: String(d.supabaseAnonKey || key),
-                firebaseJwtAuth: true,
-              });
+            if (d?.supabaseFirebaseAuth === true || d?.supabaseFirebaseAuth === false) {
+              const serverJwtFlag = d?.supabaseFirebaseAuth === true;
+              const storedNow = readStoredRuntimeConfig();
+              if (serverJwtFlag !== currentJwtFlag || storedNow?.firebaseJwtAuth !== serverJwtFlag) {
+                configureSupabaseRuntime({
+                  url: String(d.supabaseUrl || url),
+                  anonKey: String(d.supabaseAnonKey || key),
+                  firebaseJwtAuth: serverJwtFlag,
+                });
+              }
               break;
             }
           } catch {}

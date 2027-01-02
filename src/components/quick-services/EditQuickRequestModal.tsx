@@ -292,6 +292,22 @@ export const EditQuickRequestModal: React.FC<EditQuickRequestModalProps> = ({
             despacho: colocacaoDespacho.trim(),
             numeroGuia: colocacaoNumeroGuia.trim(),
           };
+        } else if (request.serviceType === 'PEDIDO_VAGA') {
+          nextDetails.destinationSchool = destinationSchoolName.trim() || prevDetails.destinationSchool;
+          nextDetails.sigrePedidoVaga = {
+            ...(prevDetails.sigrePedidoVaga || {}),
+            nome: employeeName.trim() || requesterName.trim(),
+            trat: tratamento,
+            agente: employeeAgente.trim(),
+            cat: categoria.trim(),
+            grau: grau.trim(),
+            instAct: targetSchoolName.trim(),
+            munAct: municipio.trim(),
+            escola: destinationSchoolName.trim() || prevDetails.sigrePedidoVaga?.escola || '',
+            motivo: purpose.trim(),
+            motivoDet: notes.trim(),
+            director: director.trim(),
+          };
         }
       }
 
@@ -303,7 +319,7 @@ export const EditQuickRequestModal: React.FC<EditQuickRequestModalProps> = ({
         requesterEmail: normalizeEmailInput(requesterEmail),
         targetSchoolName: targetSchoolName.trim(),
         destinationSchoolName:
-          request.serviceType === 'GUIA_TRANSFERENCIA'
+          request.serviceType === 'GUIA_TRANSFERENCIA' || request.serviceType === 'PEDIDO_VAGA'
             ? destinationSchoolName.trim()
             : request.destinationSchoolName,
         details: nextDetails,

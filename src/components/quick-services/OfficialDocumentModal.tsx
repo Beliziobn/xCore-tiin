@@ -55,6 +55,7 @@ import {
 } from '../../utils/guiaColocacaoStorage';
 import {
   downloadQuickServiceDocumentPdf,
+  downloadCadastroDocenteVagaPdf,
   printSinglePageA4Clean,
 } from '../../utils/declaracaoPdfGenerator';
 import {
@@ -67,6 +68,7 @@ interface OfficialDocumentModalProps {
   isOpen: boolean;
   onClose: () => void;
   request: QuickServiceRequest | null;
+  isDmeAdmin?: boolean;
   initialViewMode?: 'requerimento' | 'emissao';
   onMarkAsConcluidoAndNotify?: (request: QuickServiceRequest) => void;
   onOpenNotifyModal?: (request: QuickServiceRequest) => void;
@@ -185,6 +187,7 @@ export const OfficialDocumentModal: React.FC<OfficialDocumentModalProps> = ({
   isOpen,
   onClose,
   request,
+  isDmeAdmin = false,
   initialViewMode = 'emissao',
   onMarkAsConcluidoAndNotify,
   onOpenNotifyModal,
@@ -240,17 +243,47 @@ export const OfficialDocumentModal: React.FC<OfficialDocumentModalProps> = ({
     request.serviceType === 'DECLARACAO_EFECTIVIDADE' ||
     request.serviceType === 'DECLARACAO_SERVICO' ||
     request.serviceType === 'GUIA_FERIAS' ||
-    request.serviceType === 'GUIA_COLOCACAO';
+    request.serviceType === 'GUIA_COLOCACAO' ||
+    request.serviceType === 'PEDIDO_VAGA' ||
+    request.serviceType === 'FICHA_AVALIACAO';
+
+  const isNonDmeSigreBlocked = isSigreAdminService && !isDmeAdmin;
 
   const handlePrint = () => {
+    if (isNonDmeSigreBlocked || !canPrintOrDownloadCurrentView) return;
     printSinglePageA4Clean('official-modal-print-sheet');
   };
 
   const handleDownloadPdf = async () => {
-    if (isDownloadingPdf || !canPrintOrDownloadCurrentView) return;
+    if (isDownloadingPdf || isNonDmeSigreBlocked || !canPrintOrDownloadCurrentView) return;
     setIsDownloadingPdf(true);
     try {
-      await downloadQuickServiceDocumentPdf(request, genderOverride);
+      if (request.serviceType === 'PEDIDO_VAGA') {
+        const pv = (request.details?.sigrePedidoVaga || {}) as Record<string, any>;
+        await downloadCadastroDocenteVagaPdf({
+          id: pv.id || request.id,
+          criado: pv.criado || request.createdAt,
+          trat: pv.trat === 'Senhora' || request.details?.tratamento === 'Senhora' ? 'Senhora' : 'Senhor',
+          nome: pv.nome || request.details?.employeeName || request.requesterName || '',
+          agente: pv.agente || request.details?.employeeAgente || '',
+          grau: pv.grau || request.details?.grau || '11.º Grau',
+          cat: pv.cat || request.details?.employeeCategory || 'P.E.P.E.S.',
+          instAct: pv.instAct || request.details?.employeeSchoolOrDepartment || request.targetSchoolName || '',
+          munAct: pv.munAct || request.details?.municipio || 'Quêssua',
+          munDest: pv.munDest || 'Quêssua',
+          escola: pv.escola || request.details?.destinationSchool || request.destinationSchoolName || '',
+          interesse: pv.interesse !== false,
+          motivo: pv.motivo || request.details?.purpose || 'Aproximação familiar',
+          proxRes: Boolean(pv.proxRes),
+          motivoDet: pv.motivoDet || request.details?.notes || '',
+          parecer: pv.parecer || 'Favorável',
+          dataParecer: pv.dataParecer || new Date().toISOString().slice(0, 10),
+          localParecer: pv.localParecer || 'Quêssua',
+          director: pv.director || 'Belízio Miguel dos Santos António',
+        });
+      } else {
+        await downloadQuickServiceDocumentPdf(request, genderOverride);
+      }
       const timestampIso = new Date().toISOString();
       const authenticityCode = generateSigreAuthenticityCode({
         classe: request.serviceType,
@@ -364,9 +397,9 @@ export const OfficialDocumentModal: React.FC<OfficialDocumentModalProps> = ({
     request.status !== 'CONCLUIDO' &&
     !details.reservedTurma;
   const isEmissionBlockedInModal =
-    isCancelledRequest || isUnenrolledStudentBlock || isTransferMissingVacancyBlock;
+    isNonDmeSigreBlocked || isCancelledRequest || isUnenrolledStudentBlock || isTransferMissingVacancyBlock;
   const canPrintOrDownloadCurrentView =
-    viewMode === 'requerimento' || !isEmissionBlockedInModal;
+    !isNonDmeSigreBlocked && (viewMode === 'requerimento' || !isEmissionBlockedInModal);
 
   const modalNode = (
     <NativeBottomSheet
@@ -1196,7 +1229,7 @@ export const OfficialDocumentModal: React.FC<OfficialDocumentModalProps> = ({
             {/* ================================================================= */}
             {/* MODO 0B: BLOQUEIO ESTRITO DE EMISSÃO QUANDO INVÁLIDO / CANCELADO  */}
             {/* ================================================================= */}
-            {viewMode === 'emissao' && isEmissionBlockedInModal && (
+            {((viewMode === 'emissao' && isEmissionBlockedInModal) || isNonDmeSigreBlocked) && (
               <div className="py-12 px-6 text-center space-y-4">
                 <div className="flex justify-center">
                   <img
@@ -1209,10 +1242,16 @@ export const OfficialDocumentModal: React.FC<OfficialDocumentModalProps> = ({
                 <div className="max-w-xl mx-auto p-6 rounded-2xl border border-[#E05A4F]/25 bg-[#FDECEB] space-y-2 text-left">
                   <div className="flex items-center gap-2 text-[#232529] font-bold text-base">
                     <SigreIcon name="block" size={20} className="text-[#E05A4F] shrink-0" />
-                    <span>Emissão de Documento Oficial Bloqueada</span>
+                    <span>
+                      {isNonDmeSigreBlocked
+                        ? 'Acesso Exclusivo do Pessoal da DME'
+                        : 'Emissão de Documento Oficial Bloqueada'}
+                    </span>
                   </div>
                   <p className="text-sm text-[#383B42] leading-relaxed">
-                    {isCancelledRequest
+                    {isNonDmeSigreBlocked
+                      ? 'A pré-visualização, emissão e transferência em PDF dos documentos dos Serviços SIGRE são realizadas exclusivamente pelo pessoal da Direcção Municipal da Educação (DME).'
+                      : isCancelledRequest
                       ? `Este pedido (${request.protocol}) foi cancelado pelo próprio requerente (${request.requesterName}) e já não pode ser emitido.`
                       : isUnenrolledStudentBlock
                       ? enrollmentCheck.reason ||
@@ -1825,6 +1864,87 @@ export const OfficialDocumentModal: React.FC<OfficialDocumentModalProps> = ({
                         </div>
                         <div className="a4-sig-line"></div>
                         <p className="a4-sig-name">{rec.dir}</p>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              );
+            })()}
+
+            {/* ================================================================= */}
+            {/* 4B. PEDIDO DE VAGA DOCENTE — EXCLUSIVO DME                        */}
+            {/* ================================================================= */}
+            {viewMode === 'emissao' && !isEmissionBlockedInModal && request.serviceType === 'PEDIDO_VAGA' && (() => {
+              const pv = (details.sigrePedidoVaga || {}) as Record<string, any>;
+              const nome = pv.nome || details.employeeName || request.requesterName || '';
+              const trat = pv.trat === 'Senhora' || details.tratamento === 'Senhora' ? 'a Senhora' : 'o Senhor';
+              const agente = pv.agente || details.employeeAgente || '—';
+              const cat = pv.cat || details.employeeCategory || 'P.E.P.E.S.';
+              const grau = pv.grau || details.grau || '11.º Grau';
+              const instAct = pv.instAct || details.employeeSchoolOrDepartment || request.targetSchoolName || '—';
+              const escolaDest = pv.escola || details.destinationSchool || request.destinationSchoolName || '—';
+              const munAct = pv.munAct || details.municipio || 'Quêssua';
+              const munDest = pv.munDest || 'Quêssua';
+              const motivo = pv.motivo || details.purpose || 'Aproximação familiar';
+              const dataExtenso = formatColocacaoDateExtenso(pv.dataParecer || new Date().toISOString().slice(0, 10));
+              const directorNome = pv.director || details.director || 'Belízio Miguel dos Santos António';
+
+              return (
+                <div style={{ lineHeight: 1.55 }}>
+                  <div className="a4-header-block">
+                    <div className="flex justify-center">
+                      <img src={emblemAngolaImg} alt="Insígnia da República de Angola" className="a4-emblem-img" />
+                    </div>
+                    <p className="a4-republic-title">REPÚBLICA DE ANGOLA</p>
+                    <p className="a4-inst-line">GOVERNO PROVINCIAL DE MALANJE</p>
+                    <p className="a4-inst-line">ADMINISTRAÇÃO MUNICIPAL DO QUÊSSUA</p>
+                    <p className="a4-inst-line">DIRECÇÃO MUNICIPAL DE EDUCAÇÃO DO QUÊSSUA</p>
+                  </div>
+
+                  <div className="a4-title-wrap">
+                    <h1>INFORMAÇÃO / PARECER SOBRE PEDIDO DE VAGA</h1>
+                  </div>
+
+                  <div className="a4-body-copy mt-6 space-y-4">
+                    <p>
+                      A <strong>Direcção Municipal de Educação do Quêssua</strong> informa que recebeu e
+                      apreciou o pedido de vaga submetido por {trat}{' '}
+                      <strong className="a4-cadastrado-nome" style={{ color: '#C94237' }}>{nome}</strong>,
+                      titular do número de agente <strong>{agente}</strong>, com a categoria de{' '}
+                      <strong>{cat}</strong> ({grau}), actualmente em serviço em{' '}
+                      <strong>{instAct}</strong> ({munAct}), solicitando colocação na instituição{' '}
+                      <strong>{escolaDest}</strong> ({munDest}), por motivo de <strong>{motivo}</strong>.
+                    </p>
+                    <p>
+                      Face à análise administrativa e à disponibilidade na rede escolar municipal, esta
+                      Direcção emite parecer <strong>{pv.parecer || 'Favorável'}</strong> para os devidos
+                      efeitos legais junto dos órgãos competentes.
+                    </p>
+                  </div>
+
+                  <div className="a4-footer-block">
+                    <div className="a4-date-line" style={{ textAlign: 'center' }}>
+                      <span>
+                        <strong>
+                          Direcção Municipal de Educação do Quêssua, aos {dataExtenso}.
+                        </strong>
+                      </span>
+                    </div>
+                    <div className="flex flex-col items-center justify-center">
+                      <div className="a4-sig-container">
+                        <p className="a4-sig-role">O Director Municipal</p>
+                        <div className="a4-sig-img-wrap" style={{ minHeight: '42px', display: 'flex', alignItems: 'flex-end', justifyContent: 'center', marginTop: '4pt' }}>
+                          {effectiveMunicipalSigSrc ? (
+                            <img
+                              src={effectiveMunicipalSigSrc}
+                              alt="Assinatura do Director Municipal"
+                              className="a4-sig-img"
+                              style={{ maxHeight: '46px', maxWidth: '210px', width: 'auto', objectFit: 'contain', filter: 'brightness(0)', WebkitFilter: 'brightness(0)', display: 'block', margin: '0 auto' }}
+                            />
+                          ) : null}
+                        </div>
+                        <div className="a4-sig-line"></div>
+                        <p className="a4-sig-name">{directorNome}</p>
                       </div>
                     </div>
                   </div>

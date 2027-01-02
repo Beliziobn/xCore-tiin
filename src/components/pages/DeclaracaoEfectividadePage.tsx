@@ -215,7 +215,7 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
         canUserAccessView(currentUser, 'diretor-servicos-rapidos').allowed)
   );
   const canAccessCadastroDocente = Boolean(
-    currentUser && canUserAccessView(currentUser, 'cadastro-docente').allowed
+    isLoggedIn && currentUser && canUserAccessView(currentUser, 'cadastro-docente').allowed
   );
   const canAccessFichaAvaliacao = Boolean(
     isLoggedIn && currentUser && canUserAccessView(currentUser, 'ficha-avaliacao').allowed
@@ -247,7 +247,7 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
     if (isDirector || canManageQuickRequests) {
       return 'pedidos';
     }
-    return 'cadastro-docente';
+    return 'pedidos';
   };
   const [activeTab, setActiveTab] = useState<ActiveTab>(() =>
     resolveAllowedTab(initialTab)

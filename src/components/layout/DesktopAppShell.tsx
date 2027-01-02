@@ -515,13 +515,20 @@ export const DesktopAppShell: React.FC<DesktopAppShellProps> = React.memo(({
           badge: badges.vagasPending > 0 ? badges.vagasPending : undefined,
         });
       }
+      services.push({
+        id: 'rail-servicos-rapidos-dir',
+        viewId: 'servicos-rapidos',
+        matchViews: ['servicos-rapidos', 'pedido-vaga'],
+        label: 'Serviços Rápidos',
+        icon: Zap,
+      });
       if (canUserAccessView(currentUser, 'diretor-servicos-rapidos').allowed) {
         services.push({
           id: 'rail-diretor-servicos-rapidos',
           viewId: 'diretor-servicos-rapidos',
-          matchViews: ['diretor-servicos-rapidos', 'servicos-rapidos'],
-          label: 'Serviços Rápidos',
-          icon: Zap,
+          matchViews: ['diretor-servicos-rapidos'],
+          label: 'Pedidos de Alunos',
+          icon: FileText,
           badge: badges.quickPending > 0 ? badges.quickPending : undefined,
         });
       }

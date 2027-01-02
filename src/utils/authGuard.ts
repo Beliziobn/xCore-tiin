@@ -111,9 +111,6 @@ export const ALLOWED_VIEWS_BY_ROLE: Record<UserRole, string[]> = {
     'servicos-rapidos',
     'pedidos-rapidos',
     'ficha-avaliacao',
-    'cadastro-docente',
-    'pedido-vaga',
-    'pedidos-vaga',
     'diretor-comunicados',
     'comunicados',
     'materiais-programas',
@@ -154,9 +151,6 @@ export const ALLOWED_VIEWS_BY_ROLE: Record<UserRole, string[]> = {
     'perfil-aluno',
     'servicos-rapidos',
     'pedidos-rapidos',
-    'cadastro-docente',
-    'pedido-vaga',
-    'pedidos-vaga',
     'professor-comunicados',
     'comunicados',
     'materiais-programas',
@@ -426,17 +420,32 @@ export function canUserAccessView(user: UserAccount | null, view: string): ViewA
     view === 'guia-colocacao' ||
     view === 'admin-servicos-rapidos';
 
+  const isDmeOnlyVagaView =
+    view === 'cadastro-docente' ||
+    view === 'pedido-vaga' ||
+    view === 'pedidos-vaga';
+
   const isMasterAdminUser = isMasterMunicipalAdmin(user);
   const adminCargoProfile =
     user && (user.role || '').toLowerCase() === 'admin' ? getAdminCargoProfile(user) : null;
+
+  if (isDmeOnlyVagaView && (!user || (user.role || '').toLowerCase() !== 'admin')) {
+    return {
+      allowed: false,
+      reason:
+        'Acesso restrito: a gestão, pré-visualização e emissão em PDF do Pedido de Vaga nos Serviços SIGRE são exclusivas do pessoal da Direcção Municipal da Educação (DME). Utilize os Serviços Rápidos para enviar o seu pedido.',
+      targetViewTitle: getViewTitle(view),
+      userOwnProfileView: getOwnProfileViewForUser(user),
+    };
+  }
 
   if (isHrServiceView && !(isMasterAdminUser || adminCargoProfile?.capabilities.canManageHrDocs)) {
     return {
       allowed: false,
       reason:
         user && (user.role || '').toLowerCase() === 'admin'
-          ? `Exclusividade de Cargo DME: O cargo "${user.cargoTitle || adminCargoProfile?.label || 'Quadro da DME'}" não inclui competência de Recursos Humanos / Declarações de Efectividade.`
-          : 'Acesso restrito: Declarações de Efectividade, Declarações de Serviço, Guias de Férias e Guias de Colocação são exclusivos da Direção Municipal da Educação (Direcção Municipal e Recursos Humanos).',
+          ? `Exclusividade de Cargo DME: O cargo "${user.cargoTitle || adminCargoProfile?.label || 'Quadro da DME'}" não inclui competência de Serviços SIGRE / Recursos Humanos.`
+          : 'Acesso restrito: os Serviços SIGRE (Declarações, Guias e emissão de documentos oficiais) são exclusivos do pessoal da Direcção Municipal da Educação (DME). Utilize os Serviços Rápidos para enviar o seu pedido.',
       targetViewTitle: getViewTitle(view),
       userOwnProfileView: getOwnProfileViewForUser(user),
     };

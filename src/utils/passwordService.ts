@@ -33,17 +33,18 @@ function getStoredPasswords(): Record<string, string> {
   return result;
 }
 
-function findApplicationPasswordVerifier(normalizedEmail: string): string | undefined {
+function findApplicationPasswordVerifiers(normalizedEmail: string): string[] {
+  const found = new Set<string>();
   try {
     const rawApps = localStorage.getItem('ucore_pending_applications');
     if (rawApps) {
       const apps = JSON.parse(rawApps);
       if (Array.isArray(apps)) {
-        const matched = apps.find(
-          (a: any) => a && typeof a.email === 'string' && a.email.trim().toLowerCase() === normalizedEmail
-        );
-        if (matched?.passwordVerifier) {
-          return matched.passwordVerifier;
+        for (const a of apps) {
+          if (a && typeof a.email === 'string' && a.email.trim().toLowerCase() === normalizedEmail) {
+            const pv = typeof a.passwordVerifier === 'string' ? a.passwordVerifier.trim() : '';
+            if (pv) found.add(pv);
+          }
         }
       }
     }
@@ -54,8 +55,14 @@ function findApplicationPasswordVerifier(normalizedEmail: string): string | unde
     const rawActive = localStorage.getItem('ucore_active_user');
     if (rawActive) {
       const active = JSON.parse(rawActive);
-      if (active && typeof active.email === 'string' && active.email.trim().toLowerCase() === normalizedEmail && active.passwordVerifier) {
-        return active.passwordVerifier;
+      if (
+        active &&
+        typeof active.email === 'string' &&
+        active.email.trim().toLowerCase() === normalizedEmail &&
+        typeof active.passwordVerifier === 'string' &&
+        active.passwordVerifier.trim()
+      ) {
+        found.add(active.passwordVerifier.trim());
       }
     }
   } catch {
@@ -66,18 +73,18 @@ function findApplicationPasswordVerifier(normalizedEmail: string): string | unde
     if (rawUsers) {
       const users = JSON.parse(rawUsers);
       if (Array.isArray(users)) {
-        const matchedUser = users.find(
-          (u: any) => u && typeof u.email === 'string' && u.email.trim().toLowerCase() === normalizedEmail
-        );
-        if (matchedUser?.passwordVerifier) {
-          return matchedUser.passwordVerifier;
+        for (const u of users) {
+          if (u && typeof u.email === 'string' && u.email.trim().toLowerCase() === normalizedEmail) {
+            const pv = typeof u.passwordVerifier === 'string' ? u.passwordVerifier.trim() : '';
+            if (pv) found.add(pv);
+          }
         }
       }
     }
   } catch {
     // ignore
   }
-  return undefined;
+  return Array.from(found);
 }
 
 export function hasRegisteredPassword(email: string): boolean {
@@ -87,7 +94,7 @@ export function hasRegisteredPassword(email: string): boolean {
   if (typeof cached === 'string' && cached.length > 0) {
     return true;
   }
-  if (findApplicationPasswordVerifier(normalizedEmail)) {
+  if (findApplicationPasswordVerifiers(normalizedEmail).length > 0) {
     return true;
   }
   return false;
@@ -139,7 +146,7 @@ export function verifyPassword(
       ? stored[normalizedEmail]
       : '';
 
-  // 1. Check authoritative cloud/remote verifiers first (if provided from live Firestore lookup)
+  // 1. Check authoritative cloud/remote verifiers first (if provided from live cloud lookup)
   for (const remoteVer of remoteCandidates) {
     if (matchesVerifierHash(normalizedEmail, candidatePassword, remoteVer)) {
       cachePasswordVerifierLocally(normalizedEmail, remoteVer);
@@ -152,11 +159,13 @@ export function verifyPassword(
     return true;
   }
 
-  // 3. Check local application / active / registered user verifier fallback (never plaintext)
-  const localAppVerifier = findApplicationPasswordVerifier(normalizedEmail);
-  if (localAppVerifier && matchesVerifierHash(normalizedEmail, candidatePassword, localAppVerifier)) {
-    cachePasswordVerifierLocally(normalizedEmail, localAppVerifier);
-    return true;
+  // 3. Check ALL local application / active / registered user verifiers (never plaintext)
+  const localAppVerifiers = findApplicationPasswordVerifiers(normalizedEmail);
+  for (const localAppVerifier of localAppVerifiers) {
+    if (matchesVerifierHash(normalizedEmail, candidatePassword, localAppVerifier)) {
+      cachePasswordVerifierLocally(normalizedEmail, localAppVerifier);
+      return true;
+    }
   }
 
   return false;

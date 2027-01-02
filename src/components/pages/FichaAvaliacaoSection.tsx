@@ -168,14 +168,12 @@ export const FichaAvaliacaoSection: React.FC<FichaAvaliacaoSectionProps> = ({
       setDownloadingRecordId(null);
     }
   };
-  const isAdminOrDirector = Boolean(
-    isLoggedIn &&
-      currentUser &&
-      (currentUser.role === 'admin' || currentUser.role === 'diretor')
+  const isDmeAdmin = Boolean(
+    isLoggedIn && currentUser && currentUser.role === 'admin'
   );
 
   const [records, setRecords] = useState<FichaAvaliacaoRecord[]>(() =>
-    getStoredFichaAvaliacaoRecords()
+    isDmeAdmin ? getStoredFichaAvaliacaoRecords() : []
   );
   const [formData, setFormData] = useState<FichaAvaliacaoFormState>(() =>
     getInitialAvaliacaoFormState(currentUser)
@@ -202,6 +200,11 @@ export const FichaAvaliacaoSection: React.FC<FichaAvaliacaoSectionProps> = ({
   };
 
   useEffect(() => {
+    if (!isDmeAdmin) {
+      setRecords([]);
+      setAvaliacaoSubView('form');
+      return;
+    }
     reloadRecords();
     syncFichaAvaliacaoFromServer()
       .then(() => reloadRecords())
@@ -225,7 +228,7 @@ export const FichaAvaliacaoSection: React.FC<FichaAvaliacaoSectionProps> = ({
       window.removeEventListener('sigre-data-synced', handleUpdated);
       window.removeEventListener('storage', handleUpdated);
     };
-  }, []);
+  }, [isDmeAdmin]);
 
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
@@ -426,13 +429,40 @@ export const FichaAvaliacaoSection: React.FC<FichaAvaliacaoSectionProps> = ({
 
     setFormErrorBanner(null);
 
-    if (!isAdminOrDirector) {
+    if (!isDmeAdmin) {
+      saveFichaAvaliacaoRecord({
+        id: formData.id,
+        criado: formData.criado,
+        provincia: formData.provincia.trim() || 'Malanje',
+        municipio: formData.municipio.trim() || 'Quêssua',
+        escola: formData.escola.trim(),
+        nome: formData.nome.trim(),
+        categoria: formData.categoria.trim(),
+        agente: formData.agente.trim(),
+        dataAval: formData.dataAval.trim(),
+        de: formData.de.trim(),
+        ate: formData.ate.trim(),
+        notas: numericNotas,
+        qualTrim: formMetrics.qualTrim,
+        finalQual: formMetrics.finalQual || formData.finalQual.trim(),
+        c1: formData.c1.trim(),
+        c2: formData.c2.trim(),
+        c3: formData.c3.trim(),
+        cf: formData.cf.trim(),
+        avNome: formData.avNome.trim(),
+        avFuncao: formData.avFuncao.trim(),
+        avData: formData.avData.trim(),
+        conc: formData.conc,
+        avdData: formData.avdData.trim(),
+      });
       await submitQuickServiceRequest({
         serviceType: 'FICHA_AVALIACAO',
         title: `Ficha de Avaliação - ${formData.nome.trim()}`,
         requesterName: formData.nome.trim(),
-        requesterPhone: '',
-        requesterRoleTitle: 'Docente',
+        requesterPhone: formData.agente.trim() || '',
+        requesterEmail: currentUser?.email || '',
+        requesterRoleTitle: currentUser?.cargoTitle || (currentUser?.role === 'diretor' ? 'Direcção Escolar' : 'Docente'),
+        targetRole: 'ADMIN',
         targetSchoolName: formData.escola.trim() || 'Direcção Municipal de Educação',
         details: {
           employeeName: formData.nome.trim(),
@@ -449,7 +479,7 @@ export const FichaAvaliacaoSection: React.FC<FichaAvaliacaoSectionProps> = ({
       triggerHaptic('success');
       handleResetForm();
       showToast(
-        'A Ficha de Avaliação foi enviada com sucesso para homologação na Administração Municipal (DME)!'
+        'A Ficha de Avaliação foi enviada com sucesso para a Direcção Municipal da Educação (DME)!'
       );
       return;
     }
@@ -656,7 +686,7 @@ export const FichaAvaliacaoSection: React.FC<FichaAvaliacaoSectionProps> = ({
           </div>
         </div>
 
-        {isAdminOrDirector ? (
+        {isDmeAdmin ? (
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
@@ -691,16 +721,16 @@ export const FichaAvaliacaoSection: React.FC<FichaAvaliacaoSectionProps> = ({
           </div>
         ) : (
           <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#F3F5F8] text-[#1E2024] border border-[#E8E8ED] text-xs font-bold">
-            <SigreIcon name="verified_user" size={14} className="text-[#E05A4F]" />
-            <span>Envio Directo para a Administração Municipal</span>
+            <SigreIcon name="send" size={14} className="text-[#E05A4F]" />
+            <span>Envio Directo à DME — Emissão Exclusiva DME</span>
           </div>
         )}
       </div>
 
       {/* ================================================================= */}
-      {/* BARRA DE OPÇÕES NO TOPO: Base de Dados | Pré-visualização | Formulário */}
+      {/* BARRA DE OPÇÕES NO TOPO: Base de Dados | Pré-visualização | Formulário (Exclusivo DME) */}
       {/* ================================================================= */}
-      {isAdminOrDirector && (
+      {isDmeAdmin && (
         <div className="no-print flex flex-wrap items-center gap-1.5 sm:gap-2 bg-[#FFFFFF] p-1.5 sm:p-2 rounded-[20px] sm:rounded-full border border-[#E8E8ED] shadow-[var(--shadow-soft-pill)] w-full sm:w-fit">
           <button
             type="button"
@@ -753,9 +783,9 @@ export const FichaAvaliacaoSection: React.FC<FichaAvaliacaoSectionProps> = ({
       )}
 
       {/* ================================================================= */}
-      {/* OPÇÃO 1: BASE DE DADOS DAS FICHAS DE AVALIAÇÃO                    */}
+      {/* OPÇÃO 1: BASE DE DADOS DAS FICHAS DE AVALIAÇÃO (EXCLUSIVO DME)    */}
       {/* ================================================================= */}
-      {avaliacaoSubView === 'database' && (
+      {isDmeAdmin && avaliacaoSubView === 'database' && (
         <section
           id="ficha-avaliacao-admin-list"
           className="no-print bg-[#FFFFFF] rounded-[28px] border border-[#E8E8ED] shadow-[var(--shadow-soft-card)] p-4 sm:p-6 space-y-4"
@@ -1037,8 +1067,9 @@ export const FichaAvaliacaoSection: React.FC<FichaAvaliacaoSectionProps> = ({
       )}
 
       {/* ================================================================= */}
-      {/* OPÇÃO 2: PRÉ-VISUALIZAÇÃO DO DOCUMENTO OFICIAL (ANEXO III A4)     */}
+      {/* OPÇÃO 2: PRÉ-VISUALIZAÇÃO DO DOCUMENTO OFICIAL (ANEXO III A4 — EXCLUSIVO DME) */}
       {/* ================================================================= */}
+      {isDmeAdmin && (
       <section
         id="ficha-avaliacao-live-preview-panel"
         aria-live="polite"
@@ -1999,14 +2030,15 @@ export const FichaAvaliacaoSection: React.FC<FichaAvaliacaoSectionProps> = ({
           </div>
         </div>
       </section>
+      )}
 
       {/* ================================================================= */}
       {/* OPÇÃO 3: FORMULÁRIO DE CADASTRO (ESTRUTURA COMPLETA ANEXO III)    */}
       {/* ================================================================= */}
-      {avaliacaoSubView === 'form' && (
+      {(!isDmeAdmin || avaliacaoSubView === 'form') && (
         <div className="no-print bg-[#FFFFFF] rounded-[28px] border border-[#E8E8ED] shadow-[var(--shadow-soft-card)] p-4 sm:p-6 md:p-8 space-y-6 sm:space-y-7">
-          {/* Duplicate Warning */}
-          {duplicateWarning && duplicateWarning.duplicateRecord && (
+          {/* Duplicate Warning (Exclusivo DME) */}
+          {isDmeAdmin && duplicateWarning && duplicateWarning.duplicateRecord && (
             <div
               role="alert"
               className="bg-[#F3F5F8] border border-[#E8E8ED] rounded-[20px] p-4 flex items-start gap-3 text-[#1E2024]"
@@ -2800,8 +2832,8 @@ export const FichaAvaliacaoSection: React.FC<FichaAvaliacaoSectionProps> = ({
                 >
                   <SigreIcon name="check" size={16} />
                   <span>
-                    {!isAdminOrDirector
-                      ? 'Submeter Ficha à Administração Municipal'
+                    {!isDmeAdmin
+                      ? 'Enviar Ficha à Direcção Municipal (DME)'
                       : formData.id
                       ? 'Guardar alterações na Ficha'
                       : 'Guardar na Base de Dados & Gerar Ficha A4'}

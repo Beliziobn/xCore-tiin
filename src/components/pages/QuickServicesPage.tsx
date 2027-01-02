@@ -10,9 +10,10 @@ import { safeArray } from '../../utils/gradeDataSanitizer';
 import { normalizeProvinceName, normalizeMunicipioName } from '../../data/angolaLocations';
 import { buildScopedStorageKey } from '../../utils/cacheScope';
 import { loadScopedDraftIdb, saveScopedDraftIdb } from '../../services/localWriteBehindStore';
-import { ArrowLeft, GraduationCap, ArrowRightLeft, Building2, Landmark, CheckCircle2, Search, Send, Printer, Copy, Check, AlertCircle, Loader2, FileCheck, MessageCircle, X, Edit3, Trash2, CalendarRange, MapPin, FileDown } from 'lucide-react';
+import { ArrowLeft, GraduationCap, ArrowRightLeft, Building2, Landmark, CheckCircle2, Search, Send, Printer, Copy, Check, AlertCircle, Loader2, FileCheck, MessageCircle, X, Edit3, Trash2, CalendarRange, MapPin, FileDown, UserPlus } from 'lucide-react';
 import emblemAngolaImg from '../../assets/images/Emblem_of_Angola.svg.webp';
-import type { QuickServiceType, QuickServiceRequest } from '../../types';
+import type { QuickServiceType, QuickServiceRequest, UserAccount } from '../../types';
+import { saveCadastroDocenteToFirestore } from '../../utils/firestoreSync';
 import { QuickServicesView } from '../QuickServicesView';
 import {
   submitQuickServiceRequest,
@@ -65,6 +66,7 @@ const QUESSUA_OFFICIAL_SCHOOL_NAMES: string[] = [
 interface QuickServicesPageProps {
   onNavigateHome: () => void;
   onNavigateToLogin?: () => void;
+  currentUser?: UserAccount | null;
   availableSchools?: Array<{
     id: string;
     name: string;
@@ -74,6 +76,15 @@ interface QuickServicesPageProps {
   initialServiceType?: QuickServiceType;
   initialPageView?: 'catalog' | 'form' | 'receipt' | 'my-requests';
 }
+
+const DME_SIGRE_SERVICE_TYPES = new Set<QuickServiceType>([
+  'DECLARACAO_EFECTIVIDADE',
+  'DECLARACAO_SERVICO',
+  'GUIA_FERIAS',
+  'GUIA_COLOCACAO',
+  'PEDIDO_VAGA',
+  'FICHA_AVALIACAO',
+]);
 
 type ServiceCategory = 'funcionarios' | 'escolares';
 
@@ -140,6 +151,10 @@ export interface SavedDraftRequest {
     // Guia de Colocação specific
     numGuia?: string;
     anoGuia?: string;
+    // Pedido de Vaga specific
+    munDest?: string;
+    proxRes?: boolean;
+    interesse?: boolean;
     // Escolares specific
     student?: string;
     studentBiOrProcesso?: string;
@@ -198,6 +213,15 @@ const CATALOG_SERVICES: CatalogServiceItem[] = [
     destination: 'Direcção Municipal da Educação',
     targetRole: 'ADMIN',
     icon: MapPin,
+  },
+  {
+    id: 'pedido-vaga',
+    type: 'PEDIDO_VAGA',
+    title: 'Pedido de Vaga',
+    category: 'funcionarios',
+    destination: 'Direcção Municipal da Educação',
+    targetRole: 'ADMIN',
+    icon: UserPlus,
   },
   {
     id: 'boletim',
@@ -261,10 +285,12 @@ function createFingerprint(serviceType: QuickServiceType, values: SavedDraftRequ
 
 export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
   onNavigateHome,
+  currentUser = null,
   availableSchools,
   initialServiceType,
   initialPageView,
 }) => {
+  const isDmeAdmin = Boolean(currentUser && currentUser.role === 'admin');
   // Official Schools List
   const defaultSchools = useMemo(
     () =>
@@ -545,6 +571,11 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
   const [numGuia, setNumGuia] = useState('01');
   const [anoGuia, setAnoGuia] = useState(currentYear);
 
+  // SIGRE Pedido de Vaga specific
+  const [munDest, setMunDest] = useState('Quêssua');
+  const [proxRes, setProxRes] = useState(false);
+  const [interesse, setInteresse] = useState(true);
+
   // Escolares fields
   const [student, setStudent] = useState('');
   const [studentBiOrProcesso, setStudentBiOrProcesso] = useState('');
@@ -575,7 +606,7 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
     if (initialServiceType) {
       const found =
         CATALOG_SERVICES.find((s) => s.type === initialServiceType) || CATALOG_SERVICES[0];
-      if (initialPageView === 'form') {
+      if (initialPageView === 'form' || initialServiceType === 'PEDIDO_VAGA') {
         openServiceModal(found);
       }
     }
@@ -670,6 +701,9 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
       setAng(draftToEdit.values.ang || currentYear);
       setNumGuia(draftToEdit.values.numGuia || '01');
       setAnoGuia(draftToEdit.values.anoGuia || currentYear);
+      setMunDest(draftToEdit.values.munDest || 'Quêssua');
+      setProxRes(Boolean(draftToEdit.values.proxRes));
+      setInteresse(draftToEdit.values.interesse !== false);
       setStudent(draftToEdit.values.student || '');
       setStudentBiOrProcesso(draftToEdit.values.studentBiOrProcesso || '');
       setSchool(draftToEdit.values.school || schools[0]?.name || '');
@@ -683,8 +717,17 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
     } else {
       setEditingDraftId(null);
       setFormError(null);
-      if (!workplace && schools[0]?.name) setWorkplace(schools[0].name);
-      if (!school && schools[0]?.name) setSchool(schools[0].name);
+      if (!requester && currentUser) {
+        const fullName = `${currentUser.firstName || ''} ${currentUser.lastName || ''}`.trim();
+        if (fullName) setRequester(fullName);
+      }
+      if (!email && currentUser?.email) setEmail(currentUser.email);
+      if (!workplace && (currentUser?.schoolName || schools[0]?.name)) {
+        setWorkplace(currentUser?.schoolName || schools[0]?.name || '');
+      }
+      if (!school && (currentUser?.schoolName || schools[0]?.name)) {
+        setSchool(currentUser?.schoolName || schools[0]?.name || '');
+      }
       if (service.type === 'DECLARACAO_SERVICO') {
         if (
           !purpose ||
@@ -714,6 +757,18 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
       } else if (service.type === 'GUIA_COLOCACAO') {
         setEmployeeCategory('P.E.P.E.S.');
         setGrau('13º Grau');
+      } else if (service.type === 'PEDIDO_VAGA') {
+        setEmployeeCategory('P.E.P.E.S.');
+        setGrau('11.º Grau');
+        setMunDest('Quêssua');
+        setInteresse(true);
+        if (
+          !purpose ||
+          purpose.includes('Concurso Público') ||
+          purpose === 'à regularização da conta bancária'
+        ) {
+          setPurpose('Aproximação familiar');
+        }
       }
     }
 
@@ -728,6 +783,7 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
     const srv = (d.sigreServico || {}) as Record<string, any>;
     const gf = (d.sigreGuiaFerias || {}) as Record<string, any>;
     const gc = (d.sigreGuiaColocacao || {}) as Record<string, any>;
+    const pv = (d.sigrePedidoVaga || {}) as Record<string, any>;
 
     setActiveService(service);
     setEditingDraftId(null);
@@ -739,13 +795,13 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
     setRequester(req.requesterName || d.employeeName || '');
     setPhone(req.requesterPhone || '');
     setEmail(req.requesterEmail || '');
-    setWorkplace(d.employeeSchoolOrDepartment || req.targetSchoolName || schools[0]?.name || '');
+    setWorkplace(pv.instAct || d.employeeSchoolOrDepartment || req.targetSchoolName || schools[0]?.name || '');
     setEmployeeBi(d.employeeBi || '');
-    setEmployeeAgente(d.employeeAgente || '');
-    setEmployeeCategory(d.employeeCategory || srv.categoria || gf.cat || gc.cat || 'P.E.P.E.S.');
+    setEmployeeAgente(pv.agente || d.employeeAgente || '');
+    setEmployeeCategory(pv.cat || d.employeeCategory || srv.categoria || gf.cat || gc.cat || 'P.E.P.E.S.');
     setReferenceMonthYear(d.referenceMonthYear || 'Outubro / 2026');
-    setPurpose(d.purpose || srv.finalidade || '');
-    setTratamento(d.tratamento === 'Senhora' ? 'Senhora' : 'Senhor');
+    setPurpose(pv.motivo || d.purpose || srv.finalidade || '');
+    setTratamento(d.tratamento === 'Senhora' || pv.trat === 'Senhora' ? 'Senhora' : 'Senhor');
     setPai(d.pai || srv.pai || '');
     setMae(d.mae || srv.mae || '');
     setNascimento(d.nascimento || srv.nascimento || '');
@@ -753,9 +809,9 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
     setProvNat(d.provNat || srv.provNat || 'Malanje');
     setBiEmissao(d.biEmissao || srv.biData || '');
     setFuncao(d.funcao || srv.profissao || gf.funcao || 'Docente');
-    setGrau(d.grau || srv.grau || gf.grau || gc.grau || '11.º Grau');
+    setGrau(pv.grau || d.grau || srv.grau || gf.grau || gc.grau || '11.º Grau');
     setSector(d.sector || 'Educação');
-    setMunicipio(d.municipio || srv.municipio || 'Quêssua');
+    setMunicipio(pv.munAct || d.municipio || srv.municipio || 'Quêssua');
     setDirector(d.director || srv.director || gf.dir || gc.dir || 'Belízio Miguel dos Santos António');
     setLocal(d.local || gf.locem || gc.local || 'Quêssua');
     setDataEmissao(d.dataEmissao || srv.dataEmissao || gf.datem || gc.dataEmissao || todayIso);
@@ -775,9 +831,13 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
     setAng(gf.ang ? String(gf.ang) : currentYear);
     setNumGuia(gc.numGuia || '01');
     setAnoGuia(gc.anoGuia || currentYear);
+    setMunDest(pv.munDest || 'Quêssua');
+    setProxRes(Boolean(pv.proxRes));
+    setInteresse(pv.interesse !== false);
     setStudent(d.studentName || '');
     setStudentBiOrProcesso(d.studentBiOrProcesso || d.enrolledCodigoMatricula || '');
     setSchool(req.targetSchoolName || schools[0]?.name || '');
+    setDestinationSchool(pv.escola || d.destinationSchool || req.destinationSchoolName || '');
     setStudentClasse(d.studentClasse || d.enrolledClasse || '7ª Classe');
     setStudentTurma(d.studentTurma || d.enrolledTurma || 'Turma A');
     setStudentPeriodo(d.studentPeriodo || d.enrolledTurno || 'Manhã');
@@ -853,6 +913,9 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
     ang: ang.trim(),
     numGuia: numGuia.trim(),
     anoGuia: anoGuia.trim(),
+    munDest: munDest.trim(),
+    proxRes,
+    interesse,
     student: student.trim(),
     studentBiOrProcesso: studentBiOrProcesso.trim(),
     school: school.trim(),
@@ -963,6 +1026,22 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
       if (!values.workplace) {
         return 'Indique a escola de colocação / destino.';
       }
+    } else if (activeService.type === 'PEDIDO_VAGA') {
+      if (!values.employeeAgente) {
+        return 'Indique o Número de Agente.';
+      }
+      if (!values.employeeCategory || !values.grau) {
+        return 'Indique a categoria profissional e o grau.';
+      }
+      if (!values.workplace) {
+        return 'Indique a instituição actual de serviço.';
+      }
+      if (!values.destinationSchool) {
+        return 'Indique a escola pretendida para o Pedido de Vaga.';
+      }
+      if (!values.purpose) {
+        return 'Indique o motivo do Pedido de Vaga.';
+      }
     } else if (activeService.category === 'escolares') {
       if (!values.student) {
         return 'Indique o nome completo do aluno.';
@@ -1027,6 +1106,10 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
         if (!values.employeeAgente) return 'Indique o Número de Agente.';
         if (!values.employeeCategory || !values.grau) return 'Indique a categoria profissional e o grau.';
         if (!values.workplace) return 'Indique a escola de colocação / destino.';
+      } else if (activeService.type === 'PEDIDO_VAGA') {
+        if (!values.employeeAgente) return 'Indique o Número de Agente.';
+        if (!values.employeeCategory || !values.grau) return 'Indique a categoria profissional e o grau.';
+        if (!values.workplace) return 'Indique a instituição actual de serviço.';
       } else if (activeService.category === 'escolares') {
         if (!values.student) return 'Indique o nome completo do aluno.';
         if (!values.school) return 'Indique a escola do aluno.';
@@ -1049,6 +1132,9 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
       } else if (activeService.type === 'GUIA_FERIAS') {
         if (!values.anoFerias || !values.diasFerias) return 'Indique o ano económico e o número de dias úteis.';
         if (!values.iniFerias || !values.fimFerias) return 'Indique a data de início e de término das férias.';
+      } else if (activeService.type === 'PEDIDO_VAGA') {
+        if (!values.destinationSchool) return 'Indique a escola pretendida para o Pedido de Vaga.';
+        if (!values.purpose) return 'Indique o motivo do Pedido de Vaga.';
       } else if (activeService.category === 'escolares') {
         if (activeService.type === 'BOLETIM_NOTAS' && !values.term) return 'Seleccione o trimestre pretendido.';
         if (activeService.type === 'DECLARACAO_MATRICULA' && !values.year) return 'Indique o ano lectivo.';
@@ -1202,6 +1288,8 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
         title = `Pedido de Guia de Férias (${values.diasFerias || '30'} dias, ${values.requester})`;
       } else if (service.type === 'GUIA_COLOCACAO') {
         title = `Pedido de Guia de Colocação (${values.workplace}, ${values.requester})`;
+      } else if (service.type === 'PEDIDO_VAGA') {
+        title = `Pedido de Vaga (${values.destinationSchool || 'Município do Quêssua'}, ${values.requester})`;
       } else if (service.type === 'BOLETIM_NOTAS') {
         title = `Pedido de Boletim (${values.term || '1.º Trimestre'}, ${resolvedStudentName})`;
       } else if (service.type === 'DECLARACAO_MATRICULA') {
@@ -1341,6 +1429,36 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
             }
           : undefined;
 
+      const sigrePedidoVagaRecord =
+        service.type === 'PEDIDO_VAGA'
+          ? {
+              id: `vaga-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+              criado: nowIso,
+              trat: (values.tratamento || 'Senhor') as 'Senhor' | 'Senhora',
+              nome: values.requester,
+              agente: values.employeeAgente || '',
+              grau: values.grau || '11.º Grau',
+              cat: values.employeeCategory || 'P.E.P.E.S.',
+              instAct: values.workplace || '',
+              munAct: values.municipio || 'Quêssua',
+              munDest: values.munDest || 'Quêssua',
+              escola: values.destinationSchool || '',
+              interesse: values.interesse !== false,
+              motivo: values.purpose || 'Aproximação familiar',
+              proxRes: Boolean(values.proxRes),
+              motivoDet: values.notes || '',
+              parecer: 'Pendente' as const,
+              dataParecer: todayIso,
+              localParecer: 'Quêssua',
+              director: 'Belízio Miguel dos Santos António',
+              statusFluxo: 'Encaminhado à Direção Municipal' as const,
+              solicitadoPorId: currentUser?.id,
+              solicitadoPorEmail: values.email || currentUser?.email,
+              solicitadoPorNome: values.requester,
+              solicitadoEm: nowIso,
+            }
+          : undefined;
+
       const builtDetails: QuickServiceRequest['details'] = {
         employeeName: service.category === 'funcionarios' ? values.requester : undefined,
         employeeBi: service.category === 'funcionarios' ? values.employeeBi : undefined,
@@ -1369,6 +1487,7 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
         sigreServico: sigreServicoRecord,
         sigreGuiaFerias: sigreGuiaFeriasRecord,
         sigreGuiaColocacao: sigreGuiaColocacaoRecord,
+        sigrePedidoVaga: sigrePedidoVagaRecord,
         studentName: service.category === 'escolares' ? resolvedStudentName : undefined,
         studentBiOrProcesso:
           service.category === 'escolares'
@@ -1397,7 +1516,9 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
         trimestre: service.type === 'BOLETIM_NOTAS' ? values.term : undefined,
         academicYear: values.year || currentYear,
         destinationSchool:
-          service.type === 'GUIA_TRANSFERENCIA' ? values.destinationSchool : undefined,
+          service.type === 'GUIA_TRANSFERENCIA' || service.type === 'PEDIDO_VAGA'
+            ? values.destinationSchool
+            : undefined,
         destinationSchoolId: matchedDestSchool?.id,
         purpose: values.purpose || 'Efeito Oficial',
         notes: values.notes || undefined,
@@ -1469,6 +1590,13 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
       }
 
       const created = res.request;
+      if (service.type === 'PEDIDO_VAGA' && sigrePedidoVagaRecord) {
+        try {
+          await saveCadastroDocenteToFirestore(sigrePedidoVagaRecord as any);
+        } catch (mirrorErr) {
+          console.warn('[QuickServicesPage] Pedido de vaga salvo em quick_requests; espelho em cadastro_docente pendente:', mirrorErr);
+        }
+      }
       saveMyRequestLocally(created);
 
       if (draftIdToRemove) {
@@ -1478,7 +1606,11 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
       setSubmittedRequest(created);
       closeModal();
       setActiveTab('receipt');
-      showToast(`Pedido submetido com sucesso (${created.protocol}).`);
+      showToast(
+        DME_SIGRE_SERVICE_TYPES.has(service.type) && !isDmeAdmin
+          ? `Pedido enviado com sucesso à DME (${created.protocol}).`
+          : `Pedido submetido com sucesso (${created.protocol}).`
+      );
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch {
       setFormError('Não foi possível submeter o pedido. Verifique os dados e tente novamente.');
@@ -1559,11 +1691,18 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
   };
 
   const handlePrintReceipt = () => {
+    if (submittedRequest && DME_SIGRE_SERVICE_TYPES.has(submittedRequest.serviceType) && !isDmeAdmin) {
+      return;
+    }
     printSinglePageA4Clean('quick-service-official-receipt');
   };
 
   const handleDownloadReceiptPdf = async () => {
     if (!submittedRequest || isDownloadingReceiptPdf) return;
+    if (DME_SIGRE_SERVICE_TYPES.has(submittedRequest.serviceType) && !isDmeAdmin) {
+      showToast('A emissão e transferência em PDF deste serviço é exclusiva do pessoal da DME.');
+      return;
+    }
     setIsDownloadingReceiptPdf(true);
     try {
       await downloadQuickServiceReceiptPdf(submittedRequest);
@@ -1855,6 +1994,7 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
       {activeTab === 'catalog' ? (
         <QuickServicesView
           onClose={onNavigateHome}
+          isDmeAdmin={isDmeAdmin}
           fallbackSchools={schools}
           onOpenMyRequests={() => {
             setActiveTab('requests');
@@ -2413,18 +2553,33 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
                           </div>
 
                           <div className="flex flex-wrap items-center gap-1.5 w-full sm:w-auto">
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setSubmittedRequest(req);
-                                setActiveTab('receipt');
-                                window.scrollTo({ top: 0, behavior: 'smooth' });
-                              }}
-                              className="min-h-[44px] px-3.5 py-1.5 rounded-full border border-[#E1E3E8] bg-white hover:bg-[#F3F5F8] text-[#1F1F1F] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer transition-colors"
-                            >
-                              <FileDown className="w-3.5 h-3.5 text-[#1F1F1F]" />
-                              <span>PDF</span>
-                            </button>
+                            {(() => {
+                              const canDownloadItemPdf =
+                                !DME_SIGRE_SERVICE_TYPES.has(req.serviceType) || isDmeAdmin;
+                              return (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setSubmittedRequest(req);
+                                    setActiveTab('receipt');
+                                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                                  }}
+                                  className="min-h-[44px] px-3.5 py-1.5 rounded-full border border-[#E1E3E8] bg-white hover:bg-[#F3F5F8] text-[#1F1F1F] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+                                >
+                                  {canDownloadItemPdf ? (
+                                    <>
+                                      <FileDown className="w-3.5 h-3.5 text-[#1F1F1F]" />
+                                      <span>PDF</span>
+                                    </>
+                                  ) : (
+                                    <>
+                                      <FileCheck className="w-3.5 h-3.5 text-[#E05A4F]" />
+                                      <span>Estado</span>
+                                    </>
+                                  )}
+                                </button>
+                              );
+                            })()}
 
                             {!isConcluido && !isCancelado && (
                               <button
@@ -2607,7 +2762,10 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
             req.serviceType === 'DECLARACAO_EFECTIVIDADE' ||
             req.serviceType === 'DECLARACAO_SERVICO' ||
             req.serviceType === 'GUIA_FERIAS' ||
-            req.serviceType === 'GUIA_COLOCACAO';
+            req.serviceType === 'GUIA_COLOCACAO' ||
+            req.serviceType === 'PEDIDO_VAGA';
+          const canPreviewAndDownloadReceipt =
+            !DME_SIGRE_SERVICE_TYPES.has(req.serviceType) || isDmeAdmin;
 
           if (isEmployeeService) {
             if (d.pai || d.mae) {
@@ -2690,8 +2848,23 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
                 });
               }
             }
+            if (d.sigrePedidoVaga) {
+              const pv = d.sigrePedidoVaga;
+              if (pv.escola || d.destinationSchool) {
+                formalRows.push({
+                  label: 'Escola Pretendida',
+                  value: pv.escola || d.destinationSchool || '—',
+                });
+              }
+              if (pv.munAct || pv.munDest) {
+                formalRows.push({
+                  label: 'Município Actual → Pretendido',
+                  value: `${pv.munAct || '—'} → ${pv.munDest || 'Quêssua'}`,
+                });
+              }
+            }
             if (d.purpose) {
-              formalRows.push({ label: 'Finalidade Declarada', value: d.purpose });
+              formalRows.push({ label: 'Finalidade / Motivo', value: d.purpose });
             }
           } else {
             // School / Student Services
@@ -2760,33 +2933,37 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={handleDownloadReceiptPdf}
-                    disabled={isDownloadingReceiptPdf}
-                    className="min-h-[44px] px-4 py-2 rounded-full bg-[#E05A4F] hover:brightness-95 disabled:opacity-60 text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer transition-all"
-                  >
-                    {isDownloadingReceiptPdf ? (
-                      <>
-                        <Loader2 className="w-4 h-4 animate-spin" />
-                        <span>A gerar PDF...</span>
-                      </>
-                    ) : (
-                      <>
-                        <FileDown className="w-4 h-4" />
-                        <span>Transferir PDF Oficial</span>
-                      </>
-                    )}
-                  </button>
+                  {canPreviewAndDownloadReceipt && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={handleDownloadReceiptPdf}
+                        disabled={isDownloadingReceiptPdf}
+                        className="min-h-[44px] px-4 py-2 rounded-full bg-[#E05A4F] hover:brightness-95 disabled:opacity-60 text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer transition-all"
+                      >
+                        {isDownloadingReceiptPdf ? (
+                          <>
+                            <Loader2 className="w-4 h-4 animate-spin" />
+                            <span>A gerar PDF...</span>
+                          </>
+                        ) : (
+                          <>
+                            <FileDown className="w-4 h-4" />
+                            <span>Transferir PDF Oficial</span>
+                          </>
+                        )}
+                      </button>
 
-                  <button
-                    type="button"
-                    onClick={handlePrintReceipt}
-                    className="min-h-[44px] px-4 py-2 rounded-full border border-[#E1E3E8] bg-white hover:bg-[#F3F5F8] text-[#1F1F1F] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer transition-colors"
-                  >
-                    <Printer className="w-4 h-4 text-[#5F6368]" />
-                    <span>Imprimir (A4)</span>
-                  </button>
+                      <button
+                        type="button"
+                        onClick={handlePrintReceipt}
+                        className="min-h-[44px] px-4 py-2 rounded-full border border-[#E1E3E8] bg-white hover:bg-[#F3F5F8] text-[#1F1F1F] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+                      >
+                        <Printer className="w-4 h-4 text-[#5F6368]" />
+                        <span>Imprimir (A4)</span>
+                      </button>
+                    </>
+                  )}
 
                   <button
                     type="button"
@@ -2859,9 +3036,34 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
                 </div>
               </div>
 
-              {/* ===============================================================
-                  FOLHA A4 OFICIAL — DOCUMENTO FORMAL DE COMPROVATIVO DE PEDIDO
-                  =============================================================== */}
+              {!canPreviewAndDownloadReceipt ? (
+                <div className="max-w-2xl mx-auto bg-white rounded-[28px] border border-[#E1E3E8] p-6 sm:p-8 space-y-6">
+                  <div className="flex flex-col items-center text-center space-y-3">
+                    <div className="w-14 h-14 rounded-full bg-[#FDECEB] text-[#E05A4F] flex items-center justify-center">
+                      <CheckCircle2 className="w-7 h-7" />
+                    </div>
+                    <h2 className="text-xl sm:text-2xl font-bold text-[#1F1F1F] tracking-tight m-0">
+                      Pedido enviado à Direcção Municipal da Educação
+                    </h2>
+                    <p className="text-sm text-[#5F6368] max-w-lg m-0">
+                      O seu pedido foi encaminhado com sucesso para a equipa da DME. A pré-visualização, emissão e transferência do documento oficial em PDF são realizadas exclusivamente pelo pessoal da DME.
+                    </p>
+                  </div>
+
+                  <dl className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 bg-[#F8F9FB] border border-[#E1E3E8] rounded-[20px] p-5 m-0 text-sm">
+                    {formalRows.map((row) => (
+                      <div key={row.label} className="min-w-0">
+                        <dt className="text-[11px] font-semibold uppercase tracking-wide text-[#5F6368]">
+                          {row.label}
+                        </dt>
+                        <dd className="m-0 mt-0.5 font-semibold text-[#1F1F1F] break-words">
+                          {row.value}
+                        </dd>
+                      </div>
+                    ))}
+                  </dl>
+                </div>
+              ) : (
               <div className="overflow-x-auto pb-4">
                 <article
                   id="quick-service-official-receipt"
@@ -3001,6 +3203,7 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
                   </footer>
                 </article>
               </div>
+              )}
             </section>
           );
         })()}
@@ -3137,8 +3340,8 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                 <div className="sm:col-span-2 flex flex-col gap-1.5">
                   <label htmlFor="field-requester" className="text-sm font-bold text-[#1E2024]">
-                    {activeService.type === 'GUIA_COLOCACAO'
-                      ? 'Nome completo do professor'
+                    {activeService.type === 'GUIA_COLOCACAO' || activeService.type === 'PEDIDO_VAGA'
+                      ? 'Nome completo do professor / funcionário'
                       : activeService.category === 'funcionarios'
                       ? 'Nome completo do funcionário'
                       : 'Nome completo'}
@@ -3609,6 +3812,85 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
                   </>
                 )}
 
+                {activeService.type === 'PEDIDO_VAGA' && (
+                  <>
+                    <div className="flex flex-col gap-1.5">
+                      <label htmlFor="field-vaga-agente" className="text-sm font-bold text-[#1E2024]">
+                        Número de Agente
+                      </label>
+                      <input
+                        id="field-vaga-agente"
+                        type="text"
+                        required
+                        value={employeeAgente}
+                        onChange={(e) => setEmployeeAgente(e.target.value)}
+                        placeholder="Ex.: 9289000"
+                        className="w-full min-h-[48px] px-3.5 py-2.5 rounded-[14px] border border-[#E8E8ED] bg-[#FFFFFF] text-[15px] text-[#1E2024] placeholder:text-[#6E6E73] outline-none focus:border-2 focus:border-[#E05A4F]"
+                      />
+                    </div>
+
+                    <div className="flex flex-col gap-1.5">
+                      <label htmlFor="field-vaga-cat" className="text-sm font-bold text-[#1E2024]">
+                        Categoria profissional
+                      </label>
+                      <input
+                        id="field-vaga-cat"
+                        type="text"
+                        required
+                        value={employeeCategory}
+                        onChange={(e) => setEmployeeCategory(e.target.value)}
+                        placeholder="Ex.: P.E.P.E.S."
+                        className="w-full min-h-[48px] px-3.5 py-2.5 rounded-[14px] border border-[#E8E8ED] bg-[#FFFFFF] text-[15px] text-[#1E2024] placeholder:text-[#6E6E73] outline-none focus:border-2 focus:border-[#E05A4F]"
+                      />
+                    </div>
+
+                    <div className="flex flex-col gap-1.5">
+                      <label htmlFor="field-vaga-grau" className="text-sm font-bold text-[#1E2024]">
+                        Grau
+                      </label>
+                      <input
+                        id="field-vaga-grau"
+                        type="text"
+                        required
+                        value={grau}
+                        onChange={(e) => setGrau(e.target.value)}
+                        placeholder="Ex.: 11.º Grau"
+                        className="w-full min-h-[48px] px-3.5 py-2.5 rounded-[14px] border border-[#E8E8ED] bg-[#FFFFFF] text-[15px] text-[#1E2024] placeholder:text-[#6E6E73] outline-none focus:border-2 focus:border-[#E05A4F]"
+                      />
+                    </div>
+
+                    <div className="flex flex-col gap-1.5">
+                      <label htmlFor="field-vaga-mun-act" className="text-sm font-bold text-[#1E2024]">
+                        Município actual
+                      </label>
+                      <input
+                        id="field-vaga-mun-act"
+                        type="text"
+                        value={municipio}
+                        onChange={(e) => setMunicipio(e.target.value)}
+                        placeholder="Ex.: Malanje / Quêssua"
+                        className="w-full min-h-[48px] px-3.5 py-2.5 rounded-[14px] border border-[#E8E8ED] bg-[#FFFFFF] text-[15px] text-[#1E2024] placeholder:text-[#6E6E73] outline-none focus:border-2 focus:border-[#E05A4F]"
+                      />
+                    </div>
+
+                    <div className="sm:col-span-2 flex flex-col gap-1.5">
+                      <label htmlFor="field-vaga-inst-act" className="text-sm font-bold text-[#1E2024]">
+                        Instituição actual de serviço
+                      </label>
+                      <input
+                        id="field-vaga-inst-act"
+                        list="quessua-schools-datalist"
+                        type="text"
+                        required
+                        value={workplace}
+                        onChange={(e) => setWorkplace(e.target.value)}
+                        placeholder="Ex.: Escola Primária N.º 166 – Comuna Sede do Quêssua"
+                        className="w-full min-h-[48px] px-3.5 py-2.5 rounded-[14px] border border-[#E8E8ED] bg-[#FFFFFF] text-[15px] text-[#1E2024] placeholder:text-[#6E6E73] outline-none focus:border-2 focus:border-[#E05A4F]"
+                      />
+                    </div>
+                  </>
+                )}
+
                 {activeService.category === 'escolares' && (
                   <>
                     <div className="sm:col-span-2 flex flex-col gap-1.5">
@@ -3971,6 +4253,80 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
                   </>
                 )}
 
+                {activeService.type === 'PEDIDO_VAGA' && (
+                  <>
+                    <div className="flex flex-col gap-1.5">
+                      <label htmlFor="field-vaga-mun-dest" className="text-sm font-bold text-[#1E2024]">
+                        Município pretendido
+                      </label>
+                      <input
+                        id="field-vaga-mun-dest"
+                        type="text"
+                        value={munDest}
+                        onChange={(e) => setMunDest(e.target.value)}
+                        placeholder="Ex.: Quêssua"
+                        className="w-full min-h-[48px] px-3.5 py-2.5 rounded-[14px] border border-[#E8E8ED] bg-[#FFFFFF] text-[15px] text-[#1E2024] placeholder:text-[#6E6E73] outline-none focus:border-2 focus:border-[#E05A4F]"
+                      />
+                    </div>
+
+                    <div className="flex flex-col gap-1.5">
+                      <label htmlFor="field-vaga-motivo" className="text-sm font-bold text-[#1E2024]">
+                        Motivo do pedido
+                      </label>
+                      <select
+                        id="field-vaga-motivo"
+                        value={purpose}
+                        onChange={(e) => setPurpose(e.target.value)}
+                        className="w-full min-h-[48px] px-3.5 py-2.5 rounded-[14px] border border-[#E8E8ED] bg-[#FFFFFF] text-[15px] text-[#1E2024] outline-none focus:border-2 focus:border-[#E05A4F]"
+                      >
+                        <option value="Aproximação familiar">Aproximação familiar</option>
+                        <option value="Proximidade da residência">Proximidade da residência</option>
+                        <option value="Motivos de saúde">Motivos de saúde</option>
+                        <option value="Necessidade de serviço">Necessidade de serviço</option>
+                        <option value="Permuta">Permuta</option>
+                        <option value="Outro motivo">Outro motivo</option>
+                      </select>
+                    </div>
+
+                    <div className="sm:col-span-2 flex flex-col gap-1.5">
+                      <label htmlFor="field-vaga-escola-dest" className="text-sm font-bold text-[#1E2024]">
+                        Escola pretendida (destino)
+                      </label>
+                      <input
+                        id="field-vaga-escola-dest"
+                        list="quessua-schools-datalist"
+                        type="text"
+                        required
+                        value={destinationSchool}
+                        onChange={(e) => setDestinationSchool(e.target.value)}
+                        placeholder="Indique a escola onde solicita vaga"
+                        className="w-full min-h-[48px] px-3.5 py-2.5 rounded-[14px] border border-[#E8E8ED] bg-[#FFFFFF] text-[15px] text-[#1E2024] placeholder:text-[#6E6E73] outline-none focus:border-2 focus:border-[#E05A4F]"
+                      />
+                    </div>
+
+                    <div className="sm:col-span-2 flex flex-wrap gap-4 pt-1">
+                      <label className="inline-flex items-center gap-2 text-sm text-[#1E2024] cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={proxRes}
+                          onChange={(e) => setProxRes(e.target.checked)}
+                          className="w-4 h-4 accent-[#E05A4F]"
+                        />
+                        <span>Escola próxima da residência</span>
+                      </label>
+                      <label className="inline-flex items-center gap-2 text-sm text-[#1E2024] cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={interesse}
+                          onChange={(e) => setInteresse(e.target.checked)}
+                          className="w-4 h-4 accent-[#E05A4F]"
+                        />
+                        <span>Confirmo interesse na transferência / colocação</span>
+                      </label>
+                    </div>
+                  </>
+                )}
+
                 {activeService.category === 'escolares' && (
                   <>
                     <div className="flex flex-col gap-1.5">
@@ -4149,9 +4505,17 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
                             </dd>
                           </div>
                         )}
+                        {activeService.type === 'PEDIDO_VAGA' && (
+                          <div className="sm:col-span-2">
+                            <dt className="text-[#6E6E73]">Escola & Município pretendidos</dt>
+                            <dd className="font-bold text-[#1E2024] mt-0.5">
+                              {`${destinationSchool || '—'} · ${munDest || 'Quêssua'}`}
+                            </dd>
+                          </div>
+                        )}
                         {purpose && (
                           <div className="sm:col-span-2">
-                            <dt className="text-[#6E6E73]">Finalidade</dt>
+                            <dt className="text-[#6E6E73]">Finalidade / Motivo</dt>
                             <dd className="font-bold text-[#1E2024] mt-0.5">{purpose}</dd>
                           </div>
                         )}

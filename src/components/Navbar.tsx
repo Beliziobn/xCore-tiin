@@ -1751,6 +1751,23 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
                       </button>
                     )}
 
+                    <button
+                      id="dropdown-diretor-servicos-rapidos-dme-btn"
+                      type="button"
+                      role="menuitem"
+                      {...getPrefetchHandlers('servicos-rapidos')}
+                      onClick={() => {
+                        onSelectPage('servicos-rapidos');
+                        setShowPagesDropdown(false);
+                      }}
+                      className={pagesMenuItemClass('servicos-rapidos', 'pedido-vaga')}
+                    >
+                      <span className="flex items-center gap-2.5 min-w-0">
+                        <Zap className={pagesMenuIconClass('servicos-rapidos', 'pedido-vaga')} strokeWidth={2} />
+                        <span className="truncate">Serviços Rápidos</span>
+                      </span>
+                    </button>
+
                     {canUserAccessView(currentUser, 'diretor-servicos-rapidos').allowed && (
                       <button
                         id="dropdown-servicos-rapidos-btn"
@@ -1761,11 +1778,11 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
                           onSelectPage('diretor-servicos-rapidos');
                           setShowPagesDropdown(false);
                         }}
-                        className={pagesMenuItemClass('diretor-servicos-rapidos', 'servicos-rapidos')}
+                        className={pagesMenuItemClass('diretor-servicos-rapidos')}
                       >
                         <span className="flex items-center gap-2.5 min-w-0">
-                          <Zap className={pagesMenuIconClass('diretor-servicos-rapidos', 'servicos-rapidos')} strokeWidth={2} />
-                          <span className="truncate">Serviços Rápidos e Declarações</span>
+                          <Zap className={pagesMenuIconClass('diretor-servicos-rapidos')} strokeWidth={2} />
+                          <span className="truncate">Pedidos de Alunos (Escola)</span>
                         </span>
                         {pendingQuickRequestsCount > 0 && (
                           <span className="text-[11px] bg-[#E05A4F] text-white font-semibold px-1.5 py-0.5 rounded-full tabular-nums shrink-0">
@@ -2403,19 +2420,30 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
               });
             }
 
-            if (
-              (activeRole !== 'admin' || currentUser.role !== 'admin') &&
-              !dockPinnedViews.has(activeRole === 'diretor' ? 'diretor-servicos-rapidos' : 'servicos-rapidos')
-            ) {
-              hrServicesItems.push({
-                id: 'm-servicos-rapidos',
-                title: 'Serviços Rápidos',
-                icon: <Zap className="w-5 h-5" />,
-                badge: activeRole === 'diretor' && pendingQuickRequestsCount > 0 ? pendingQuickRequestsCount : undefined,
-                tone: isMobileNavActive('diretor-servicos-rapidos', 'servicos-rapidos') ? 'accent' : 'default',
-                onClick: () =>
-                  openMobileItem(activeRole === 'diretor' ? 'diretor-servicos-rapidos' : 'servicos-rapidos'),
-              });
+            if (activeRole !== 'admin' || currentUser.role !== 'admin') {
+              if (!dockPinnedViews.has('servicos-rapidos')) {
+                hrServicesItems.push({
+                  id: 'm-servicos-rapidos',
+                  title: 'Serviços Rápidos',
+                  icon: <Zap className="w-5 h-5" />,
+                  tone: isMobileNavActive('servicos-rapidos', 'pedido-vaga') ? 'accent' : 'default',
+                  onClick: () => openMobileItem('servicos-rapidos'),
+                });
+              }
+              if (
+                activeRole === 'diretor' &&
+                canUserAccessView(currentUser, 'diretor-servicos-rapidos').allowed &&
+                !dockPinnedViews.has('diretor-servicos-rapidos')
+              ) {
+                hrServicesItems.push({
+                  id: 'm-diretor-pedidos-alunos',
+                  title: 'Pedidos de Alunos',
+                  icon: <FileText className="w-5 h-5" />,
+                  badge: pendingQuickRequestsCount > 0 ? pendingQuickRequestsCount : undefined,
+                  tone: isMobileNavActive('diretor-servicos-rapidos') ? 'accent' : 'default',
+                  onClick: () => openMobileItem('diretor-servicos-rapidos'),
+                });
+              }
             }
 
             if (currentPage === 'home' && currentView === 'home') {

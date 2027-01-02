@@ -2513,7 +2513,6 @@ if (typeof window !== 'undefined') {
     };
     window.addEventListener('online', reopenAndFlushOutbox);
     window.addEventListener('sigre-network-reconnected', reopenAndFlushOutbox);
-    window.addEventListener('sigre-supabase-ready', reopenAndFlushOutbox);
     const reopenAuthFailuresAndFlush = () => {
       clearReadErrorBackoff();
       clearShortLivedReadCaches();
@@ -2541,6 +2540,10 @@ if (typeof window !== 'undefined') {
         void flushSigrePendingOutbox();
       }
     };
+    window.addEventListener('sigre-supabase-ready', () => {
+      reopenAuthFailuresAndFlush();
+      reopenAndFlushOutbox();
+    });
     window.addEventListener('sigre-auth-session-ready', reopenAuthFailuresAndFlush);
     window.addEventListener('sigre-firebase-auth-changed', (evt: Event) => {
       const uid = (evt as CustomEvent)?.detail?.uid;
@@ -5607,19 +5610,58 @@ export async function supabaseLookupByEmail(
       if (useRelay || shouldUseServerSupabaseRelay() || !client) {
         return await lookupViaRelay();
       }
+      const collected = new Map<string, any>();
+      const pushRows = (rawRows: any[] | null | undefined) => {
+        if (!Array.isArray(rawRows)) return;
+        for (const r of rawRows) {
+          const rec = extractSupabaseRecord(r);
+          if (!rec) continue;
+          const rid = String(rec.id || r?.id || `row_${collected.size}`);
+          if (!collected.has(rid)) collected.set(rid, rec);
+        }
+      };
+
       const orExpr = safeCols.map((col) => `${col}.ilike.${safeEmail}`).join(',');
       const { data, error } = await withSupabaseWriteTimeout(
-        client.from(table).select('id, data, updated_at').or(orExpr).limit(5),
+        client.from(table).select('id, data, updated_at').or(orExpr).limit(10),
         SUPABASE_READ_TIMEOUT_MS
       );
-      if (error || !Array.isArray(data)) {
-        if (error && (await tryRecoverRelayForAuthError(error))) {
-          return await lookupViaRelay();
-        }
-        return [];
+      if (error && (await tryRecoverRelayForAuthError(error))) {
+        return await lookupViaRelay();
       }
-      const rows = data.map((r) => extractSupabaseRecord(r)).filter(Boolean);
-      setCachedEmailLookup(table, safeEmail, rows);
+      if (!error && Array.isArray(data)) {
+        pushRows(data);
+      } else if (error && safeCols.length > 1 && safeCols.includes('email')) {
+        // Coluna opcional (ex.: email_pessoal) pode não existir neste esquema — tentar coluna email isolada
+        const singleRes = await withSupabaseWriteTimeout(
+          client.from(table).select('id, data, updated_at').ilike('email', safeEmail).limit(10),
+          SUPABASE_READ_TIMEOUT_MS
+        ).catch(() => ({ data: null, error: null }));
+        if (!singleRes.error && Array.isArray(singleRes.data)) {
+          pushRows(singleRes.data);
+        }
+      }
+
+      // Fallback JSONB: se o e-mail estiver apenas dentro de data->>'email' (coluna email vazia/nula)
+      if (collected.size === 0) {
+        const jsonbFilters = [`data->>email.ilike.${safeEmail}`];
+        if (safeCols.includes('email_pessoal')) {
+          jsonbFilters.push(`data->>emailPessoal.ilike.${safeEmail}`);
+          jsonbFilters.push(`data->>email_pessoal.ilike.${safeEmail}`);
+        }
+        const jsonbRes = await withSupabaseWriteTimeout(
+          client.from(table).select('id, data, updated_at').or(jsonbFilters.join(',')).limit(10),
+          SUPABASE_READ_TIMEOUT_MS
+        ).catch(() => ({ data: null, error: null }));
+        if (!jsonbRes.error && Array.isArray(jsonbRes.data)) {
+          pushRows(jsonbRes.data);
+        }
+      }
+
+      const rows = Array.from(collected.values());
+      if (rows.length > 0 || !error) {
+        setCachedEmailLookup(table, safeEmail, rows);
+      }
       return rows;
     } catch {
       return [];

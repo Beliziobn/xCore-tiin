@@ -1163,6 +1163,44 @@ export function enforceSupabaseRelayAccess(
     return { allowed: true };
   }
 
+  // Serviços SIGRE de Recursos Humanos: leitura da base de dados, emissão e eliminação exclusivos da DME
+  if (
+    table === 'efectividade' ||
+    table === 'declaracao_servico' ||
+    table === 'guias_ferias' ||
+    table === 'guias_colocacao'
+  ) {
+    return {
+      allowed: false,
+      status: 403,
+      error: `Acesso restrito: apenas o pessoal da Direcção Municipal da Educação (DME) pode aceder ou emitir documentos em "${table}".`,
+    };
+  }
+
+  if (table === 'cadastro_docente') {
+    // Utilizadores não-DME apenas podem submeter pedidos de vaga (write/envio); nunca consultar a base de dados nem eliminar
+    if (action === 'write') {
+      return { allowed: true };
+    }
+    return {
+      allowed: false,
+      status: 403,
+      error: 'A base de dados e a emissão de Pedidos de Vaga são exclusivos da Direcção Municipal da Educação (DME).',
+    };
+  }
+
+  if (table === 'fichas_avaliacao') {
+    // Diretores escolares podem submeter fichas à DME, mas consulta da base de dados e eliminação são exclusivas da DME
+    if (action === 'write' && actor.role === 'diretor') {
+      return { allowed: true };
+    }
+    return {
+      allowed: false,
+      status: 403,
+      error: 'A base de dados e a emissão em PDF das Fichas de Avaliação são exclusivos da Direcção Municipal da Educação (DME).',
+    };
+  }
+
   if (actor.role === 'diretor') {
     if (!actor.schoolId && SCHOOL_SCOPED_OPERATIONAL_TABLES.has(table)) {
       return { allowed: false, status: 403, error: 'Diretor sem escola associada para validar isolamento.' };

@@ -390,6 +390,7 @@ export const QuickRequestsManagementView: React.FC<QuickRequestsManagementViewPr
       servico: originScopedRequests.filter((r) => r.serviceType === 'DECLARACAO_SERVICO').length,
       ferias: originScopedRequests.filter((r) => r.serviceType === 'GUIA_FERIAS').length,
       colocacao: originScopedRequests.filter((r) => r.serviceType === 'GUIA_COLOCACAO').length,
+      vagas: originScopedRequests.filter((r) => r.serviceType === 'PEDIDO_VAGA').length,
       boletins: originScopedRequests.filter((r) => r.serviceType === 'BOLETIM_NOTAS').length,
       matriculas: originScopedRequests.filter((r) => r.serviceType === 'DECLARACAO_MATRICULA').length,
       transferencias: originScopedRequests.filter((r) => r.serviceType === 'GUIA_TRANSFERENCIA').length,
@@ -1301,6 +1302,16 @@ export const QuickRequestsManagementView: React.FC<QuickRequestsManagementViewPr
                 >
                   Guia de Colocação ({counts.colocacao})
                 </button>
+
+                <button
+                  type="button"
+                  onClick={() => setTypeFilter('PEDIDO_VAGA')}
+                  className={`filter-chip whitespace-nowrap shrink-0 ${
+                    typeFilter === 'PEDIDO_VAGA' ? 'is-active' : ''
+                  }`}
+                >
+                  Pedidos de Vaga ({counts.vagas})
+                </button>
               </>
             )}
 
@@ -1727,6 +1738,21 @@ export const QuickRequestsManagementView: React.FC<QuickRequestsManagementViewPr
                         value: `${details.sigreGuiaFerias.tipolic} (${details.sigreGuiaFerias.dias} dias, ${details.sigreGuiaFerias.ini} a ${details.sigreGuiaFerias.fim})`,
                       });
                     }
+                    if (req.serviceType === 'PEDIDO_VAGA') {
+                      const pv = details.sigrePedidoVaga || {};
+                      if (pv.escola || details.destinationSchool) {
+                        summaryFields.push({
+                          label: 'Escola Pretendida',
+                          value: pv.escola || details.destinationSchool || '—',
+                        });
+                      }
+                      if (pv.munAct || pv.munDest) {
+                        summaryFields.push({
+                          label: 'Município Actual → Pretendido',
+                          value: `${pv.munAct || '—'} → ${pv.munDest || 'Quêssua'}`,
+                        });
+                      }
+                    }
                   }
 
                   if (details.purpose && req.serviceType !== 'GUIA_TRANSFERENCIA') {
@@ -2067,6 +2093,7 @@ export const QuickRequestsManagementView: React.FC<QuickRequestsManagementViewPr
         isOpen={Boolean(documentModalRequest)}
         onClose={() => setDocumentModalRequest(null)}
         request={documentModalRequest}
+        isDmeAdmin={isMasterAdmin}
         initialViewMode={docModalInitialMode}
         onEditRequest={
           isMasterAdmin || activeRole === 'diretor'

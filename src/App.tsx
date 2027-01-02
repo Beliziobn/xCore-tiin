@@ -4527,7 +4527,11 @@ export default function App() {
       pageId === 'pedido-vaga' ||
       pageId === 'pedidos-vaga'
     ) {
-      navigateInstant('cadastro-docente');
+      if (currentUser && canUserAccessView(currentUser, 'cadastro-docente').allowed) {
+        navigateInstant('cadastro-docente');
+      } else {
+        navigateInstant('pedido-vaga');
+      }
       return;
     }
 
@@ -4542,7 +4546,7 @@ export default function App() {
       return;
     }
 
-    // Quick Services & User Requests Routing (Serviços Rápidos & Efectividade)
+    // Quick Services & User Requests Routing (Serviços Rápidos & Pedidos de Alunos)
     if (
       pageId === 'admin-servicos-rapidos' ||
       pageId === 'diretor-servicos-rapidos' ||
@@ -4552,9 +4556,11 @@ export default function App() {
       pageId === 'servicos-rapidos-efectividade' ||
       pageId === 'pedidos-usuarios'
     ) {
-      if (activeRole === 'admin') {
+      if (pageId === 'servicos-rapidos') {
+        navigateInstant('servicos-rapidos');
+      } else if (activeRole === 'admin') {
         navigateInstant('admin-servicos-rapidos');
-      } else if (activeRole === 'diretor') {
+      } else if (activeRole === 'diretor' && pageId === 'diretor-servicos-rapidos') {
         navigateInstant('diretor-servicos-rapidos');
       } else {
         navigateInstant('servicos-rapidos');
@@ -6991,23 +6997,45 @@ export default function App() {
       return <InideMaterialsPage currentUser={currentUser} />;
     }
 
-    // Fluxo de Solicitação e Aprovação de Vagas (Pedido de Vaga dentro de Serviços SIGRE)
+    // Fluxo de Pedido de Vaga: Serviços SIGRE apenas para DME; restantes utilizadores acedem via Serviços Rápidos
     if (
       currentView === 'cadastro-docente' ||
       currentView === 'pedido-vaga' ||
       currentView === 'pedidos-vaga'
     ) {
+      const canAccessSigreVagaAdmin = Boolean(
+        isSessionStarted &&
+          currentUser &&
+          canUserAccessView(currentUser, 'cadastro-docente').allowed
+      );
+      if (canAccessSigreVagaAdmin) {
+        return (
+          <DeclaracaoEfectividadePage
+            onOpenGetStarted={() => handleOpenAuth('login')}
+            isLoggedIn={isSessionStarted}
+            currentUser={currentUser}
+            initialTab="cadastro-docente"
+            onNavigateHome={() => {
+              setCurrentView('home');
+              setCurrentPage('home');
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
+          />
+        );
+      }
       return (
-        <DeclaracaoEfectividadePage
-          onOpenGetStarted={() => handleOpenAuth('login')}
-          isLoggedIn={isSessionStarted}
+        <QuickServicesPage
+          key="quick-services-page-pedido-vaga"
           currentUser={currentUser}
-          initialTab="cadastro-docente"
+          initialServiceType="PEDIDO_VAGA"
+          initialPageView="form"
           onNavigateHome={() => {
             setCurrentView('home');
             setCurrentPage('home');
             window.scrollTo({ top: 0, behavior: 'smooth' });
           }}
+          onNavigateToLogin={() => handleOpenAuth('login')}
+          availableSchools={adminSchools}
         />
       );
     }
@@ -7307,6 +7335,7 @@ export default function App() {
       return (
         <QuickServicesPage
           key="quick-services-page-catalog"
+          currentUser={currentUser}
           initialPageView="catalog"
           onNavigateHome={() => {
             setCurrentView('home');
@@ -7399,7 +7428,7 @@ export default function App() {
             { view: 'professor-presenca', label: 'Chamada Diária', icon: 'fact_check' },
             { view: 'professor-estatisticas', label: 'Estatísticas', icon: 'monitoring' },
             { view: 'servicos-rapidos', label: 'Serviços Rápidos', icon: 'bolt' },
-            { view: 'cadastro-docente', label: 'Serviços SIGRE', icon: 'work' },
+            { view: 'pedido-vaga', label: 'Pedido de Vaga', icon: 'person_add' },
             { view: 'professor-perfil', label: 'Meu Perfil', icon: 'account_circle' },
           ];
 

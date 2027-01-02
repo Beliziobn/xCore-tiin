@@ -55,6 +55,7 @@ export type CatalogServiceId =
   | QuickDeclarationServiceType
   | 'guia-ferias'
   | 'guia-colocacao'
+  | 'pedido-vaga'
   | 'boletim'
   | 'matricula'
   | 'transferencia';
@@ -75,6 +76,7 @@ const VALID_FAVORITE_IDS = new Set<CatalogServiceId>([
   'servico',
   'guia-ferias',
   'guia-colocacao',
+  'pedido-vaga',
   'boletim',
   'matricula',
   'transferencia',
@@ -86,21 +88,21 @@ const SERVICES_CATALOG: ServiceCatalogEntry[] = [
     code: 'DECL-EF-01',
     title: 'Declaração de Efectividade',
     category: 'declaracoes',
-    deliveryInfo: '4 etapas, Comprovativo PDF',
+    deliveryInfo: '4 etapas, Envio à DME',
   },
   {
     id: 'servico',
     code: 'DECL-SV-02',
     title: 'Declaração de Serviço',
     category: 'declaracoes',
-    deliveryInfo: '4 etapas, Comprovativo PDF',
+    deliveryInfo: '4 etapas, Envio à DME',
   },
   {
     id: 'guia-ferias',
     code: 'GUIA-FR-03',
     title: 'Guia de Férias',
     category: 'guias',
-    deliveryInfo: 'Requisição oficial',
+    deliveryInfo: 'Envio directo à DME',
     legacyType: 'GUIA_FERIAS',
   },
   {
@@ -108,12 +110,20 @@ const SERVICES_CATALOG: ServiceCatalogEntry[] = [
     code: 'GUIA-CL-04',
     title: 'Guia de Colocação',
     category: 'guias',
-    deliveryInfo: 'Requisição oficial',
+    deliveryInfo: 'Envio directo à DME',
     legacyType: 'GUIA_COLOCACAO',
   },
   {
+    id: 'pedido-vaga',
+    code: 'VAGA-DC-05',
+    title: 'Pedido de Vaga',
+    category: 'guias',
+    deliveryInfo: 'Envio directo à DME',
+    legacyType: 'PEDIDO_VAGA',
+  },
+  {
     id: 'boletim',
-    code: 'ESC-BN-05',
+    code: 'ESC-BN-06',
     title: 'Boletim de Notas Trimestral',
     category: 'escolares',
     deliveryInfo: 'Secretaria escolar',
@@ -121,7 +131,7 @@ const SERVICES_CATALOG: ServiceCatalogEntry[] = [
   },
   {
     id: 'matricula',
-    code: 'ESC-MT-06',
+    code: 'ESC-MT-07',
     title: 'Declaração ou Atestado de Matrícula',
     category: 'escolares',
     deliveryInfo: 'Secretaria escolar',
@@ -129,7 +139,7 @@ const SERVICES_CATALOG: ServiceCatalogEntry[] = [
   },
   {
     id: 'transferencia',
-    code: 'ESC-TR-07',
+    code: 'ESC-TR-08',
     title: 'Guia de Transferência Escolar',
     category: 'escolares',
     deliveryInfo: 'Rede municipal',
@@ -232,6 +242,7 @@ function loadSavedFavorites(): CatalogServiceId[] {
 
 export interface QuickServicesViewProps {
   onClose: () => void;
+  isDmeAdmin?: boolean;
   onOpenLegacyService?: (serviceType: QuickServiceType) => void;
   onOpenMyRequests?: () => void;
   fallbackSchools?: Array<{ id: string; name: string }>;
@@ -240,6 +251,7 @@ export interface QuickServicesViewProps {
 
 export const QuickServicesView: React.FC<QuickServicesViewProps> = ({
   onClose,
+  isDmeAdmin = false,
   onOpenLegacyService,
   onOpenMyRequests,
   fallbackSchools = [],
@@ -462,7 +474,7 @@ export const QuickServicesView: React.FC<QuickServicesViewProps> = ({
   };
 
   const handleDownloadPdf = async () => {
-    if (!submittedItem) return;
+    if (!submittedItem || !isDmeAdmin) return;
     const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
     const pageWidth = 210;
     const marginX = 22;
@@ -601,10 +613,12 @@ export const QuickServicesView: React.FC<QuickServicesViewProps> = ({
 
           <div className="space-y-2">
             <h1 className="text-2xl font-bold text-[#232529] tracking-[-0.02em]">
-              Pedido registado com sucesso
+              Pedido enviado à DME com sucesso
             </h1>
             <p className="text-sm text-[#6E6E73]">
-              Guarde o número de protocolo abaixo e descarregue o seu comprovativo em PDF.
+              {isDmeAdmin
+                ? 'Guarde o número de protocolo abaixo ou descarregue o comprovativo em PDF.'
+                : 'O seu pedido foi encaminhado à Direcção Municipal da Educação. Guarde o código de protocolo abaixo — a pré-visualização e emissão em PDF são realizadas exclusivamente pelo pessoal da DME.'}
             </p>
           </div>
 
@@ -627,19 +641,31 @@ export const QuickServicesView: React.FC<QuickServicesViewProps> = ({
             </div>
             <div className="flex items-center justify-between">
               <span className="text-[#6E6E73]">Estado</span>
-              <span className="font-semibold text-[#E05A4F]">Recebido</span>
+              <span className="font-semibold text-[#E05A4F]">Recebido pela DME</span>
             </div>
           </div>
 
           <div className="flex flex-wrap items-center justify-center gap-3">
-            <button
-              type="button"
-              onClick={() => void handleDownloadPdf()}
-              className="inline-flex items-center gap-2 h-11 px-6 rounded-full bg-[#E05A4F] hover:bg-[#C94237] text-white text-sm font-semibold transition-colors cursor-pointer"
-            >
-              <FileDown className="w-4 h-4" />
-              <span>Descarregar comprovativo PDF</span>
-            </button>
+            {isDmeAdmin && (
+              <button
+                type="button"
+                onClick={() => void handleDownloadPdf()}
+                className="inline-flex items-center gap-2 h-11 px-6 rounded-full bg-[#E05A4F] hover:bg-[#C94237] text-white text-sm font-semibold transition-colors cursor-pointer"
+              >
+                <FileDown className="w-4 h-4" />
+                <span>Descarregar comprovativo PDF</span>
+              </button>
+            )}
+
+            {onOpenMyRequests && (
+              <button
+                type="button"
+                onClick={onOpenMyRequests}
+                className="inline-flex items-center gap-2 h-11 px-6 rounded-full bg-[#E05A4F] hover:bg-[#C94237] text-white text-sm font-semibold transition-colors cursor-pointer"
+              >
+                <span>Meus pedidos</span>
+              </button>
+            )}
 
             <button
               type="button"
@@ -679,7 +705,7 @@ export const QuickServicesView: React.FC<QuickServicesViewProps> = ({
             <span>Serviços</span>
           </button>
           <span className="text-xs font-medium text-[#6E6E73] hidden sm:inline">
-            4 etapas, Comprovativo PDF
+            4 etapas · Envio à DME
           </span>
           <button
             type="button"

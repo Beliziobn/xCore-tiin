@@ -374,18 +374,24 @@ export const CadastroDocenteVagaSection: React.FC<CadastroDocenteVagaSectionProp
       setSubmittedRecord(null);
     }
   };
-  const isAdminOrDirector = Boolean(
-    isLoggedIn &&
-      currentUser &&
-      (currentUser.role === 'admin' || currentUser.role === 'diretor')
+  const isDmeAdmin = Boolean(
+    isLoggedIn && currentUser && currentUser.role === 'admin'
   );
 
-  const [records, setRecords] = useState<CadastroDocenteVagaRecord[]>(() => loadRecords());
+  const [records, setRecords] = useState<CadastroDocenteVagaRecord[]>(() =>
+    isDmeAdmin ? loadRecords() : []
+  );
   const [formData, setFormData] = useState<CadastroDocenteFormState>(() => getInitialFormState());
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [touched, setTouched] = useState<Record<string, boolean>>({});
   const [formErrorBanner, setFormErrorBanner] = useState<string | null>(null);
   const [submittedRecord, setSubmittedRecord] = useState<CadastroDocenteVagaRecord | null>(null);
+  const [nonDmeSentConfirmation, setNonDmeSentConfirmation] = useState<{
+    id: string;
+    nome: string;
+    escola: string;
+    protocol?: string;
+  } | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [parecerFilter, setParecerFilter] = useState<'ALL' | 'Favorável' | 'Não favorável'>('ALL');
   const [recordToDelete, setRecordToDelete] = useState<CadastroDocenteVagaRecord | null>(null);
@@ -422,6 +428,11 @@ export const CadastroDocenteVagaSection: React.FC<CadastroDocenteVagaSectionProp
   }, [formData]);
 
   useEffect(() => {
+    if (!isDmeAdmin) {
+      setRecords([]);
+      setSubView('form');
+      return;
+    }
     reloadRecords();
     syncVagasDocentesFromFirestore()
       .then(() => reloadRecords())
@@ -445,7 +456,7 @@ export const CadastroDocenteVagaSection: React.FC<CadastroDocenteVagaSectionProp
       window.removeEventListener('sigre-data-synced', handleUpdated);
       window.removeEventListener('storage', handleUpdated);
     };
-  }, []);
+  }, [isDmeAdmin]);
 
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
@@ -549,15 +560,16 @@ export const CadastroDocenteVagaSection: React.FC<CadastroDocenteVagaSectionProp
     };
   }, [formData, submittedRecord, todayISO, resolvedCategory]);
 
-  // Real-time duplicate check by N.º de Agente
+  // Real-time duplicate check by N.º de Agente (apenas DME tem acesso à base de dados)
   const duplicateWarning = useMemo(() => {
+    if (!isDmeAdmin) return null;
     const ag = formData.agente.trim();
     if (!ag) return null;
     const found = records.find(
       (r) => r.agente.trim() === ag && (!formData.id || r.id !== formData.id)
     );
     return found || null;
-  }, [formData.agente, formData.id, records]);
+  }, [isDmeAdmin, formData.agente, formData.id, records]);
 
   const validateSingleField = (
     field: keyof CadastroDocenteFormState,
@@ -743,16 +755,19 @@ export const CadastroDocenteVagaSection: React.FC<CadastroDocenteVagaSectionProp
       ...( { _updatedAt: Date.now(), updatedAt: new Date().toISOString() } as any ),
     };
 
-    const existingIdx = records.findIndex((r) => r.id === recordId);
-    const updatedList =
-      existingIdx >= 0
-        ? records.map((r, i) => (i === existingIdx ? newRecord : r))
-        : [newRecord, ...records];
+    if (isDmeAdmin) {
+      const existingIdx = records.findIndex((r) => r.id === recordId);
+      const updatedList =
+        existingIdx >= 0
+          ? records.map((r, i) => (i === existingIdx ? newRecord : r))
+          : [newRecord, ...records];
 
-    setRecords(updatedList);
-    saveRecordsToStorage(updatedList);
+      setRecords(updatedList);
+      saveRecordsToStorage(updatedList);
+    }
+
     const cloudRes = await saveCadastroDocenteToFirestore(newRecord);
-    if (!cloudRes.ok) {
+    if (!cloudRes.ok && isDmeAdmin) {
       const msg = cloudRes.error || 'Erro ao gravar registo na base de dados.';
       triggerHaptic('warning');
       setFormErrorBanner(msg);
@@ -760,12 +775,13 @@ export const CadastroDocenteVagaSection: React.FC<CadastroDocenteVagaSectionProp
       return;
     }
 
-    // If not admin/director, also notify DME via QuickServices
-    if (!isAdminOrDirector) {
+    // Utilizadores não-DME apenas enviam o pedido para a DME (sem acesso a preview, base de dados nem PDF)
+    if (!isDmeAdmin) {
+      let sentProtocol: string | undefined;
       try {
-        await submitQuickServiceRequest({
-          serviceType: 'GUIA_COLOCACAO',
-          title: `Pedido de Vaga Docente — ${newRecord.trat} ${newRecord.nome}`,
+        const quickRes = await submitQuickServiceRequest({
+          serviceType: 'PEDIDO_VAGA',
+          title: `Pedido de Vaga — ${newRecord.trat} ${newRecord.nome}`,
           requesterName: newRecord.nome,
           requesterPhone: newRecord.agente,
           requesterEmail: currentUser?.email || '',
@@ -777,14 +793,45 @@ export const CadastroDocenteVagaSection: React.FC<CadastroDocenteVagaSectionProp
             employeeAgente: newRecord.agente,
             employeeSchoolOrDepartment: `${newRecord.instAct} (${newRecord.munAct})`,
             employeeCategory: `${newRecord.cat}, ${newRecord.grau}`,
+            tratamento: newRecord.trat,
+            grau: newRecord.grau,
+            municipio: newRecord.munDest,
             destinationSchool: `${newRecord.escola} (${newRecord.munDest})`,
             purpose: newRecord.motivo,
-            notes: `Código: ${newRecord.id} | Nota: ${formatNotaHeader(newRecord.notaNumero, newRecord.notaSufixo)} | Destinatário: ${newRecord.destinatarioPrep} ${newRecord.destinatario} | Colocação actual: ${newRecord.instAct} (${newRecord.munAct}) | Pretende vaga em: ${newRecord.escola} (${newRecord.munDest}) | Motivo: ${newRecord.motivo}${newRecord.proxRes ? ' (Próximo da residência)' : ''}${newRecord.motivoDet ? ` - ${newRecord.motivoDet}` : ''} | Parecer: ${newRecord.parecer}`,
+            sigrePedidoVaga: {
+              id: newRecord.id,
+              trat: newRecord.trat,
+              nome: newRecord.nome,
+              agente: newRecord.agente,
+              grau: newRecord.grau,
+              cat: newRecord.cat,
+              instAct: newRecord.instAct,
+              munAct: newRecord.munAct,
+              munDest: newRecord.munDest,
+              escola: newRecord.escola,
+              interesse: newRecord.interesse,
+              motivo: newRecord.motivo,
+              proxRes: newRecord.proxRes,
+              motivoDet: newRecord.motivoDet,
+            },
+            notes: `Código: ${newRecord.id} | Colocação actual: ${newRecord.instAct} (${newRecord.munAct}) | Pretende vaga em: ${newRecord.escola} (${newRecord.munDest}) | Motivo: ${newRecord.motivo}${newRecord.proxRes ? ' (Próximo da residência)' : ''}${newRecord.motivoDet ? ` - ${newRecord.motivoDet}` : ''}`,
           },
         });
+        sentProtocol = quickRes?.request?.protocol;
       } catch {
-        // local storage already saved
+        // fallback already synced
       }
+
+      triggerHaptic('success');
+      handleResetForm();
+      setNonDmeSentConfirmation({
+        id: newRecord.id,
+        nome: newRecord.nome,
+        escola: newRecord.escola,
+        protocol: sentProtocol,
+      });
+      showToast('Pedido de Vaga enviado com sucesso à Direcção Municipal da Educação (DME).');
+      return;
     }
 
     triggerHaptic('success');
@@ -1037,97 +1084,136 @@ export const CadastroDocenteVagaSection: React.FC<CadastroDocenteVagaSectionProp
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        {isDmeAdmin ? (
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={handleResetForm}
+              className="h-10 px-4 rounded-full border border-[#E8E8ED] bg-white hover:bg-[#F3F5F8] text-xs font-semibold text-[#1E2024] flex items-center gap-1.5 transition-all active:scale-[0.97] cursor-pointer"
+            >
+              <SigreIcon name="add" size={14} />
+              <span>Novo Registo</span>
+            </button>
+            <ActionProgressButton
+              variant="primary"
+              size="sm"
+              icon="file_download"
+              actionKey="cadastro-docente-header-pdf"
+              onClick={() => downloadCadastroDocenteVagaPdf(livePreviewRecord)}
+              className="h-10 px-4 text-xs"
+            >
+              Transferir PDF
+            </ActionProgressButton>
+            <button
+              type="button"
+              onClick={() => {
+                triggerHaptic('selection');
+                printSinglePageA4Clean('cadastro-docente-a4-sheet');
+              }}
+              className="h-10 px-4 rounded-full bg-[#F3F5F8] hover:bg-[#E8E8ED] text-[#1E2024] text-xs font-semibold flex items-center gap-1.5 transition-all active:scale-[0.97] cursor-pointer"
+            >
+              <SigreIcon name="print" size={14} />
+              <span>Imprimir A4</span>
+            </button>
+          </div>
+        ) : (
+          <div className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[#F3F5F8] text-[#1E2024] border border-[#E8E8ED] text-xs font-bold">
+            <SigreIcon name="send" size={14} className="text-[#E05A4F]" />
+            <span>Envio Directo à DME — Emissão Exclusiva DME</span>
+          </div>
+        )}
+      </div>
+
+      {/* Confirmação simples para utilizadores não-DME (sem pré-visualização nem PDF) */}
+      {!isDmeAdmin && nonDmeSentConfirmation && (
+        <div
+          role="status"
+          className="no-print bg-[#F3F5F8] border border-[#E8E8ED] rounded-[24px] p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+        >
+          <div className="flex items-start gap-3">
+            <div className="w-10 h-10 rounded-full bg-[#E05A4F]/15 text-[#E05A4F] flex items-center justify-center shrink-0">
+              <SigreIcon name="check_circle" size={20} />
+            </div>
+            <div className="space-y-1">
+              <p className="text-sm font-bold text-[#1E2024] m-0">
+                Pedido de Vaga enviado à Direcção Municipal da Educação (DME)
+              </p>
+              <p className="text-xs text-[#6E6E73] m-0">
+                Requerente: <strong className="text-[#1E2024]">{nonDmeSentConfirmation.nome}</strong> · Escola pretendida: <strong className="text-[#1E2024]">{nonDmeSentConfirmation.escola}</strong>
+                {nonDmeSentConfirmation.protocol ? ` · Protocolo: ${nonDmeSentConfirmation.protocol}` : ''}. A análise e emissão do documento oficial são feitas exclusivamente pelo pessoal da DME.
+              </p>
+            </div>
+          </div>
           <button
             type="button"
-            onClick={handleResetForm}
-            className="h-10 px-4 rounded-full border border-[#E8E8ED] bg-white hover:bg-[#F3F5F8] text-xs font-semibold text-[#1E2024] flex items-center gap-1.5 transition-all active:scale-[0.97] cursor-pointer"
+            onClick={() => setNonDmeSentConfirmation(null)}
+            className="h-9 px-4 rounded-full bg-white border border-[#E8E8ED] hover:bg-[#E8E8ED] text-xs font-semibold text-[#1E2024] cursor-pointer shrink-0"
           >
-            <SigreIcon name="add" size={14} />
-            <span>Novo Registo</span>
+            Fechar aviso
           </button>
-          <ActionProgressButton
-            variant="primary"
-            size="sm"
-            icon="file_download"
-            actionKey="cadastro-docente-header-pdf"
-            onClick={() => downloadCadastroDocenteVagaPdf(livePreviewRecord)}
-            className="h-10 px-4 text-xs"
-          >
-            Transferir PDF
-          </ActionProgressButton>
+        </div>
+      )}
+
+      {/* ================================================================= */}
+      {/* BARRA DE OPÇÕES NO TOPO: Base de Dados | Pré-visualização | Formulário (Exclusivo DME) */}
+      {/* ================================================================= */}
+      {isDmeAdmin && (
+        <div className="no-print flex flex-wrap items-center gap-1.5 sm:gap-2 bg-white p-1.5 sm:p-2 rounded-[20px] sm:rounded-full border border-[#E8E8ED] shadow-[var(--shadow-soft-pill)] w-full sm:w-fit">
           <button
             type="button"
             onClick={() => {
               triggerHaptic('selection');
-              printSinglePageA4Clean('cadastro-docente-a4-sheet');
+              setSubView('database');
             }}
-            className="h-10 px-4 rounded-full bg-[#F3F5F8] hover:bg-[#E8E8ED] text-[#1E2024] text-xs font-semibold flex items-center gap-1.5 transition-all active:scale-[0.97] cursor-pointer"
+            className={`flex-1 sm:flex-initial justify-center h-10 px-3.5 sm:px-5 rounded-full text-xs sm:text-sm font-semibold flex items-center gap-2 transition-all active:scale-[0.97] cursor-pointer whitespace-nowrap ${
+              subView === 'database'
+                ? 'bg-[#F3F5F8] text-[#1E2024] font-bold'
+                : 'text-[#6E6E73] hover:text-[#1E2024] hover:bg-[#F3F5F8]'
+            }`}
           >
-            <SigreIcon name="print" size={14} />
-            <span>Imprimir A4</span>
+            <SigreIcon name="database" size={16} className="shrink-0" />
+            <span>Base de Dados ({records.length})</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              triggerHaptic('selection');
+              setSubView('preview');
+            }}
+            className={`flex-1 sm:flex-initial justify-center h-10 px-3.5 sm:px-5 rounded-full text-xs sm:text-sm font-semibold flex items-center gap-2 transition-all active:scale-[0.97] cursor-pointer whitespace-nowrap ${
+              subView === 'preview'
+                ? 'bg-[#F3F5F8] text-[#1E2024] font-bold'
+                : 'text-[#6E6E73] hover:text-[#1E2024] hover:bg-[#F3F5F8]'
+            }`}
+          >
+            <SigreIcon name="description" size={16} className="shrink-0" />
+            <span>Pré-visualização</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              triggerHaptic('selection');
+              setSubmittedRecord(null);
+              setSubView('form');
+            }}
+            className={`flex-1 sm:flex-initial justify-center h-10 px-3.5 sm:px-5 rounded-full text-xs sm:text-sm font-semibold flex items-center gap-2 transition-all active:scale-[0.97] cursor-pointer whitespace-nowrap ${
+              subView === 'form'
+                ? 'bg-[#F3F5F8] text-[#1E2024] font-bold'
+                : 'text-[#6E6E73] hover:text-[#1E2024] hover:bg-[#F3F5F8]'
+            }`}
+          >
+            <SigreIcon name="edit" size={16} className="shrink-0" />
+            <span>Formulário</span>
           </button>
         </div>
-      </div>
+      )}
 
       {/* ================================================================= */}
-      {/* BARRA DE OPÇÕES NO TOPO: Base de Dados | Pré-visualização | Formulário */}
+      {/* OPÇÃO 1: BASE DE DADOS DO CADASTRO DOCENTE (EXCLUSIVO DME)        */}
       {/* ================================================================= */}
-      <div className="no-print flex flex-wrap items-center gap-1.5 sm:gap-2 bg-white p-1.5 sm:p-2 rounded-[20px] sm:rounded-full border border-[#E8E8ED] shadow-[var(--shadow-soft-pill)] w-full sm:w-fit">
-        <button
-          type="button"
-          onClick={() => {
-            triggerHaptic('selection');
-            setSubView('database');
-          }}
-          className={`flex-1 sm:flex-initial justify-center h-10 px-3.5 sm:px-5 rounded-full text-xs sm:text-sm font-semibold flex items-center gap-2 transition-all active:scale-[0.97] cursor-pointer whitespace-nowrap ${
-            subView === 'database'
-              ? 'bg-[#F3F5F8] text-[#1E2024] font-bold'
-              : 'text-[#6E6E73] hover:text-[#1E2024] hover:bg-[#F3F5F8]'
-          }`}
-        >
-          <SigreIcon name="database" size={16} className="shrink-0" />
-          <span>Base de Dados ({records.length})</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => {
-            triggerHaptic('selection');
-            setSubView('preview');
-          }}
-          className={`flex-1 sm:flex-initial justify-center h-10 px-3.5 sm:px-5 rounded-full text-xs sm:text-sm font-semibold flex items-center gap-2 transition-all active:scale-[0.97] cursor-pointer whitespace-nowrap ${
-            subView === 'preview'
-              ? 'bg-[#F3F5F8] text-[#1E2024] font-bold'
-              : 'text-[#6E6E73] hover:text-[#1E2024] hover:bg-[#F3F5F8]'
-          }`}
-        >
-          <SigreIcon name="description" size={16} className="shrink-0" />
-          <span>Pré-visualização</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => {
-            triggerHaptic('selection');
-            setSubmittedRecord(null);
-            setSubView('form');
-          }}
-          className={`flex-1 sm:flex-initial justify-center h-10 px-3.5 sm:px-5 rounded-full text-xs sm:text-sm font-semibold flex items-center gap-2 transition-all active:scale-[0.97] cursor-pointer whitespace-nowrap ${
-            subView === 'form'
-              ? 'bg-[#F3F5F8] text-[#1E2024] font-bold'
-              : 'text-[#6E6E73] hover:text-[#1E2024] hover:bg-[#F3F5F8]'
-          }`}
-        >
-          <SigreIcon name="edit" size={16} className="shrink-0" />
-          <span>Formulário</span>
-        </button>
-      </div>
-
-      {/* ================================================================= */}
-      {/* OPÇÃO 1: BASE DE DADOS DO CADASTRO DOCENTE                        */}
-      {/* ================================================================= */}
-      {subView === 'database' && (
+      {isDmeAdmin && subView === 'database' && (
         <section
           id="cadastro-docente-admin-list"
           className="no-print bg-white rounded-[28px] border border-[#E8E8ED] shadow-[var(--shadow-soft-card)] p-4 sm:p-6 space-y-4"
@@ -1453,8 +1539,9 @@ export const CadastroDocenteVagaSection: React.FC<CadastroDocenteVagaSectionProp
       )}
 
       {/* ================================================================= */}
-      {/* OPÇÃO 2: PRÉ-VISUALIZAÇÃO DO DOCUMENTO SENDO PREENCHIDO (A4)      */}
+      {/* OPÇÃO 2: PRÉ-VISUALIZAÇÃO DO DOCUMENTO SENDO PREENCHIDO (A4 — EXCLUSIVO DME) */}
       {/* ================================================================= */}
+      {isDmeAdmin && (
       <section
         id="cadastro-docente-live-preview-panel"
         aria-live="polite"
@@ -2067,11 +2154,12 @@ export const CadastroDocenteVagaSection: React.FC<CadastroDocenteVagaSectionProp
           </div>
         </div>
       </section>
+      )}
 
       {/* ================================================================= */}
       {/* OPÇÃO 3: FORMULÁRIO NO ESTILO DO EXEMPLAR                         */}
       {/* ================================================================= */}
-      {subView === 'form' && (
+      {(!isDmeAdmin || subView === 'form') && (
         <div className="no-print bg-white rounded-[28px] border border-[#E8E8ED] shadow-[var(--shadow-soft-card)] p-4 sm:p-6 md:p-8 space-y-6 sm:space-y-7">
           {/* Duplicate Alert */}
           {duplicateWarning && (
@@ -2543,7 +2631,8 @@ export const CadastroDocenteVagaSection: React.FC<CadastroDocenteVagaSectionProp
               </div>
             </div>
 
-            {/* SECÇÃO 5: Destinatário, Parecer e Emissão da Direcção Municipal */}
+            {/* SECÇÃO 5: Destinatário, Parecer e Emissão da Direcção Municipal (Exclusivo DME) */}
+            {isDmeAdmin && (
             <div className="space-y-5">
               <div className="flex items-center gap-3">
                 <h3 className="text-[13px] font-bold text-[#1E2024] whitespace-nowrap">
@@ -2919,6 +3008,7 @@ export const CadastroDocenteVagaSection: React.FC<CadastroDocenteVagaSectionProp
                 </div>
               </div>
             </div>
+            )}
 
             {formErrorBanner && (
               <div
@@ -2942,36 +3032,44 @@ export const CadastroDocenteVagaSection: React.FC<CadastroDocenteVagaSectionProp
               </button>
 
               <div className="flex flex-wrap items-center gap-2.5">
-                <button
-                  type="button"
-                  onClick={() => {
-                    triggerHaptic('selection');
-                    setSubView('preview');
-                  }}
-                  className="h-11 px-5 rounded-full border border-[#E8E8ED] bg-white hover:bg-[#F3F5F8] text-xs sm:text-sm font-semibold text-[#1E2024] inline-flex items-center gap-2 transition-all active:scale-[0.97] cursor-pointer"
-                >
-                  <SigreIcon name="visibility" size={16} />
-                  <span>Pré-visualizar A4</span>
-                </button>
+                {isDmeAdmin && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        triggerHaptic('selection');
+                        setSubView('preview');
+                      }}
+                      className="h-11 px-5 rounded-full border border-[#E8E8ED] bg-white hover:bg-[#F3F5F8] text-xs sm:text-sm font-semibold text-[#1E2024] inline-flex items-center gap-2 transition-all active:scale-[0.97] cursor-pointer"
+                    >
+                      <SigreIcon name="visibility" size={16} />
+                      <span>Pré-visualizar A4</span>
+                    </button>
 
-                <ActionProgressButton
-                  variant="secondary"
-                  size="md"
-                  icon="file_download"
-                  actionKey="cadastro-docente-form-pdf"
-                  onClick={() => downloadCadastroDocenteVagaPdf(livePreviewRecord)}
-                  className="h-11 px-5 text-xs sm:text-sm"
-                >
-                  Transferir PDF
-                </ActionProgressButton>
+                    <ActionProgressButton
+                      variant="secondary"
+                      size="md"
+                      icon="file_download"
+                      actionKey="cadastro-docente-form-pdf"
+                      onClick={() => downloadCadastroDocenteVagaPdf(livePreviewRecord)}
+                      className="h-11 px-5 text-xs sm:text-sm"
+                    >
+                      Transferir PDF
+                    </ActionProgressButton>
+                  </>
+                )}
 
                 <button
                   type="submit"
                   className="h-11 px-6 rounded-full bg-[#E05A4F] hover:brightness-95 text-white text-xs sm:text-sm font-semibold inline-flex items-center gap-2 shadow-[var(--shadow-soft-cta)] transition-all active:scale-[0.97] cursor-pointer"
                 >
-                  <SigreIcon name="check" size={16} />
+                  <SigreIcon name={isDmeAdmin ? 'check' : 'send'} size={16} />
                   <span>
-                    {formData.id ? 'Actualizar Registo Docente' : 'Guardar Registo Docente'}
+                    {!isDmeAdmin
+                      ? 'Enviar Pedido de Vaga à DME'
+                      : formData.id
+                      ? 'Actualizar Registo Docente'
+                      : 'Guardar Registo Docente'}
                   </span>
                 </button>
               </div>

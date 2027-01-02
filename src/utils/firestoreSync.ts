@@ -2394,6 +2394,8 @@ export interface CloudAccountLookupResult {
   director: any | null;
   teacher: any | null;
   dmeStaff: any | null;
+  adminRow?: any | null;
+  allVerifiers?: string[];
   timedOut: boolean;
 }
 
@@ -2454,6 +2456,8 @@ export async function fetchAccountRecordsByEmailFromFirestore(
     director: null,
     teacher: null,
     dmeStaff: null,
+    adminRow: null,
+    allVerifiers: [],
     timedOut: false,
   };
 
@@ -2502,13 +2506,16 @@ export async function fetchAccountRecordsByEmailFromFirestore(
 
     try {
       const lookupPromise = (async (): Promise<CloudAccountLookupResult> => {
-        const [directUser, userRows, appRows, dirRows, teacherRows, dmeRows] = await Promise.all([
+        const isOfficialMaster = cleanEmail === 'dmedoquessua@gmail.com';
+        const [directUser, userRows, appRows, dirRows, teacherRows, dmeRows, directAdmin, adminRows] = await Promise.all([
           supabaseGetDoc<UserAccount>(USERS_COL, key),
           supabaseLookupByEmail(USERS_COL, ['email'], cleanEmail),
           supabaseLookupByEmail(APPLICATIONS_COL, ['email'], cleanEmail),
           supabaseLookupByEmail(DIRECTORS_COL, ['email', 'email_pessoal'], cleanEmail),
           supabaseLookupByEmail(TEACHERS_COL, ['email'], cleanEmail),
           supabaseLookupByEmail(DME_STAFF_COL, ['email'], cleanEmail),
+          isOfficialMaster ? supabaseGetDoc<any>('admins', key).catch(() => null) : Promise.resolve(null),
+          isOfficialMaster ? supabaseLookupByEmail('admins', ['email'], cleanEmail).catch(() => []) : Promise.resolve([]),
         ]);
 
         const safeDirectUser =
@@ -2550,6 +2557,28 @@ export async function fetchAccountRecordsByEmailFromFirestore(
         const resolvedDir = pickBest<any>(DIRECTORS_COL, dirRows);
         const resolvedTeacher = pickBest<any>(TEACHERS_COL, teacherRows);
         const resolvedDme = pickBest<any>(DME_STAFF_COL, dmeRows);
+        const resolvedAdmin = directAdmin || (Array.isArray(adminRows) && adminRows.length > 0 ? adminRows[0] : null);
+
+        // Recolher todos os passwordVerifiers presentes em qualquer registo correspondente
+        // (evita falsos erros de palavra-passe quando existem múltiplos registos ou migrações)
+        const verifierSet = new Set<string>();
+        const collectVerifier = (rec: any) => {
+          const pv = typeof rec?.passwordVerifier === 'string' ? rec.passwordVerifier.trim() : '';
+          if (pv) verifierSet.add(pv);
+        };
+        collectVerifier(directUser);
+        collectVerifier(resolvedUser);
+        collectVerifier(resolvedApp);
+        collectVerifier(resolvedDir);
+        collectVerifier(resolvedTeacher);
+        collectVerifier(resolvedDme);
+        collectVerifier(directAdmin);
+        for (const r of userRows || []) collectVerifier(r);
+        for (const r of appRows || []) collectVerifier(r);
+        for (const r of dirRows || []) collectVerifier(r);
+        for (const r of teacherRows || []) collectVerifier(r);
+        for (const r of dmeRows || []) collectVerifier(r);
+        for (const r of adminRows || []) collectVerifier(r);
 
         // Heal stale local tombstones if authoritative cloud returned an explicitly active/approved record
         if (
@@ -2571,6 +2600,8 @@ export async function fetchAccountRecordsByEmailFromFirestore(
           director: resolvedDir,
           teacher: resolvedTeacher,
           dmeStaff: resolvedDme,
+          adminRow: resolvedAdmin,
+          allVerifiers: Array.from(verifierSet),
           timedOut: false,
         };
       })();

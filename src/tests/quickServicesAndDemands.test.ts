@@ -27,7 +27,7 @@ test('QuickServicesView excludes all Selo Digital / QR / Autenticidade code', ()
   assert.doesNotMatch(content, /verifyPath/);
   assert.doesNotMatch(content, /Validar Selo/);
   assert.doesNotMatch(content, /'autenticidade'/);
-  assert.match(content, /4 etapas, Comprovativo PDF/);
+  assert.match(content, /4 etapas, Envio à DME/);
   assert.match(content, /sigre_quick_services_favorites_v1/);
   assert.match(content, /sigre_quick_services_draft_v1/);
   assert.match(content, /\/api\/public\/portal-config/);

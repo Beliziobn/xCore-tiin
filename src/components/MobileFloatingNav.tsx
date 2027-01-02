@@ -345,13 +345,21 @@ export const MobileFloatingNav: React.FC<MobileFloatingNavProps> = React.memo(({
         onClick: () => navigateClean('diretor-pautas'),
       });
     }
+    quickActions.push({
+      id: 'fab-dir-servicos-rapidos-dme',
+      viewKey: 'servicos-rapidos',
+      label: 'Serviços Rápidos',
+      subtitle: 'Pedido de vaga, declarações e guias à DME',
+      icon: Zap,
+      onClick: () => navigateClean('servicos-rapidos'),
+    });
     if (canUserAccessView(currentUser, 'diretor-servicos-rapidos').allowed) {
       quickActions.push({
         id: 'fab-dir-servicos',
         viewKey: 'diretor-servicos-rapidos',
-        label: 'Serviços Rápidos',
-        subtitle: 'Emitir boletins e declarações',
-        icon: Zap,
+        label: 'Pedidos de Alunos',
+        subtitle: 'Emitir boletins e declarações escolares',
+        icon: FileText,
         onClick: () => navigateClean('diretor-servicos-rapidos'),
       });
     }
@@ -367,11 +375,11 @@ export const MobileFloatingNav: React.FC<MobileFloatingNavProps> = React.memo(({
     quickActions.push(
       {
         id: 'fab-prof-vaga',
-        viewKey: 'cadastro-docente',
-        label: 'Pedido de Vaga Docente',
-        subtitle: 'Acompanhar ou solicitar colocação',
-        icon: FileText,
-        onClick: () => navigateClean('cadastro-docente'),
+        viewKey: 'pedido-vaga',
+        label: 'Pedido de Vaga',
+        subtitle: 'Solicitar vaga via Serviços Rápidos à DME',
+        icon: Zap,
+        onClick: () => navigateClean('pedido-vaga'),
       },
       {
         id: 'fab-prof-perfil',

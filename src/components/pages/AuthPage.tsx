@@ -1441,10 +1441,13 @@ export const AuthPage: React.FC<AuthPageProps> = ({
         }
 
         if (!serverAuthenticated) {
-          // Fallback offline / ambiente estático sem servidor Express
+          // Fallback offline / ambiente estático sem servidor Express (ex.: sigredmedoquessua.com)
           syncApplicationsFromServer(true).catch(() => {});
 
-          if (!isMasterAdmin && !accountLookup.wasDeletedByAdmin && !isAccountDeleted(cleanEmail)) {
+          let cloudAdminRow: any = null;
+          let cloudAllVerifiers: string[] = [];
+
+          if (isMasterAdmin || (!accountLookup.wasDeletedByAdmin && !isAccountDeleted(cleanEmail))) {
             try {
               const cloudLookup = await fetchAccountRecordsByEmailFromFirestore(email.trim(), 8000);
               cloudTimedOut = cloudLookup.timedOut;
@@ -1453,12 +1456,14 @@ export const AuthPage: React.FC<AuthPageProps> = ({
               cloudDirector = cloudLookup.director;
               cloudTeacher = cloudLookup.teacher;
               cloudDmeStaff = cloudLookup.dmeStaff;
+              cloudAdminRow = cloudLookup.adminRow || null;
+              cloudAllVerifiers = Array.isArray(cloudLookup.allVerifiers) ? cloudLookup.allVerifiers : [];
               hydrateAccountRecordsFromCloud(cloudLookup);
               accountLookup = findRegisteredAccountByEmail(cleanEmail);
             } catch {}
           }
 
-          if (accountLookup.wasDeletedByAdmin || isAccountDeleted(cleanEmail)) {
+          if (!isMasterAdmin && (accountLookup.wasDeletedByAdmin || isAccountDeleted(cleanEmail))) {
             setLoading(false);
             onAuthLoadingChange?.(false);
             setErrorMsg(
@@ -1468,6 +1473,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
           }
 
           if (
+            !isMasterAdmin &&
             firestoreUser &&
             isAccountDeleted(firestoreUser.id, firestoreUser.email, firestoreUser.biNumber)
           ) {
@@ -1481,7 +1487,8 @@ export const AuthPage: React.FC<AuthPageProps> = ({
               cloudApp ||
               cloudDirector ||
               cloudTeacher ||
-              cloudDmeStaff
+              cloudDmeStaff ||
+              cloudAdminRow
           );
 
           if (!hasRegisteredAccount) {
@@ -1496,23 +1503,35 @@ export const AuthPage: React.FC<AuthPageProps> = ({
           }
 
           // 2. Strict 100% Exact Password Verification across all authoritative cloud & local verifiers
-          remoteVerifiers = [
-            firestoreUser?.passwordVerifier,
-            cloudApp?.passwordVerifier,
-            accountLookup.app?.passwordVerifier,
-            accountLookup.registeredUser?.passwordVerifier,
-            accountLookup.expectedVerifier,
-            cloudDirector?.passwordVerifier,
-            cloudTeacher?.passwordVerifier,
-            cloudDmeStaff?.passwordVerifier,
-          ].filter((v): v is string => typeof v === 'string' && v.trim().length > 0);
+          remoteVerifiers = Array.from(
+            new Set(
+              [
+                ...cloudAllVerifiers,
+                firestoreUser?.passwordVerifier,
+                cloudApp?.passwordVerifier,
+                cloudAdminRow?.passwordVerifier,
+                accountLookup.app?.passwordVerifier,
+                accountLookup.registeredUser?.passwordVerifier,
+                accountLookup.expectedVerifier,
+                cloudDirector?.passwordVerifier,
+                cloudTeacher?.passwordVerifier,
+                cloudDmeStaff?.passwordVerifier,
+              ].filter((v): v is string => typeof v === 'string' && v.trim().length > 0)
+            )
+          );
 
           const hasAnyStoredVerifier =
-            isMasterAdmin || remoteVerifiers.length > 0 || hasRegisteredPassword(cleanEmail);
+            remoteVerifiers.length > 0 || hasRegisteredPassword(cleanEmail);
 
           if (!hasAnyStoredVerifier) {
             setLoading(false);
             onAuthLoadingChange?.(false);
+            if (isMasterAdmin) {
+              setErrorMsg(
+                'A conta Master DME ainda não possui palavra-passe activada na nuvem. Entre com o botão "Continuar com Google" e defina a palavra-passe nas definições de segurança.'
+              );
+              return;
+            }
             setForgotEmail(cleanEmail);
             setForgotBi('');
             setForgotNewPassword(password.length >= 6 ? password : '');
